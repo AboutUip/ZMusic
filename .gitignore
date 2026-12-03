@@ -144,6 +144,11 @@ Desktop.ini
 *~
 /build/
 
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+
 # --- 开发临时目录 ---
 dev/
 tools/

@@ -3,6 +3,8 @@
 *.aar
 *.ap_
 *.aab
+# 应用直接依赖的预编译库，不能被上面的 *.aar 排除。
+!app/libs/*.aar
 
 # Files for the ART/Dalvik VM
 *.dex
@@ -40,6 +42,11 @@ obj/
 # OS
 .DS_Store
 Thumbs.db
+
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
 
 # Signing (repo-root also ignores; keep local safety)
 keystore/keystore.properties
