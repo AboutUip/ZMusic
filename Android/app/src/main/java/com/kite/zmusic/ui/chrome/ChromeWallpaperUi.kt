@@ -59,7 +59,9 @@ fun chromeWallpaperSurface(
         -> destination.wallpaperSurface()
         MainOverlay.Settings -> ChromeWallpaperSurface.Settings
         MainOverlay.ProfileEdit -> ChromeWallpaperSurface.Profile
-        MainOverlay.Search, MainOverlay.CreativeWorkshop -> ChromeWallpaperSurface.Search
+        MainOverlay.Search, MainOverlay.CreativeWorkshop,
+        MainOverlay.HumRecognize, MainOverlay.RecognizeResults,
+        -> ChromeWallpaperSurface.Search
         MainOverlay.Daily, MainOverlay.Fm, MainOverlay.Charts, MainOverlay.AnnualReport,
         MainOverlay.CachedSongs, MainOverlay.RecentPlay, is MainOverlay.RecentPlaySearch,
         MainOverlay.CloudDisk, MainOverlay.CloudDiskSearch, is MainOverlay.CloudMatch,

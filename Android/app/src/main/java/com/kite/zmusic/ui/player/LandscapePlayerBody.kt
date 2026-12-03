@@ -1596,6 +1596,8 @@ internal fun LandscapePlayerBody(
                 durationMs = durationMs,
                 clockRunning = isPlaying && playWhenReady && !buffering && !loadPending &&
                     !sliderDragging,
+                scrubbing = sliderDragging,
+                lyricsOnTrack = lyricsOnTrack,
                 dotShapes = stagePrefs.movieDotShapes,
                 spectrumPulse = stagePrefs.movieSpectrumPulse,
                 upcomingLines = stagePrefs.movieUpcomingLines,

@@ -465,6 +465,12 @@ internal fun MainDarkSystemBars() {
     MainSystemBarIcons(lightIconsOnDarkScrim = true)
 }
 
+/** 播放页舞台是浅色（竖屏梦境浅色封面），不跟随主界面深浅色，固定深色图标。 */
+@Composable
+internal fun MainLightStageSystemBars() {
+    MainSystemBarIcons(lightIconsOnDarkScrim = false)
+}
+
 /**
  * 竖屏 MV：视频已避开状态栏，顶栏区域透出主壳壁纸/页面底色，
  * 图标外观与主页一致。

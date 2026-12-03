@@ -9,6 +9,7 @@ import kotlinx.coroutines.flow.asStateFlow
 enum class AppMode {
     Music,
     Podcast,
+    Chat,
     ;
 
     companion object {

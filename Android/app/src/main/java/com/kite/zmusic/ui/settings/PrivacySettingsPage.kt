@@ -70,7 +70,7 @@ fun PrivacySettingsPage(
         ) {
             Column(Modifier.weight(1f)) {
                 Text(
-                    text = t("开启歌曲解灰"),
+                    text = t("开启解灰+免VIP"),
                     style = TextStyle(
                         color = MainPalette.Ink,
                         fontSize = 15.sp,
@@ -79,7 +79,7 @@ fun PrivacySettingsPage(
                 )
                 Text(
                     text = if (songUnlockGray) {
-                        t("已开启 · 无音源时尝试外部解灰")
+                        t("已开启 · 无音源或仅试听时换源")
                     } else {
                         t("已关闭 · ZMusic 明确禁止开启")
                     },

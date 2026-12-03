@@ -69,6 +69,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.kite.zmusic.ZMusicApplication
 import com.kite.zmusic.data.PlayerDisplayPrefs
 import com.kite.zmusic.data.PlaylistSummary
+import com.kite.zmusic.data.PortraitPlayerMode
 import com.kite.zmusic.data.TrackExportOptions
 import com.kite.zmusic.data.TrackRow
 import com.kite.zmusic.data.tuneRowSubtitle
@@ -92,13 +93,23 @@ private val MorePanelShape = RoundedCornerShape(topStart = 22.dp, topEnd = 22.dp
 private val MoreRowShape = RoundedCornerShape(14.dp)
 private val MoreCoverShape = RoundedCornerShape(8.dp)
 
-private enum class MorePage { Root, AddToPlaylist, Download, SleepTimer, Tune, Translation, OutputDevice }
+private enum class MorePage {
+    Root,
+    AddToPlaylist,
+    Download,
+    SleepTimer,
+    Tune,
+    Translation,
+    OutputDevice,
+    PlayerMode,
+}
 
 private val MoreDrillSlide = tween<IntOffset>(durationMillis = 320, easing = FastOutSlowInEasing)
 private val MoreDrillFade = tween<Float>(durationMillis = 220)
 private val MorePlaylistRowH = 64.dp
 private val MoreNestedHeaderH = 72.dp
 private val MoreSheetChromeH = 42.dp
+private val MoreModeCardH = 68.dp
 
 /**
  * 竖屏「更多」：与音源同壳从下方滑入。
@@ -121,6 +132,9 @@ fun PortraitMoreSheet(
     onDragHandleVertical: (Float) -> Unit,
     onDragHandleEnd: () -> Unit,
     onCoverMinFrac: (Float?) -> Unit,
+    /** 梦境页底栏没有曲谱、音源按钮，改由这里进入；经典页传 null 不显示。 */
+    onOpenQueue: (() -> Unit)? = null,
+    onOpenQuality: (() -> Unit)? = null,
 ) {
     var page by remember { mutableStateOf(MorePage.Root) }
     var heldNested by remember { mutableStateOf(MorePage.AddToPlaylist) }
@@ -223,9 +237,12 @@ fun PortraitMoreSheet(
                 onOpenTune = { page = MorePage.Tune },
                 onOpenTranslation = { page = MorePage.Translation },
                 onOpenOutputDevice = { page = MorePage.OutputDevice },
+                onOpenPlayerMode = { page = MorePage.PlayerMode },
                 onOpenPoster = onOpenPoster,
                 onOpenListenTogether = onOpenListenTogether,
                 onOpenSettings = onOpenSettings,
+                onOpenQueue = onOpenQueue,
+                onOpenQuality = onOpenQuality,
                 onDisplayPrefsChange = onDisplayPrefsChange,
                 onBack = { page = MorePage.Root },
                 onAddingId = { addingId = it },
@@ -264,6 +281,9 @@ private fun moreCoverMinFrac(
         MorePage.Translation -> {
             MoreSheetChromeH + navInset + MoreNestedHeaderH + 72.dp + 56.dp * 4 + 28.dp
         }
+        MorePage.PlayerMode -> {
+            MoreSheetChromeH + navInset + MoreNestedHeaderH + 12.dp + MoreModeCardH * 2 + 8.dp + 16.dp
+        }
         MorePage.Root -> maxHeight / 3f
     }
     return (need / maxHeight).coerceIn(1f / 3f, 1f)
@@ -287,9 +307,12 @@ private fun MorePageStack(
     onOpenTune: () -> Unit,
     onOpenTranslation: () -> Unit,
     onOpenOutputDevice: () -> Unit,
+    onOpenPlayerMode: () -> Unit,
     onOpenPoster: () -> Unit,
     onOpenListenTogether: () -> Unit,
     onOpenSettings: () -> Unit,
+    onOpenQueue: (() -> Unit)?,
+    onOpenQuality: (() -> Unit)?,
     onDisplayPrefsChange: (PlayerDisplayPrefs) -> Unit,
     onBack: () -> Unit,
     onAddingId: (Long?) -> Unit,
@@ -318,6 +341,24 @@ private fun MorePageStack(
                 ),
             )
             Spacer(Modifier.height(14.dp))
+            if (onOpenQueue != null) {
+                MoreActionRow(
+                    icon = ZIcons.Playlist,
+                    title = t("曲谱"),
+                    subtitle = t("接下来要播的歌"),
+                    onClick = onOpenQueue,
+                )
+                Spacer(Modifier.height(8.dp))
+            }
+            if (onOpenQuality != null) {
+                MoreActionRow(
+                    icon = ZIcons.Quality,
+                    title = t("音源"),
+                    subtitle = t("切换播放音质"),
+                    onClick = onOpenQuality,
+                )
+                Spacer(Modifier.height(8.dp))
+            }
             MoreActionRow(
                 icon = ZIcons.CollectPlaylist,
                 title = t("添加到歌单"),
@@ -372,6 +413,13 @@ private fun MorePageStack(
                 title = t("海报"),
                 subtitle = t("选歌词做成分享图"),
                 onClick = onOpenPoster,
+            )
+            Spacer(Modifier.height(8.dp))
+            MoreActionRow(
+                icon = ZIcons.PlayerMode,
+                title = t("播放器模式"),
+                subtitle = t("当前：%s", portraitPlayerModeTitle(displayPrefs.portraitPlayerMode)),
+                onClick = onOpenPlayerMode,
             )
             Spacer(Modifier.height(8.dp))
             MoreActionRow(
@@ -491,6 +539,7 @@ private fun MoreNestedCover(
                         MorePage.Tune -> t("调音")
                         MorePage.Translation -> t("翻译")
                         MorePage.OutputDevice -> t("输出设备")
+                        MorePage.PlayerMode -> t("播放器模式")
                         MorePage.Root -> t("更多")
                     },
                     style = TextStyle(
@@ -633,6 +682,22 @@ private fun MoreNestedCover(
                             .fillMaxWidth(),
                     )
                 }
+                MorePage.PlayerMode -> {
+                    Spacer(Modifier.height(12.dp))
+                    MorePlayerModePanel(
+                        selected = displayPrefs.portraitPlayerMode,
+                        onSelect = { mode ->
+                            if (mode != displayPrefs.portraitPlayerMode) {
+                                onDisplayPrefsChange(displayPrefs.copy(portraitPlayerMode = mode))
+                            }
+                        },
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxWidth()
+                            .verticalScroll(rememberScrollState())
+                            .padding(bottom = 8.dp),
+                    )
+                }
                 MorePage.Root -> Unit
             }
         }
@@ -645,6 +710,107 @@ private fun isAddTrackFailure(msg: String): Boolean {
         zh.startsWith("请先") ||
         zh.startsWith("无法") ||
         zh.startsWith("只能")
+}
+
+private fun portraitPlayerModeTitle(mode: PortraitPlayerMode): String = when (mode) {
+    PortraitPlayerMode.Classic -> t("经典模式")
+    PortraitPlayerMode.Dream -> t("梦境模式")
+}
+
+@Composable
+private fun MorePlayerModePanel(
+    selected: PortraitPlayerMode,
+    onSelect: (PortraitPlayerMode) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Column(
+        modifier,
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        MorePlayerModeCard(
+            icon = ZIcons.Album,
+            title = portraitPlayerModeTitle(PortraitPlayerMode.Classic),
+            subtitle = t("黑胶唱片与沉浸歌词"),
+            selected = selected == PortraitPlayerMode.Classic,
+            onClick = { onSelect(PortraitPlayerMode.Classic) },
+        )
+        MorePlayerModeCard(
+            icon = ZIcons.PlayerMode,
+            title = portraitPlayerModeTitle(PortraitPlayerMode.Dream),
+            subtitle = t("封面融进背景，逐字歌词"),
+            selected = selected == PortraitPlayerMode.Dream,
+            onClick = { onSelect(PortraitPlayerMode.Dream) },
+        )
+    }
+}
+
+@Composable
+private fun MorePlayerModeCard(
+    icon: ImageVector,
+    title: String,
+    subtitle: String,
+    selected: Boolean,
+    onClick: () -> Unit,
+) {
+    val onT by animateFloatAsState(
+        targetValue = if (selected) 1f else 0f,
+        animationSpec = tween(240, easing = FastOutSlowInEasing),
+        label = "morePlayerModeOn",
+    )
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .height(MoreModeCardH)
+            .clip(MoreRowShape)
+            .background(MainPalette.Card)
+            .background(MainPalette.Accent.copy(alpha = 0.14f * onT))
+            .clickable(
+                interactionSource = remember { MutableInteractionSource() },
+                indication = null,
+                onClick = onClick,
+            )
+            .padding(horizontal = 14.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = null,
+            tint = if (selected) MainPalette.Accent else MainPalette.Ink,
+            modifier = Modifier.size(22.dp),
+        )
+        Spacer(Modifier.width(12.dp))
+        Column(Modifier.weight(1f)) {
+            Text(
+                text = title,
+                style = TextStyle(
+                    color = if (selected) MainPalette.Accent else MainPalette.Ink,
+                    fontWeight = FontWeight.SemiBold,
+                    fontSize = 15.sp,
+                ),
+            )
+            Spacer(Modifier.height(2.dp))
+            Text(
+                text = subtitle,
+                style = TextStyle(
+                    color = MainPalette.Secondary,
+                    fontSize = 12.sp,
+                    lineHeight = 16.sp,
+                ),
+            )
+        }
+        Icon(
+            imageVector = ZIcons.Check,
+            contentDescription = null,
+            tint = MainPalette.Accent,
+            modifier = Modifier
+                .size(22.dp)
+                .graphicsLayer {
+                    alpha = onT
+                    scaleX = 0.6f + 0.4f * onT
+                    scaleY = 0.6f + 0.4f * onT
+                },
+        )
+    }
 }
 
 private fun translationRowSubtitle(prefs: PlayerDisplayPrefs): String = when {

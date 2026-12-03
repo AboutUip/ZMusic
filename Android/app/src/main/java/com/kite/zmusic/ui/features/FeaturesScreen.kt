@@ -1,6 +1,14 @@
 package com.kite.zmusic.ui.features
 
+import android.Manifest
+import android.content.Intent
+import android.content.pm.PackageManager
 import android.content.res.Configuration
+import android.net.Uri
+import android.provider.Settings
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.core.content.ContextCompat
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -23,7 +31,9 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -42,6 +52,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.kite.zmusic.ZMusicApplication
 import com.kite.zmusic.data.platform.MusicPlatform
 import com.kite.zmusic.plugin.PluginUiTree
+import com.kite.zmusic.ui.common.GlassAlertDialog
 import com.kite.zmusic.ui.icons.ZIcons
 import com.kite.zmusic.ui.main.MainContentPadTop
 import com.kite.zmusic.ui.main.MainOverlay
@@ -81,6 +92,35 @@ fun FeaturesScreen(
             ListenModeId.Heart -> onStartIntelligence()
         }
     }
+    val pendingMic = remember { mutableStateOf<(() -> Unit)?>(null) }
+    val micPermission = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission(),
+    ) { granted ->
+        val action = pendingMic.value
+        pendingMic.value = null
+        if (granted) action?.invoke() else context.showIslandNotice(t("需要麦克风才能识曲"))
+    }
+    fun withMic(action: () -> Unit) {
+        val granted = ContextCompat.checkSelfPermission(
+            context,
+            Manifest.permission.RECORD_AUDIO,
+        ) == PackageManager.PERMISSION_GRANTED
+        if (granted) {
+            action()
+        } else {
+            pendingMic.value = action
+            micPermission.launch(Manifest.permission.RECORD_AUDIO)
+        }
+    }
+    val overlaySettings = rememberLauncherForActivityResult(
+        ActivityResultContracts.StartActivityForResult(),
+    ) {
+        if (Settings.canDrawOverlays(context)) app.songRecognize.beginAmbient()
+    }
+    var askMode by remember { mutableStateOf(false) }
+    fun openRecognize() {
+        withMic { askMode = true }
+    }
     val tools = buildList {
         add(FeatureItem(
             title = t("最近播放"),
@@ -106,6 +146,9 @@ fun FeaturesScreen(
             add(FeatureItem(t("排行榜"), t("官方与热歌榜"), Color(0xFFFF9500), ZIcons.Charts) {
                 onOpenOverlay(MainOverlay.Charts)
             })
+            add(FeatureItem(t("识曲"), t("哼一段，或挂到其他应用上听"), Color(0xFFFF375F), ZIcons.Artist) {
+                openRecognize()
+            })
         }
         add(FeatureItem(
             title = t("缓存的歌曲"),
@@ -130,6 +173,35 @@ fun FeaturesScreen(
         ) {
             onOpenOverlay(MainOverlay.CreativeWorkshop)
         })
+    }
+
+    if (askMode) {
+        GlassAlertDialog(
+            title = t("怎么识"),
+            message = t("听歌会挂成系统悬浮窗。先去别的应用把进度拖到片段，再自己点开始。"),
+            confirmLabel = t("哼歌识别"),
+            onConfirm = {
+                askMode = false
+                onOpenOverlay(MainOverlay.HumRecognize)
+            },
+            onDismiss = { askMode = false },
+            cancelLabel = null,
+            tertiaryLabel = t("听歌识别"),
+            onTertiary = {
+                askMode = false
+                if (Settings.canDrawOverlays(context)) {
+                    app.songRecognize.beginAmbient()
+                } else {
+                    context.showIslandNotice(t("需要悬浮窗才能挂到其他应用上听"))
+                    overlaySettings.launch(
+                        Intent(
+                            Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                            Uri.parse("package:${context.packageName}"),
+                        ),
+                    )
+                }
+            },
+        )
     }
 
     Column(

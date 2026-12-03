@@ -204,6 +204,37 @@ class PlayerExpandMiniBarTest {
     }
 
     @Test
+    fun movieCoverDoesNotWaitForVinyl() {
+        val box = Rect(10f, 10f, 100f, 100f)
+        assertTrue(
+            playerExpandFlightAnchorsReady(
+                shell = box,
+                lookReady = true,
+                squareCover = false,
+                fullVinyl = Rect.Zero,
+                fullCover = Rect.Zero,
+                fullPlay = box,
+                fullTitle = box,
+                fullProgress = Rect(10f, 10f, 100f, 16f),
+                miniCover = box,
+                miniTitle = box,
+                miniPlay = box,
+                miniBar = box,
+                dissolveCover = true,
+            ),
+        )
+    }
+
+    @Test
+    fun movieCoverFadesInPlaceBeforeTheCardIsOpen() {
+        assertEquals(1f, movieCoverPresence(0f), 0.001f)
+        assertTrue(movieCoverPresence(0.2f) in 0.05f..0.95f)
+        assertEquals(0f, movieCoverPresence(MovieCoverFadeEnd), 0.001f)
+        assertEquals(0f, movieCoverPresence(1f), 0.001f)
+        assertTrue(movieCoverPresence(0.1f) > movieCoverPresence(0.3f))
+    }
+
+    @Test
     fun squareCoverDoesNotTreatVinylAsReady() {
         val box = Rect(10f, 10f, 100f, 100f)
         assertFalse(

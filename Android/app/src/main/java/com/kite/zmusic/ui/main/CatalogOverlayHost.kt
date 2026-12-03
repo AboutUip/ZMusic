@@ -68,6 +68,8 @@ import com.kite.zmusic.ui.user.UserRelationsScreen
 import com.kite.zmusic.ui.user.UserScreen
 import kotlinx.coroutines.delay
 import com.kite.zmusic.i18n.t
+import com.kite.zmusic.ui.recognize.HumRecognizeScreen
+import com.kite.zmusic.ui.recognize.RecognizeResultsScreen
 
 private val OverlaySlideSpec = tween<IntOffset>(durationMillis = 320, easing = FastOutSlowInEasing)
 private val OverlayFadeSpec = tween<Float>(durationMillis = 220)
@@ -294,6 +296,19 @@ private fun CatalogOverlayPage(
             ProfileEditScreen(
                 contentBottomInset = contentBottomInset,
                 onBack = onBack,
+            )
+        }
+        MainOverlay.HumRecognize -> {
+            HumRecognizeScreen(
+                contentBottomInset = contentBottomInset,
+                onBack = onBack,
+            )
+        }
+        MainOverlay.RecognizeResults -> {
+            RecognizeResultsScreen(
+                contentBottomInset = contentBottomInset,
+                onBack = onBack,
+                onPlayTracks = onPlayTracks,
             )
         }
         MainOverlay.CreativeWorkshop -> {

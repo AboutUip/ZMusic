@@ -31,6 +31,20 @@ enum class LandscapePlayerPageType {
     }
 }
 
+/** 竖屏播放页样式。按序号存盘，只能追加在末尾。 */
+enum class PortraitPlayerMode {
+    /** 黑胶 + 沉浸歌词（默认） */
+    Classic,
+    /** 梦境：封面融进取色背景，逐字歌词 */
+    Dream,
+    ;
+
+    companion object {
+        fun fromOrdinal(v: Int): PortraitPlayerMode =
+            entries.getOrElse(v) { Classic }
+    }
+}
+
 /** 横屏歌名信息块水平对齐方式。 */
 enum class TitleAlignMode {
     /** 对齐底部播放条左缘 */
@@ -660,6 +674,8 @@ data class PlayerDisplayPrefs(
      * 横屏播放页类型。竖屏偏好文件也会写入该键，但不参与竖屏布局。
      */
     val landscapePageType: LandscapePlayerPageType = LandscapePlayerPageType.Focus,
+    /** 竖屏播放页样式。横屏偏好文件也会写入该键，但不参与横屏布局。 */
+    val portraitPlayerMode: PortraitPlayerMode = PortraitPlayerMode.Classic,
     /**
      * 横屏动态页：方封、歌名、歌手、专辑整列的水平偏移（dp），负左正右。
      * 专注页黑胶位移不共用这一项。
@@ -1375,6 +1391,9 @@ class PlayerDisplayPrefsStore(
                     LandscapePlayerPageType.Focus.ordinal,
                 ),
             ),
+            portraitPlayerMode = PortraitPlayerMode.fromOrdinal(
+                prefs.safeInt(KEY_PORTRAIT_PLAYER_MODE, PortraitPlayerMode.Classic.ordinal),
+            ),
             dynamicCoverOffsetXDp = prefs.safeFloat(KEY_DYNAMIC_COVER_OFFSET_X, 0f),
             dynamicLyricOffsetXDp = prefs.safeFloat(KEY_DYNAMIC_LYRIC_OFFSET_X, 0f),
             dynamicCoverGlass = prefs.safeFloat(KEY_DYNAMIC_COVER_GLASS, 1f),
@@ -1511,6 +1530,7 @@ class PlayerDisplayPrefsStore(
                 .putFloat(KEY_DANMAKU_SPEED, v.danmakuSpeed)
                 .putFloat(KEY_DANMAKU_SCALE, v.danmakuScale)
                 .putInt(KEY_LANDSCAPE_PAGE_TYPE, v.landscapePageType.ordinal)
+                .putInt(KEY_PORTRAIT_PLAYER_MODE, v.portraitPlayerMode.ordinal)
                 .putFloat(KEY_DYNAMIC_COVER_OFFSET_X, v.dynamicCoverOffsetXDp)
                 .putFloat(KEY_DYNAMIC_LYRIC_OFFSET_X, v.dynamicLyricOffsetXDp)
                 .putFloat(KEY_DYNAMIC_COVER_GLASS, v.dynamicCoverGlass)
@@ -1650,6 +1670,7 @@ class PlayerDisplayPrefsStore(
         private const val KEY_DANMAKU_SPEED = "danmaku_speed"
         private const val KEY_DANMAKU_SCALE = "danmaku_scale"
         private const val KEY_LANDSCAPE_PAGE_TYPE = "landscape_page_type"
+        private const val KEY_PORTRAIT_PLAYER_MODE = "portrait_player_mode"
         private const val KEY_DYNAMIC_COVER_OFFSET_X = "dynamic_cover_offset_x_dp"
         private const val KEY_DYNAMIC_LYRIC_OFFSET_X = "dynamic_lyric_offset_x_dp"
         private const val KEY_DYNAMIC_COVER_GLASS = "dynamic_cover_glass"

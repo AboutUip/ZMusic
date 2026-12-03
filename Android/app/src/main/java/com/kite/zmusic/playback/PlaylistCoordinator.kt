@@ -2334,31 +2334,25 @@ class PlaylistCoordinator(
         if (platformStore.current != MusicPlatform.NETEASE) {
             return customPlaySource.musicUrl(platformStore.current, track, audioQualityStore.current())
         }
-        val official = runCatching {
-            PlayUrlResolver.resolve(
+        // 「解灰+免VIP」统一在解析层收口：官方给整曲就直接用（有会员的账号走这条，零额外开销），
+        // 官方只给试听或没给地址时才换源。这里只负责把开关意图传下去并给出提示。
+        val resolved = runCatching {
+            PlayUrlResolver.resolveTrack(
                 userClient = userClient,
                 trackId = track.id,
                 cookie = cookie,
                 quality = audioQualityStore.current(),
+                allowUnblock = privacyStore.songUnlockGrayEnabled(),
             )
         }.onFailure { Log.w(TAG, "resolvePlayUrl failed id=${track.id}", it) }
             .getOrNull()
-        if (!official.isNullOrBlank()) return official
-        if (!privacyStore.songUnlockGrayEnabled()) return null
-        val unlocked = runCatching {
-            NcmPlaybackParse.unblockedSongUrl(
-                userClient.songUrlMatch(track.id, cookie),
-                track.id,
-            )
-        }.onFailure { Log.w(TAG, "songUrlMatch failed id=${track.id}", it) }
-            .getOrNull()
-        if (unlocked.isNullOrBlank()) return null
-        if (notifyUnlock) {
+            ?: return null
+        if (resolved.unlocked && notifyUnlock) {
             withContext(Dispatchers.Main) {
                 context.showIslandNotice(t("已对此歌曲成功解灰"), track.coverUrl)
             }
         }
-        return unlocked
+        return resolved.url
     }
 
     private fun pickShuffle(current: Int, size: Int): Int {

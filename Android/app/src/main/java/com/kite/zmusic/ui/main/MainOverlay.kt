@@ -16,6 +16,8 @@ sealed class MainOverlay {
     ) : MainOverlay()
     data object AnnualReport : MainOverlay()
     data object CreativeWorkshop : MainOverlay()
+    data object HumRecognize : MainOverlay()
+    data object RecognizeResults : MainOverlay()
     data object Search : MainOverlay()
     data object Settings : MainOverlay()
     data object ProfileEdit : MainOverlay()
@@ -92,6 +94,8 @@ sealed class MainOverlay {
         CloudDiskSearch -> "cloud-disk-search"
         is CloudMatch -> "cloud-match-$songId"
         CreativeWorkshop -> "creative-workshop"
+        HumRecognize -> "hum-recognize"
+        RecognizeResults -> "recognize-results"
         Search -> "search"
         Settings -> "settings"
         ProfileEdit -> "profile-edit"

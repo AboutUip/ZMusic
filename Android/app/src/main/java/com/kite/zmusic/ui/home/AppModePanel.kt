@@ -40,7 +40,9 @@ import com.kite.zmusic.i18n.t
 import com.kite.zmusic.ui.icons.ZIcons
 
 @Composable
-internal fun AppModePanel(modifier: Modifier = Modifier) {
+internal fun AppModePanel(
+    modifier: Modifier = Modifier,
+) {
     val app = LocalContext.current.applicationContext as ZMusicApplication
     val mode by app.appModeStore.mode.collectAsStateWithLifecycle()
     Column(
@@ -71,6 +73,14 @@ internal fun AppModePanel(modifier: Modifier = Modifier) {
             caption = t("电台、声音和订阅"),
             selected = mode == AppMode.Podcast,
             onClick = { app.appModeStore.set(AppMode.Podcast) },
+        )
+        Spacer(Modifier.height(10.dp))
+        ModeCard(
+            icon = ZIcons.Comments,
+            title = t("AI 对话"),
+            caption = t("和已启用的模型对话"),
+            selected = mode == AppMode.Chat,
+            onClick = { app.appModeStore.set(AppMode.Chat) },
         )
     }
 }

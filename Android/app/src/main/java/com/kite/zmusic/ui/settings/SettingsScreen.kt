@@ -123,6 +123,7 @@ import com.kite.zmusic.ui.main.LandscapeCoverExit
 import com.kite.zmusic.ui.main.LocalWallpaperItemChrome
 import com.kite.zmusic.ui.main.MainPalette
 import com.kite.zmusic.ui.main.wallpaperItemChrome
+import com.kite.zmusic.ui.ai.AiModelSettingsHost
 import com.kite.zmusic.ui.notice.showIslandNotice
 import com.kite.zmusic.ui.player.LongLyricSettingsPage
 import com.kite.zmusic.ui.player.LyricMotionSettingsPage
@@ -175,6 +176,14 @@ fun SettingsScreen(
     val uapiProStore = remember {
         (context.applicationContext as ZMusicApplication).uapiProStore
     }
+    val aiModelStore = remember {
+        (context.applicationContext as ZMusicApplication).aiModelStore
+    }
+    val aiChatClient = remember {
+        (context.applicationContext as ZMusicApplication).aiChatClient
+    }
+    val aiModels by aiModelStore.models.collectAsStateWithLifecycle()
+    val aiVisible = remember { MutableTransitionState(false) }
     val betterNcmMarketStore = remember {
         (context.applicationContext as ZMusicApplication).betterNcmMarketStore
     }
@@ -460,6 +469,18 @@ fun SettingsScreen(
                             ),
                         )
                     }
+                    add(
+                        SettingsIndexItem(
+                            key = "ai-models",
+                            title = t("AI 模型"),
+                            subtitle = aiModels.firstOrNull { it.enabled }?.modelId?.takeIf { it.isNotBlank() }
+                                ?: t("未启用"),
+                            icon = ZIcons.Comments,
+                            tint = Color(0xFF3B6FD8),
+                            keywords = t("对话 模型"),
+                            onClick = { aiVisible.targetState = true },
+                        ),
+                    )
                 }
                 val playbackItems = if (podcastAudience) {
                     emptyList()
@@ -637,13 +658,13 @@ fun SettingsScreen(
                                 key = "privacy",
                                 title = t("隐私"),
                                 subtitle = if (songUnlockGray) {
-                                    t("歌曲解灰已开启")
+                                    t("解灰+免VIP 已开启")
                                 } else {
                                     t("默认关闭敏感能力")
                                 },
                                 icon = ZIcons.Lock,
                                 tint = Color(0xFF8E4EC6),
-                                keywords = t("解灰"),
+                                keywords = t("解灰 免VIP"),
                                 onClick = { privacyVisible.targetState = true },
                             ),
                         )
@@ -876,6 +897,12 @@ fun SettingsScreen(
                 }
             }
         }
+        AiModelSettingsHost(
+            listVisible = aiVisible,
+            store = aiModelStore,
+            client = aiChatClient,
+            contentBottomInset = contentBottomInset,
+        )
         SettingsDrillHost(
             visibleState = uapiProVisible,
             landscape = landscape,
@@ -1321,7 +1348,7 @@ fun SettingsScreen(
         SettingsDrillHost(
             visibleState = unlockGrayDisclaimerVisible,
             landscape = landscape,
-            title = t("歌曲解灰"),
+            title = t("解灰+免VIP"),
             onBack = {
                 if (unlockGrayConfirmVisible) {
                     unlockGrayConfirmVisible = false
@@ -1348,7 +1375,7 @@ fun SettingsScreen(
                     delay(180)
                     privacyStore.setSongUnlockGray(true)
                     unlockGrayDisclaimerVisible.targetState = false
-                    context.showIslandNotice(t("已强制开启歌曲解灰"))
+                    context.showIslandNotice(t("已强制开启解灰+免VIP"))
                 }
             },
             onDismiss = { unlockGrayConfirmVisible = false },
@@ -1750,7 +1777,7 @@ private fun AppreciateChannel(
 }
 
 @Composable
-private fun SettingsDrillHost(
+internal fun SettingsDrillHost(
     visibleState: MutableTransitionState<Boolean>,
     landscape: Boolean,
     title: String,

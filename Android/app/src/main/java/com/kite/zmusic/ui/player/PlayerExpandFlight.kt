@@ -91,12 +91,20 @@ internal fun PlayerExpandFlightLayer(
     if (!expand.mounted) return
     val density = LocalDensity.current
     val look = rememberFlightLook(expand)
-    val playFill = if (look.squareCover) Color(0xFF1C1C1E) else TextTheme.PlayerPlayFill
+    val playFill = when {
+        look.dream -> Color.Transparent
+        look.squareCover -> Color(0xFF1C1C1E)
+        else -> TextTheme.PlayerPlayFill
+    }
     val p = expand.visualProgress
     val titleColor = lerpColor(TextTheme.MiniPlayerTitle, look.titleDestColor, p)
     val playTint = lerpColor(
         TextTheme.MiniPlayerIcon,
-        if (look.squareCover) Color.White else TextTheme.PlayerPlayIcon,
+        when {
+            look.dream -> look.titleDestColor
+            look.squareCover -> Color.White
+            else -> TextTheme.PlayerPlayIcon
+        },
         p,
     )
 
@@ -120,6 +128,7 @@ internal fun PlayerExpandFlightLayer(
     val spindle = (SpindleHoleFrac / outer.coerceAtLeast(0.01f)).coerceIn(0.02f, 0.35f) *
         (1f - coverT)
 
+    val dissolveCover = look.dissolveCover
     Box(modifier.fillMaxSize()) {
         if (miniCover.isAnchorValid()) {
             val srcW = miniCover.width
@@ -132,16 +141,31 @@ internal fun PlayerExpandFlightLayer(
                         with(density) { srcH.toDp() },
                     )
                     .graphicsLayer {
-                        alpha = expand.flightAlpha *
-                            (if (look.showVinyl || look.squareCover) 1f else 0f)
-                        val move = flightCenterTranslation(miniCover, destVinyl, p)
-                        val scale = flightUniformScale(miniCover, destVinyl, p)
+                        // 电影没有封面落点：停在小组件原位渐隐，不飞、不转成黑胶。
+                        val coverAlpha = if (dissolveCover) {
+                            movieCoverPresence(p)
+                        } else if (look.showVinyl || look.squareCover) {
+                            1f
+                        } else {
+                            0f
+                        }
+                        alpha = expand.flightAlpha * coverAlpha
+                        val move = if (dissolveCover) {
+                            Offset(miniCover.left, miniCover.top)
+                        } else {
+                            flightCenterTranslation(miniCover, destVinyl, p)
+                        }
+                        val scale = if (dissolveCover) {
+                            1f
+                        } else {
+                            flightUniformScale(miniCover, destVinyl, p)
+                        }
                         transformOrigin = TransformOrigin(0.5f, 0.5f)
                         translationX = move.x
                         translationY = move.y
                         scaleX = scale
                         scaleY = scale
-                        rotationZ = if (look.squareCover) {
+                        rotationZ = if (dissolveCover || look.squareCover) {
                             0f
                         } else {
                             flightVinylRotationDeg(p, expand.flightSpinFromDeg)
@@ -151,7 +175,20 @@ internal fun PlayerExpandFlightLayer(
                     },
                 contentAlignment = Alignment.Center,
             ) {
-                if (look.squareCover) {
+                if (dissolveCover) {
+                    Box(
+                        Modifier
+                            .fillMaxSize()
+                            .clip(RoundedCornerShape(10.dp)),
+                    ) {
+                        UrlImage(
+                            url = track.coverUrl,
+                            contentDescription = null,
+                            modifier = Modifier.fillMaxSize(),
+                            contentScale = ContentScale.Crop,
+                        )
+                    }
+                } else if (look.squareCover) {
                     val scaleEnd = flightUniformScale(miniCover, destVinyl, 1f).coerceAtLeast(0.01f)
                     val destOuter = with(density) { 8.dp.toPx() } / scaleEnd
                     val destInner = with(density) { 6.dp.toPx() } / scaleEnd
@@ -315,12 +352,12 @@ internal fun PlayerExpandFlightLayer(
                     text = track.name,
                     style = TextStyle(
                         color = titleColor,
-                        fontWeight = FontWeight.SemiBold,
+                        fontWeight = if (look.dream) FontWeight.Medium else FontWeight.SemiBold,
                         fontSize = titleSp.sp,
                         lineHeight = (titleSp * 1.25f).sp,
-                        letterSpacing = (0.2f * p).sp,
+                        letterSpacing = if (look.dream) 0.sp else (0.2f * p).sp,
                     ),
-                    maxLines = 2,
+                    maxLines = if (look.dream) 1 else 2,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier
                         .graphicsLayer {
@@ -380,6 +417,8 @@ internal fun PlayerExpandFlightLayer(
                     size = 22.dp,
                     tint = playTint,
                     modifier = Modifier.graphicsLayer {
+                        // 梦境的播放键是大号光图标，落点按图标比例放大，不再反缩。
+                        if (look.dream) return@graphicsLayer
                         val dest = expand.toShell(expand.fullPlay)
                         val s = flightUniformScale(miniPlay, dest, p).coerceAtLeast(0.01f)
                         scaleX = 1f / s
@@ -442,32 +481,37 @@ internal fun PlayerExpandFlightProgress(
         bar.right,
         if (timesAbove) bar.top else bar.center.y,
     )
-    val timeColor = if (look.squareCover) {
-        Color(0xFF6E6E6E)
-    } else {
-        TextTheme.PlayerTime.copy(alpha = if (landscape) 0.7f else 0.92f)
+    val dreamInk = look.titleDestColor
+    val timeColor = when {
+        look.dream -> dreamInk.copy(alpha = DreamTimeAlpha)
+        look.squareCover -> Color(0xFF6E6E6E)
+        else -> TextTheme.PlayerTime.copy(alpha = if (landscape) 0.7f else 0.92f)
     }
-    val timeWeight = if (landscape) FontWeight.Normal else FontWeight.Medium
+    val timeWeight = if (landscape || look.dream) FontWeight.Normal else FontWeight.Medium
     val active0 = MainPalette.Accent
     val off0 = MainPalette.Hairline
-    val active1 = if (look.squareCover) {
-        Color(0xFF2F2F2F).copy(alpha = 0.82f)
-    } else {
-        TextTheme.PlayerProgressActive
+    val active1 = when {
+        look.dream -> dreamInk.copy(alpha = DreamTrackOnAlpha)
+        look.squareCover -> Color(0xFF2F2F2F).copy(alpha = 0.82f)
+        else -> TextTheme.PlayerProgressActive
     }
-    val off1 = if (look.squareCover) {
-        Color(0xFF2F2F2F).copy(alpha = 0.16f)
-    } else {
-        TextTheme.PlayerProgressOff
+    val off1 = when {
+        look.dream -> dreamInk.copy(alpha = DreamTrackOffAlpha)
+        look.squareCover -> Color(0xFF2F2F2F).copy(alpha = 0.16f)
+        else -> TextTheme.PlayerProgressOff
     }
-    val thumb1 = if (look.squareCover) {
-        Color(0xFF2F2F2F)
-    } else {
-        TextTheme.PlayerProgressThumb
+    val thumb1 = when {
+        look.dream -> Color.Transparent
+        look.squareCover -> Color(0xFF2F2F2F)
+        else -> TextTheme.PlayerProgressThumb
     }
-    val destThumbW = with(density) { PlayerProgressHandle.ThumbWidth.toPx() }
-    val destGap = with(density) { PlayerProgressHandle.TrackGap.toPx() }
-    val destInside = with(density) { PlayerProgressHandle.InsideCorner.toPx() }
+    val destThumbW = if (look.dream) 0f else with(density) { PlayerProgressHandle.ThumbWidth.toPx() }
+    val destGap = if (look.dream) 0f else with(density) { PlayerProgressHandle.TrackGap.toPx() }
+    val destInside = if (look.dream) {
+        Float.MAX_VALUE
+    } else {
+        with(density) { PlayerProgressHandle.InsideCorner.toPx() }
+    }
     val frac = if (durationMs > 0L) {
         (positionMs.toFloat() / durationMs.toFloat()).coerceIn(0f, 1f)
     } else {

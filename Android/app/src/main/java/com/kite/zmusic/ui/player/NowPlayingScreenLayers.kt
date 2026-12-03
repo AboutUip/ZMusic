@@ -57,11 +57,13 @@ import com.kite.zmusic.data.LyricRoleStyle
 import com.kite.zmusic.data.PlayerBackgroundPreset
 import com.kite.zmusic.data.PlayerDisplayPrefs
 import com.kite.zmusic.data.LandscapePlayerPageType
+import com.kite.zmusic.data.PortraitPlayerMode
 import com.kite.zmusic.data.TrackRow
 import com.kite.zmusic.plugin.PluginLookPresent
 import com.kite.zmusic.plugin.PluginStylePresent
 import com.kite.zmusic.plugin.PluginStyleSurface
 import com.kite.zmusic.playback.PlaybackUiState
+import com.kite.zmusic.ui.common.rememberUrlImageBitmap
 import com.kite.zmusic.ui.main.LocalChromeBackdrop
 import com.kite.zmusic.ui.main.LocalChromeGlassStyle
 import com.kite.zmusic.ui.notice.showIslandNotice
@@ -231,10 +233,24 @@ internal fun NowPlayingScreenLayers(
         PluginStyleSurface.Dynamic,
     )
     val portraitStage = PluginStylePresent.paint(portraitDisplayPrefs, PluginStyleSurface.Portrait)
+    val dreamPortrait = !isLandscape && portraitStage.portraitPlayerMode == PortraitPlayerMode.Dream
+    val dreamCoverUrl = if (dreamPortrait) track.coverUrl else null
+    val dreamCover = rememberUrlImageBitmap(dreamCoverUrl, DreamCoverMaxPx)
+    val dreamPalette = rememberDreamPalette(dreamCover, dreamCoverUrl)
     val expandLook = PlayerExpandLook.from(
         prefs = if (isLandscape) landscapeStage else portraitStage,
         landscape = isLandscape,
-    )
+    ).let { look ->
+        if (dreamPortrait) {
+            look.copy(
+                titleDestColor = dreamPalette.title,
+                stageDest = dreamPalette.base,
+                lightChrome = if (portraitLyricsOpen) dreamPalette.light else dreamPalette.topLight,
+            )
+        } else {
+            look
+        }
+    }
     // 在飞层同帧组合前写入，避免 open() 清空 look 后飞默认黑胶。
     expand?.reportLook(expandLook)
     SideEffect {
@@ -330,6 +346,16 @@ internal fun NowPlayingScreenLayers(
                         .playerExpandStageFill(),
                 )
                 Box(Modifier.fillMaxSize().playerExpandAtmosphereReveal()) {
+                    if (dreamPortrait) {
+                        DreamBackdrop(
+                            palette = dreamPalette,
+                            moving = state.playWhenReady &&
+                                !portraitCommentsOpen &&
+                                !portraitSettingsOpen &&
+                                !portraitWikiOpen,
+                            modifier = Modifier.fillMaxSize(),
+                        )
+                    } else {
                     GeminiOrbsBackdrop(
                         modifier = Modifier
                             .fillMaxSize()
@@ -353,13 +379,14 @@ internal fun NowPlayingScreenLayers(
                         progress = portraitCustomBgProgress,
                         modifier = Modifier.fillMaxSize(),
                     )
+                    }
                 }
             }
         }
 
         // 竖屏歌词页：全屏低透光磨砂铺在背景之上、控件之下（含播放条区域，无局部卡片）
         val lyricVeilT by animateFloatAsState(
-            targetValue = if (!isLandscape && portraitLyricsOpen) 1f else 0f,
+            targetValue = if (!isLandscape && portraitLyricsOpen && !dreamPortrait) 1f else 0f,
             animationSpec = tween(
                 durationMillis = if (portraitLyricsOpen) 380 else 260,
                 easing = FastOutSlowInEasing,
@@ -375,7 +402,38 @@ internal fun NowPlayingScreenLayers(
 
         }
         val lyricsOnTrack = state.lyricTrackId <= 0L || state.lyricTrackId == track.id
-        val playerColumn = @Composable {
+        val portraitSheets = PortraitPlayerSheetChrome(
+            settingsOpen = portraitSettingsOpen,
+            scoreOpen = portraitScoreOpen,
+            qualityOpen = portraitQualityOpen,
+            commentsOpen = portraitCommentsOpen,
+            shareOpen = portraitShareOpen,
+            panelHold = portraitSettingsOpen ||
+                portraitScoreOpen ||
+                portraitQualityOpen ||
+                portraitShareOpen ||
+                portraitCommentsOpen ||
+                portraitListenOpen ||
+                portraitMoreOpen ||
+                portraitPosterOpen ||
+                portraitBackgroundEditorOpen ||
+                portraitLyricStyleEditorOpen ||
+                portraitWikiOpen,
+            onOpenMore = { openPortraitMore() },
+            onOpenScore = { openPortraitScore() },
+            onOpenQuality = { openPortraitQuality() },
+            onOpenComments = { openPortraitComments() },
+            onOpenShare = { openPortraitShare() },
+            onOpenWiki = { openPortraitWiki() },
+            onCloseSettings = { closePortraitSettings() },
+            onCloseScore = { closePortraitScore() },
+            onCloseQuality = { closePortraitQuality() },
+            onCloseComments = { closePortraitComments() },
+            onCloseShare = { closePortraitShare() },
+            onOpenUser = onOpenUser,
+            onOpenListenTogether = { openPortraitListen() },
+        )
+        val classicColumn = @Composable {
         Column(
             Modifier
                 .fillMaxSize()
@@ -506,37 +564,7 @@ internal fun NowPlayingScreenLayers(
                     onDismiss = onDismiss,
                     onOpenArtist = onOpenPortraitArtist,
                     dismissSwipeThresholdPx = dismissSwipeThresholdPx,
-                    sheets = PortraitPlayerSheetChrome(
-                        settingsOpen = portraitSettingsOpen,
-                        scoreOpen = portraitScoreOpen,
-                        qualityOpen = portraitQualityOpen,
-                        commentsOpen = portraitCommentsOpen,
-                        shareOpen = portraitShareOpen,
-                        panelHold = portraitSettingsOpen ||
-                            portraitScoreOpen ||
-                            portraitQualityOpen ||
-                            portraitShareOpen ||
-                            portraitCommentsOpen ||
-                            portraitListenOpen ||
-                            portraitMoreOpen ||
-                            portraitPosterOpen ||
-                            portraitBackgroundEditorOpen ||
-                            portraitLyricStyleEditorOpen ||
-                            portraitWikiOpen,
-                        onOpenMore = { openPortraitMore() },
-                        onOpenScore = { openPortraitScore() },
-                        onOpenQuality = { openPortraitQuality() },
-                        onOpenComments = { openPortraitComments() },
-                        onOpenShare = { openPortraitShare() },
-                        onOpenWiki = { openPortraitWiki() },
-                        onCloseSettings = { closePortraitSettings() },
-                        onCloseScore = { closePortraitScore() },
-                        onCloseQuality = { closePortraitQuality() },
-                        onCloseComments = { closePortraitComments() },
-                        onCloseShare = { closePortraitShare() },
-                        onOpenUser = onOpenUser,
-                        onOpenListenTogether = { openPortraitListen() },
-                    ),
+                    sheets = portraitSheets,
                     displayPrefs = portraitStage,
                     peekNextTrack = state.peekNextTrack,
                     peekPrevTrack = state.peekPrevTrack,
@@ -580,6 +608,53 @@ internal fun NowPlayingScreenLayers(
             }
         }
 
+        }
+        val playerColumn = @Composable {
+            if (dreamPortrait) {
+                PortraitDreamBody(
+                    track = track,
+                    cover = dreamCover,
+                    palette = dreamPalette,
+                    lines = lyricLines,
+                    lyricCompanions = lyricCompanions,
+                    lyricsOnTrack = lyricsOnTrack,
+                    positionMs = lyricPos,
+                    seekPositionMs = displayPos,
+                    durationMs = duration,
+                    lyricsExpanded = portraitLyricsOpen,
+                    onOpenLyrics = { onPortraitLyricsOpenChange(true) },
+                    onCollapseLyrics = { onPortraitLyricsOpenChange(false) },
+                    playWhenReady = state.playWhenReady,
+                    isPlaying = state.isPlaying,
+                    onTogglePlay = onTogglePlay,
+                    onSkipNext = onSkipNext,
+                    onSkipPrev = onSkipPrev,
+                    playbackMode = state.playbackMode,
+                    onCyclePlaybackMode = onCyclePlaybackMode,
+                    trackLiked = trackLiked,
+                    onToggleLike = onToggleLike,
+                    sliderDragging = sliderDragging,
+                    sliderValue = sliderValue,
+                    onSliderDragStart = {
+                        onSliderDraggingChange(true)
+                        onSliderValueChange(seekDisplayPos.toFloat())
+                    },
+                    onSliderChange = { onSliderValueChange(it) },
+                    onSliderDragEnd = { v ->
+                        onSliderDraggingChange(false)
+                        onSeek(v.toLong().coerceIn(0L, state.durationMs))
+                    },
+                    onSeek = onSeek,
+                    onDismiss = onDismiss,
+                    onOpenArtist = onOpenPortraitArtist,
+                    dismissSwipeThresholdPx = dismissSwipeThresholdPx,
+                    sheets = portraitSheets,
+                    displayPrefs = portraitStage,
+                    modifier = Modifier.fillMaxSize(),
+                )
+            } else {
+                classicColumn()
+            }
         }
         val portraitChrome: @Composable BoxScope.() -> Unit = {
         // 竖屏设置：独立配置 + 可拉伸底部面板（吸附 1/3、2/3、全屏，不强制）
@@ -908,6 +983,22 @@ internal fun NowPlayingScreenLayers(
                     onOpenSettings = {
                         closePortraitMore()
                         openPortraitSettings()
+                    },
+                    onOpenQueue = if (dreamPortrait) {
+                        {
+                            closePortraitMore()
+                            openPortraitScore()
+                        }
+                    } else {
+                        null
+                    },
+                    onOpenQuality = if (dreamPortrait) {
+                        {
+                            closePortraitMore()
+                            openPortraitQuality()
+                        }
+                    } else {
+                        null
                     },
                     onClose = { closePortraitMore() },
                     hazeState = settingsHazeState,

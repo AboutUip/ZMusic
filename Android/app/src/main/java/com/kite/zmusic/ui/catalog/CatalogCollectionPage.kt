@@ -87,6 +87,7 @@ internal fun CatalogCollectionPage(
         MainOverlay.LikedArtists, is MainOverlay.LikedArtistsSearch, is MainOverlay.LibraryCollectionAll,
         MainOverlay.CachedSongs, MainOverlay.RecentPlay, is MainOverlay.RecentPlaySearch,
         MainOverlay.AnnualReport,
+        MainOverlay.HumRecognize, MainOverlay.RecognizeResults,
         is MainOverlay.User, is MainOverlay.UserRelations,
         is MainOverlay.PluginPage,
         -> Unit

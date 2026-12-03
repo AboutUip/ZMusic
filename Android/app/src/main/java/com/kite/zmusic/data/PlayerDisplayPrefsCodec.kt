@@ -334,6 +334,7 @@ fun lerpPlayerDisplayPrefs(
             to.dynamicBackgroundPresetIndex,
         ),
         landscapePageType = pick(from.landscapePageType, to.landscapePageType),
+        portraitPlayerMode = pick(from.portraitPlayerMode, to.portraitPlayerMode),
         dynamicCoverOffsetXDp = lf(from.dynamicCoverOffsetXDp, to.dynamicCoverOffsetXDp),
         dynamicLyricOffsetXDp = lf(from.dynamicLyricOffsetXDp, to.dynamicLyricOffsetXDp),
         dynamicCoverGlass = lf(from.dynamicCoverGlass, to.dynamicCoverGlass),

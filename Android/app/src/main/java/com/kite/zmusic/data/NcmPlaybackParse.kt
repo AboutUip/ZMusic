@@ -2,8 +2,23 @@ package com.kite.zmusic.data
 
 import org.json.JSONObject
 
+/**
+ * `/song/url/v1` 解析出的单曲地址。
+ *
+ * [trialOnly] 为真表示官方只下发了试听片段（`freeTrialInfo` 非空）：URL 能播，但不是整首歌。
+ * 播放链路据此决定要不要交给「解灰+免VIP」换源，而不是把它当成一次成功的解析。
+ */
+internal data class ResolvedSongUrl(
+    val url: String,
+    val trialOnly: Boolean,
+)
+
 internal object NcmPlaybackParse {
 
+    /**
+     * 只要有地址就返回，不区分完整与试听。保留给不需要区分二者的调用方。
+     * 需要判断「是否只是试听片段」时用 [songUrlDetail]。
+     */
     fun songUrlForId(json: JSONObject, id: Long): String? {
         if (NcmJson.apiCode(json) != 200) return null
         val arr = json.optJSONArray("data") ?: return null
@@ -14,6 +29,37 @@ internal object NcmPlaybackParse {
             return u.takeIf { it.isNotBlank() }
         }
         return null
+    }
+
+    /**
+     * 解析 `data[]` 中指定 id 的地址，并保留「是否只是试听片段」。
+     *
+     * 这一位信息是播放链路的关键：无会员账号请求 VIP 曲时，官方会返回 HTTP 200 加一个
+     * 30 秒左右的试听地址，只看 `url` 非空会把试听误判成成功。
+     */
+    fun songUrlDetail(json: JSONObject, id: Long): ResolvedSongUrl? {
+        if (NcmJson.apiCode(json) != 200) return null
+        val arr = json.optJSONArray("data") ?: return null
+        for (i in 0 until arr.length()) {
+            val o = arr.optJSONObject(i) ?: continue
+            if (o.optLong("id") != id) continue
+            val url = o.optString("url")
+            if (url.isBlank()) continue
+            return ResolvedSongUrl(url = url, trialOnly = isTrialFragment(o.opt("freeTrialInfo")))
+        }
+        return null
+    }
+
+    /**
+     * `freeTrialInfo` 有三种形态：
+     * - 字段缺省或 JSON `null` —— 完整音源
+     * - 对象 —— 试听片段（带起止秒数）
+     * - 字符串 `"null"` —— 部分兼容实现（含 `unblock` 换源）的写法，同样表示完整音源
+     */
+    private fun isTrialFragment(raw: Any?): Boolean = when (raw) {
+        null, JSONObject.NULL -> false
+        is JSONObject -> raw.length() > 0
+        else -> raw.toString().trim().let { it.isNotEmpty() && !it.equals("null", ignoreCase = true) }
     }
 
     /**

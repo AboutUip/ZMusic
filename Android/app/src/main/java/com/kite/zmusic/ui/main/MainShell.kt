@@ -1092,6 +1092,8 @@ fun MainShell(
     when {
         overlay is MainOverlay.Mv && landscape -> MainDarkSystemBars()
         overlay is MainOverlay.Mv -> MainMvPortraitSystemBars()
+        expand.immersiveChrome && !landscape && expand.look?.let { !it.landscape && it.lightChrome } == true ->
+            MainLightStageSystemBars()
         expand.immersiveChrome || userSpaceProgress > SpaceDarkBarsProgress -> MainDarkSystemBars()
         else -> MainLightSystemBars()
     }
@@ -1701,6 +1703,12 @@ fun MainShell(
                 .fillMaxSize()
                 .zIndex(160f),
         )
+        val recognize = app.songRecognize
+        LaunchedEffect(recognize.resultsToken) {
+            if (recognize.resultsToken == 0) return@LaunchedEffect
+            overlayStack = overlayStack.filter { it !is MainOverlay.RecognizeResults } +
+                MainOverlay.RecognizeResults
+        }
     }
     }
 }

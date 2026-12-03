@@ -44,6 +44,7 @@ import com.kite.zmusic.data.SessionRepository
 import com.kite.zmusic.data.platform.MusicPlatform
 import com.kite.zmusic.playback.PlaybackViewModel
 import com.kite.zmusic.playback.PlaybackViewModelFactory
+import com.kite.zmusic.ui.ai.AiChatPage
 import com.kite.zmusic.ui.home.AppModePanel
 import com.kite.zmusic.ui.home.HomeStageDrawer
 import com.kite.zmusic.ui.home.HomeStageGate
@@ -90,6 +91,11 @@ fun MainPlaceholderScreen(
     val playback: PlaybackViewModel = viewModel(factory = playbackFactory)
     val appMode by app.appModeStore.mode.collectAsStateWithLifecycle()
 
+    fun requireLogin() {
+        app.aiChatMemory.clear()
+        onRequireLogin()
+    }
+
     fun wipeLocalSession() {
         app.playbackBridge.stopForLogout()
         app.modePlayback.clear()
@@ -109,7 +115,7 @@ fun MainPlaceholderScreen(
         if (platform == MusicPlatform.QISHUI) {
             if (qishuiCookie.isNullOrBlank()) {
                 gate = MainGate.NeedLogin
-                onRequireLogin()
+                requireLogin()
             } else {
                 gate = MainGate.Ready
             }
@@ -123,7 +129,7 @@ fun MainPlaceholderScreen(
         if (s == null) {
             wipeLocalSession()
             gate = MainGate.NeedLogin
-            onRequireLogin()
+            requireLogin()
             return@LaunchedEffect
         }
         if (gate != MainGate.Ready) {
@@ -134,7 +140,7 @@ fun MainPlaceholderScreen(
             wipeLocalSession()
             sessionRepository.clear()
             gate = MainGate.NeedLogin
-            onRequireLogin()
+            requireLogin()
         } else {
             gate = MainGate.Ready
         }
@@ -197,30 +203,40 @@ fun MainPlaceholderScreen(
                             LocalHomeStageGate provides stageGate,
                             LocalHomeStageContentReveal provides reveal,
                         ) {
+                            Box(Modifier.fillMaxSize()) {
                             HomeStageDrawer(
                                 modifier = Modifier.fillMaxSize(),
-                                sidebar = { AppModePanel() },
+                                sidebar = {
+                                    AppModePanel()
+                                },
                             ) {
                                 val logout = {
                                     wipeLocalSession()
                                     sessionRepository.clear()
-                                    onRequireLogin()
+                                    requireLogin()
                                 }
-                                if (shown == AppMode.Podcast) {
-                                    PodcastShell(
+                                when (shown) {
+                                    AppMode.Podcast -> PodcastShell(
                                         sessionRepository = sessionRepository,
                                         playback = playback,
                                         onLogout = logout,
                                         modifier = Modifier.fillMaxSize(),
                                     )
-                                } else {
-                                    MainShell(
+                                    AppMode.Chat -> AiChatPage(
+                                        memory = app.aiChatMemory,
+                                        store = app.aiModelStore,
+                                        client = app.aiChatClient,
+                                        registry = app.aiMcpRegistry,
+                                        modifier = Modifier.fillMaxSize(),
+                                    )
+                                    AppMode.Music -> MainShell(
                                         sessionRepository = sessionRepository,
                                         playback = playback,
                                         onLogout = logout,
                                         modifier = Modifier.fillMaxSize(),
                                     )
                                 }
+                            }
                             }
                         }
                     }

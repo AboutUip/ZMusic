@@ -33,6 +33,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.util.lerp
 import com.kite.zmusic.data.LandscapePlayerPageType
 import com.kite.zmusic.data.PlayerDisplayPrefs
+import com.kite.zmusic.data.PortraitPlayerMode
 import com.kite.zmusic.data.TitleLineStyle
 import com.kite.zmusic.ui.theme.MainPalette
 import com.kite.zmusic.ui.theme.TextTheme
@@ -75,6 +76,14 @@ internal data class PlayerExpandLook(
     val coverFrameAlpha: Float = 1f,
     /** 专注页关掉黑胶时，飞层不再画盘面。 */
     val showVinyl: Boolean = true,
+    /**
+     * 电影页没有封面落点。小组件封面留在原位渐隐，不跟黑胶或方封位移。
+     */
+    val dissolveCover: Boolean = false,
+    /** 竖屏梦境：播放键没有圆底，图标跟着落点一起放大；进度条没有手柄。 */
+    val dream: Boolean = false,
+    /** 舞台是浅色，系统栏要用深色图标。 */
+    val lightChrome: Boolean = false,
 ) {
     companion object {
         fun from(prefs: PlayerDisplayPrefs, landscape: Boolean): PlayerExpandLook {
@@ -82,17 +91,23 @@ internal data class PlayerExpandLook(
             val landscapePage = prefs.landscapePageType.displayed()
             val squareCover = landscape &&
                 landscapePage == LandscapePlayerPageType.Dynamic
+            val dream = !landscape && prefs.portraitPlayerMode == PortraitPlayerMode.Dream
+            val dissolveCover = dream ||
+                (landscape && landscapePage == LandscapePlayerPageType.Movie)
             val cinema = landscape &&
                 (landscapePage == LandscapePlayerPageType.Cinema ||
                     landscapePage == LandscapePlayerPageType.Movie)
-            val titleMul = if (squareCover) {
-                25f / 13f
-            } else if (landscape) {
-                val nameSp = TitleLineStyle.BASE_NAME_SP *
-                    prefs.titleNameStyle.sanitizedFontScale()
-                nameSp / 13f * ui
-            } else {
-                PlayerExpandTitleFontMul * ui
+            val titleMul = when {
+                dream -> DreamTitleSp / 13f
+                squareCover -> 25f / 13f
+                // 电影歌名固定 16.sp，不跟专注页字号，避免交接时跳一档。
+                dissolveCover -> 16f / 13f
+                landscape -> {
+                    val nameSp = TitleLineStyle.BASE_NAME_SP *
+                        prefs.titleNameStyle.sanitizedFontScale()
+                    nameSp / 13f * ui
+                }
+                else -> PlayerExpandTitleFontMul * ui
             }
             return PlayerExpandLook(
                 plateColors = prefs.vinylPlateColors(),
@@ -108,13 +123,16 @@ internal data class PlayerExpandLook(
                 ),
                 titleFontMul = titleMul,
                 titleDestColor = when {
+                    dream -> DreamPalette.Fallback.title
                     squareCover -> Color(0xFF1C1C1E)
+                    dissolveCover -> Color.White
                     landscape -> prefs.titleNameColor()
                     else -> LyricCurrent
                 },
                 landscape = landscape,
                 squareCover = squareCover,
                 stageDest = when {
+                    dream -> DreamPalette.Fallback.base
                     squareCover -> Color.White
                     cinema -> Color(0xFF06080D)
                     else -> TextTheme.PlayerStage
@@ -127,6 +145,9 @@ internal data class PlayerExpandLook(
                 showVinyl = !landscape ||
                     landscapePage != LandscapePlayerPageType.Focus ||
                     prefs.landscapeVinylVisible,
+                dissolveCover = dissolveCover,
+                dream = dream,
+                lightChrome = dream && DreamPalette.Fallback.light,
             )
         }
     }
@@ -436,6 +457,7 @@ internal class PlayerExpandState(
         shell = shellRect,
         lookReady = look != null,
         squareCover = look?.squareCover == true,
+        dissolveCover = look?.dissolveCover == true,
         fullVinyl = fullVinyl,
         fullCover = fullCover,
         fullPlay = fullPlay,
@@ -459,6 +481,7 @@ internal class PlayerExpandState(
         miniPlay = miniPlay,
         miniBar = miniBar,
         squareCover = look?.squareCover == true,
+        dissolveCover = look?.dissolveCover == true,
     )
 
     fun open() {
@@ -591,9 +614,24 @@ internal data class PlayerExpandAnchorStamp(
     val miniPlay: Rect,
     val miniBar: Rect,
     val squareCover: Boolean,
+    val dissolveCover: Boolean = false,
 )
 
-/** 飞层要用的起终点都已量到。方封面认封面，圆盘认黑胶（没有黑胶时退回封面）。 */
+/**
+ * 电影封面没有落点，在这段进度内于小组件原位收完。
+ * 收回时进度降到这里才开始显现，避免半屏上飘着一张封面。
+ */
+internal const val MovieCoverFadeEnd = 0.46f
+
+/** 打开：1 → 0；收回：同一条曲线反过来。 */
+internal fun movieCoverPresence(progress: Float): Float {
+    val u = (progress / PlayerExpandHandoff).coerceIn(0f, 1f)
+    val t = (u / MovieCoverFadeEnd).coerceIn(0f, 1f)
+    val s = t * t * (3f - 2f * t)
+    return 1f - s
+}
+
+/** 飞层要用的起终点都已量到。方封面认封面，圆盘认黑胶。电影没有封面，不挡开飞。 */
 internal fun playerExpandFlightAnchorsReady(
     shell: Rect,
     lookReady: Boolean,
@@ -607,12 +645,13 @@ internal fun playerExpandFlightAnchorsReady(
     miniTitle: Rect,
     miniPlay: Rect,
     miniBar: Rect,
+    dissolveCover: Boolean = false,
 ): Boolean {
     if (!lookReady || shell.width <= 8f || shell.height <= 8f) return false
-    val stageReady = if (squareCover) {
-        fullCover.isAnchorValid()
-    } else {
-        fullVinyl.isAnchorValid() || fullCover.isAnchorValid()
+    val stageReady = when {
+        dissolveCover -> true
+        squareCover -> fullCover.isAnchorValid()
+        else -> fullVinyl.isAnchorValid() || fullCover.isAnchorValid()
     }
     return stageReady &&
         fullPlay.isAnchorValid() &&

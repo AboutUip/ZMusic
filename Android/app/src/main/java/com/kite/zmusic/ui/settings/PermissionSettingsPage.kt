@@ -63,23 +63,35 @@ internal data class AppPermissionSnapshot(
     val notifications: Boolean,
     val backgroundRun: Boolean,
     val camera: Boolean,
+    val microphone: Boolean,
     val overlay: Boolean,
     val nearbyDevices: Boolean,
     val installPackages: Boolean,
 ) {
     val subtitle: String
         get() {
-            val missing = buildList {
-                if (!notifications) add(t("通知"))
-                if (!backgroundRun) add(t("后台运行"))
-                if (!camera) add(t("相机"))
-                if (!overlay) add(t("悬浮窗"))
-                if (!nearbyDevices) add(t("附近的设备"))
-                if (!installPackages) add(t("安装应用"))
-            }
+            val names = listOf(
+                t("通知"),
+                t("后台运行"),
+                t("相机"),
+                t("麦克风"),
+                t("悬浮窗"),
+                t("附近的设备"),
+                t("安装应用"),
+            )
+            val granted = listOf(
+                notifications,
+                backgroundRun,
+                camera,
+                microphone,
+                overlay,
+                nearbyDevices,
+                installPackages,
+            )
+            val missing = names.filterIndexed { index, _ -> !granted[index] }
             return when {
-                missing.isEmpty() -> t("通知、后台运行、相机、悬浮窗、附近的设备、安装应用均已开启")
-                missing.size == 6 -> t("通知、后台运行、相机、悬浮窗、附近的设备、安装应用未开启")
+                missing.isEmpty() -> names.joinToString("、") + t("均已开启")
+                missing.size == names.size -> names.joinToString("、") + t("未开启")
                 else -> missing.joinToString("、") + t("未开启")
             }
         }
@@ -89,6 +101,7 @@ internal data class AppPermissionSnapshot(
             notifications = notificationsEnabled(context),
             backgroundRun = backgroundRunEnabled(context),
             camera = cameraGranted(context),
+            microphone = microphoneGranted(context),
             overlay = overlayGranted(context),
             nearbyDevices = nearbyDevicesGranted(context),
             installPackages = installPackagesGranted(context),
@@ -129,6 +142,16 @@ internal fun PermissionSettingsPage(
             context.showIslandNotice(t("已开启相机"))
         } else {
             context.showIslandNotice(t("需要相机权限才能扫码"))
+        }
+    }
+    val microphoneLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission(),
+    ) { granted ->
+        refresh()
+        if (granted) {
+            context.showIslandNotice(t("已开启麦克风"))
+        } else {
+            context.showIslandNotice(t("需要麦克风才能识曲"))
         }
     }
     val nearbyLauncher = rememberLauncherForActivityResult(
@@ -236,6 +259,21 @@ internal fun PermissionSettingsPage(
                         context = context,
                         granted = snapshot.camera,
                         launcher = { cameraLauncher.launch(Manifest.permission.CAMERA) },
+                    )
+                },
+            )
+            PermissionRowDivider()
+            PermissionManageRow(
+                title = t("麦克风"),
+                purpose = t("哼歌，以及在其他应用上听一段"),
+                granted = snapshot.microphone,
+                icon = ZIcons.Artist,
+                tint = Color(0xFFFF375F),
+                onClick = {
+                    handleMicrophoneClick(
+                        context = context,
+                        granted = snapshot.microphone,
+                        launcher = { microphoneLauncher.launch(Manifest.permission.RECORD_AUDIO) },
                     )
                 },
             )
@@ -379,6 +417,7 @@ private fun PermissionManageRow(
 private object RuntimePermissionAsk {
     var notifications: Boolean = false
     var camera: Boolean = false
+    var microphone: Boolean = false
     var nearbyDevices: Boolean = false
 }
 
@@ -524,6 +563,32 @@ private fun cameraGranted(context: Context): Boolean =
         context,
         Manifest.permission.CAMERA,
     ) == PackageManager.PERMISSION_GRANTED
+
+private fun microphoneGranted(context: Context): Boolean =
+    ContextCompat.checkSelfPermission(
+        context,
+        Manifest.permission.RECORD_AUDIO,
+    ) == PackageManager.PERMISSION_GRANTED
+
+private fun handleMicrophoneClick(
+    context: Context,
+    granted: Boolean,
+    launcher: () -> Unit,
+) {
+    if (granted) {
+        openAppDetailsSettings(context)
+        return
+    }
+    val activity = context.findActivity()
+    val canDialog = !RuntimePermissionAsk.microphone ||
+        activity?.shouldShowRequestPermissionRationale(Manifest.permission.RECORD_AUDIO) == true
+    if (canDialog) {
+        RuntimePermissionAsk.microphone = true
+        launcher()
+        return
+    }
+    openAppDetailsSettings(context)
+}
 
 private fun handleNearbyDevicesClick(
     context: Context,

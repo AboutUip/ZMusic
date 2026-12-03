@@ -7,10 +7,19 @@ import androidx.compose.material.icons.automirrored.rounded.FormatAlignRight
 import androidx.compose.material.icons.automirrored.rounded.Logout
 import androidx.compose.material.icons.automirrored.rounded.QueueMusic
 import androidx.compose.material.icons.automirrored.rounded.Reply
+import androidx.compose.material.icons.automirrored.rounded.Send
+import androidx.compose.material.icons.outlined.MicExternalOn
+import androidx.compose.material.icons.outlined.Subtitles as SubtitlesOutlined
 import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.PhotoLibrary
+import androidx.compose.material.icons.rounded.Star
+import androidx.compose.material.icons.rounded.StarOutline
+import androidx.compose.material.icons.rounded.Stop
+import androidx.compose.material.icons.rounded.Subtitles
 import androidx.compose.material.icons.rounded.AlignHorizontalCenter
 import androidx.compose.material.icons.rounded.Album
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.AttachFile
 import androidx.compose.material.icons.rounded.BatteryChargingFull
 import androidx.compose.material.icons.rounded.BlurOn
 import androidx.compose.material.icons.rounded.BugReport
@@ -43,6 +52,7 @@ import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material.icons.rounded.Science
 import androidx.compose.material.icons.rounded.GridView
 import androidx.compose.material.icons.rounded.HideImage
+import androidx.compose.material.icons.rounded.HighQuality
 import androidx.compose.material.icons.rounded.Bluetooth
 import androidx.compose.material.icons.rounded.Headset
 import androidx.compose.material.icons.rounded.Hearing
@@ -199,6 +209,17 @@ object ZIcons {
     val Extension: ImageVector get() = Icons.Rounded.Extension
     val Workshop: ImageVector get() = Icons.Rounded.Storefront
     val AnnualReport: ImageVector get() = Icons.Rounded.AutoAwesome
+    val PlayerMode: ImageVector get() = Icons.Rounded.AutoAwesome
+    val Quality: ImageVector get() = Icons.Rounded.HighQuality
+    val Star: ImageVector get() = Icons.Rounded.Star
+    val StarOutline: ImageVector get() = Icons.Rounded.StarOutline
+    val PhotoLibrary: ImageVector get() = Icons.Rounded.PhotoLibrary
+    val Attach: ImageVector get() = Icons.Rounded.AttachFile
+    val Send: ImageVector get() = Icons.AutoMirrored.Rounded.Send
+    val Stop: ImageVector get() = Icons.Rounded.Stop
+    val MicExternal: ImageVector get() = Icons.Outlined.MicExternalOn
+    val Subtitles: ImageVector get() = Icons.Rounded.Subtitles
+    val SubtitlesOutline: ImageVector get() = Icons.Outlined.SubtitlesOutlined
 
     fun dock(destination: MainDestination): ImageVector = when (destination) {
         MainDestination.Home -> Home

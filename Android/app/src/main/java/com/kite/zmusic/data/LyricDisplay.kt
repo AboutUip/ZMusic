@@ -109,9 +109,17 @@ internal fun pickDisplayLyricBundle(
     if (bundle.lines.isNotEmpty()) return bundle
     // 没有可显示的行时，补一句普通歌词。样式、扇形位置、飞入都按这一句走。
     return DisplayLyricBundle(
-        lines = listOf(LrcLine(timeMs = 0L, text = t("暂无歌词"))),
+        lines = listOf(LrcLine(timeMs = 0L, text = t(EmptyLyricText))),
         companions = emptyList(),
     )
+}
+
+private const val EmptyLyricText = "暂无歌词"
+
+/** 是 [pickDisplayLyricBundle] 补的那一句，而不是真歌词（还在加载或确认没有词）。 */
+internal fun isEmptyLyricFiller(lines: List<LrcLine>): Boolean {
+    val only = lines.singleOrNull() ?: return false
+    return only.timeMs == 0L && only.words.isEmpty() && only.text == t(EmptyLyricText)
 }
 
 internal fun alignLyricCompanions(

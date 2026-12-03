@@ -83,8 +83,8 @@ android {
         applicationId = "com.kite.zmusic"
         minSdk = 29
         targetSdk = 36
-        versionCode = 21
-        versionName = "1.4.4"
+        versionCode = 22
+        versionName = "1.4.5"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
@@ -124,11 +124,19 @@ android {
                 // 开源默认：无 keystore.properties 时用 debug 签名，克隆即可编译
                 signingConfigs.getByName("debug")
             }
-            isMinifyEnabled = false
+            isMinifyEnabled = true
+            isShrinkResources = true
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"
             )
+        }
+        // 同一版本的未压缩包：不混淆、不缩资源，dex 与 so 以存储方式放进 APK。
+        create("uncompressed") {
+            initWith(getByName("release"))
+            isMinifyEnabled = false
+            isShrinkResources = false
+            matchingFallbacks += listOf("release")
         }
     }
     packaging {
@@ -151,6 +159,7 @@ android {
                     "**/libimage_processing_util_jni.so",
                     "**/libsurface_util_jni.so",
                     "**/libquickjs-android-wrapper.so",
+                    "**/libgojni.so",
                 ),
             )
         }
@@ -170,6 +179,15 @@ android {
     testOptions {
         unitTests.isReturnDefaultValues = true
         animationsDisabled = true
+    }
+    androidComponents {
+        onVariants { variant ->
+            // release：dex / so 按旧式打进压缩包，体积才是真正压过的。
+            // uncompressed：条目存储不压缩，安装包更大，便于对照。
+            val compressEntries = !variant.name.equals("uncompressed", ignoreCase = true)
+            variant.packaging.jniLibs.useLegacyPackaging.set(compressEntries)
+            variant.packaging.dex.useLegacyPackaging.set(compressEntries)
+        }
     }
 }
 
@@ -205,6 +223,7 @@ tasks.matching { it.name.startsWith("merge") && it.name.endsWith("Assets") }.con
 }
 
 dependencies {
+    implementation(files("libs/ncmfp.aar"))
     implementation(platform(libs.compose.bom))
     implementation(libs.compose.ui)
     implementation(libs.compose.ui.graphics)
@@ -234,6 +253,8 @@ dependencies {
     implementation(libs.lifecycle.runtime.compose)
     implementation(libs.okhttp)
     implementation(libs.security.crypto)
+    implementation(libs.markdown.renderer)
+    implementation(libs.markdown.renderer.m3)
     implementation(libs.xaiop)
     implementation(libs.androidsvg)
     implementation(libs.quickjs.android)
@@ -260,13 +281,18 @@ dependencies {
 //
 // Installer name is fixed:
 //   ZMusic-Android-Version-{versionName}-Release.apk
+//   ZMusic-Android-Version-{versionName}-Release-Uncompressed.apk
+//   ZMusic-Android-Version-{versionName}-Release.aab
 //   ZMusic-Android-Version-{versionName}-Test.apk
 // ---------------------------------------------------------------------------
 val releaseArtifactsDir = rootProject.file("../artifacts/android")
 val releaseVersionName = android.defaultConfig.versionName ?: "0.0"
 
-fun androidInstallChannel(buildType: String): String =
-    if (buildType.equals("release", ignoreCase = true)) "Release" else "Test"
+fun androidInstallChannel(buildType: String): String = when (buildType.lowercase()) {
+    "release" -> "Release"
+    "uncompressed" -> "Release-Uncompressed"
+    else -> "Test"
+}
 
 fun androidInstallFileName(versionName: String, buildType: String, ext: String): String =
     "ZMusic-Android-Version-$versionName-${androidInstallChannel(buildType)}.$ext"
@@ -300,13 +326,16 @@ tasks.configureEach {
     if (name == "assembleDebug") {
         doLast { copyBuiltApkToArtifacts("debug") }
     }
+    if (name == "assembleUncompressed") {
+        doLast { copyBuiltApkToArtifacts("uncompressed") }
+    }
 }
 
 tasks.register("publishReleaseToArtifacts") {
     group = "distribution"
     description =
-        "Assemble release APK + AAB and copy them to ../artifacts/android/ (repo root)"
-    dependsOn("assembleRelease", "bundleRelease")
+        "Assemble compressed release APK, uncompressed release APK, and AAB into ../artifacts/android/"
+    dependsOn("assembleRelease", "assembleUncompressed", "bundleRelease")
 
     doLast {
         releaseArtifactsDir.mkdirs()

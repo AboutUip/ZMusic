@@ -109,6 +109,14 @@ class AppContainer(app: Application) {
     val sessionRepository = SessionRepository(app)
     val communityServerStore = CommunityServerStore(app)
     val uapiProStore = UApiProStore(app)
+    val aiModelStore = com.kite.zmusic.data.ai.AiModelStore(app)
+    val aiChatClient = com.kite.zmusic.data.ai.AiChatClient()
+    val aiChatMemory = com.kite.zmusic.data.ai.AiChatMemory()
+    val aiMcpRegistry = com.kite.zmusic.data.ai.AiMcpRegistry().also { registry ->
+        val knowledge = com.kite.zmusic.data.ai.AssetKnowledge(app.assets)
+        com.kite.zmusic.data.ai.installMetaMcp(registry)
+        com.kite.zmusic.data.ai.installKnowledgeMcp(registry) { knowledge.documents() }
+    }
     val betterNcmMarketStore = BetterNcmMarketStore(app)
     val uapiProClient = UApiProClient(httpClient)
     val workshopAuthStore = com.kite.zmusic.workshop.WorkshopAuthStore(app)

@@ -560,24 +560,49 @@ class NcmUserClient(
         }
 
     /** 新版音质接口；旧版 `/song/url` 上游偶发 502 时作回退。 */
+    /**
+     * 播放地址。
+     *
+     * [unblock] 为真时带上 `unblock=true`，由兼容 API 端换源（UnblockNeteaseMusic 一类）。
+     * 换源时音质参数不生效，服务端给什么拿什么。
+     */
     suspend fun songUrlV1(
         ids: List<Long>,
         cookie: String,
         level: String = "exhigh",
         encodeType: String = "mp3",
+        unblock: Boolean = false,
     ): JSONObject = withContext(Dispatchers.IO) {
-        val idStr = ids.joinToString(",")
-        get(
-            "/song/url/v1",
-            mapOf(
-                "id" to idStr,
-                "level" to level,
-                "encodeType" to encodeType,
-                "cookie" to cookie,
-                "timestamp" to ts(),
-            ),
+        val query = mutableMapOf(
+            "id" to ids.joinToString(","),
+            "level" to level,
+            "encodeType" to encodeType,
+            "cookie" to cookie,
+            "timestamp" to ts(),
         )
+        if (unblock) query["unblock"] = "true"
+        get("/song/url/v1", query)
     }
+
+    /**
+     * 解灰 + 免VIP：官方拿不到整曲时，用同一接口加 `unblock=true` 换源取直链。
+     *
+     * 只在用户开启「解灰+免VIP」且曲目确为 VIP 时调用，避免给有会员的账号平白增加一次
+     * 跨平台搜索的开销。服务端没接入换源依赖时，返回的仍会是官方试听片段，
+     * 调用方必须再用 [NcmPlaybackParse.songUrlDetail] 校验 `trialOnly`。
+     */
+    suspend fun songUrlV1Unblocked(
+        id: Long,
+        cookie: String,
+        level: String = "exhigh",
+        encodeType: String = "flac",
+    ): JSONObject = songUrlV1(
+        ids = listOf(id),
+        cookie = cookie,
+        level = level,
+        encodeType = encodeType,
+        unblock = true,
+    )
 
     /**
      * 灰色歌曲外链。实现来自兼容 API 所接入的 UnblockNeteaseMusic 等外部开源库，
@@ -1378,6 +1403,18 @@ class NcmUserClient(
                 }
                 .build()
             client.newCall(req).execute().use { it.isSuccessful }
+        }
+
+    /** 听歌识曲。audioFP 是本机指纹，不是录音本身。 */
+    suspend fun audioMatch(duration: Int, audioFp: String, cookie: String): JSONObject =
+        withContext(Dispatchers.IO) {
+            val query = buildMap {
+                put("duration", duration.toString())
+                put("audioFP", audioFp)
+                put("timestamp", ts())
+                if (cookie.isNotBlank()) put("cookie", cookie)
+            }
+            get("/audio/match", query)
         }
 
     private fun get(path: String, query: Map<String, String>): JSONObject {

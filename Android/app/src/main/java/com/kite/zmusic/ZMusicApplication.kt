@@ -29,6 +29,7 @@ import com.kite.zmusic.data.UserSpaceBackgroundStore
 import com.kite.zmusic.data.NetworkPhase
 import com.kite.zmusic.overlay.LyricOverlayController
 import com.kite.zmusic.playback.MvPlayback
+import com.kite.zmusic.recognize.SongRecognizeCenter
 import com.kite.zmusic.playback.PlaybackBridge
 import com.kite.zmusic.playback.PlaybackQueueSync
 import com.kite.zmusic.plugin.PluginHostFacts
@@ -59,6 +60,10 @@ class ZMusicApplication : Application() {
     val customPlaySourceClient get() = container.customPlaySourceClient
     val communityServerStore get() = container.communityServerStore
     val uapiProStore get() = container.uapiProStore
+    val aiModelStore get() = container.aiModelStore
+    val aiChatClient get() = container.aiChatClient
+    val aiChatMemory get() = container.aiChatMemory
+    val aiMcpRegistry get() = container.aiMcpRegistry
     val betterNcmMarketStore get() = container.betterNcmMarketStore
     val uapiProClient get() = container.uapiProClient
     val communityLoginRepository get() = container.communityLoginRepository
@@ -91,6 +96,7 @@ class ZMusicApplication : Application() {
     val realtimeCacheStore get() = container.realtimeCacheStore
     val realtimeCache get() = container.realtimeCache
     val playbackBridge: PlaybackBridge get() = container.playbackBridge
+    val songRecognize: SongRecognizeCenter by lazy { SongRecognizeCenter(this) }
     val likedPlaylistRepository: LikedPlaylistRepository get() = container.likedPlaylistRepository
     val homeFeedRepository: HomeFeedRepository get() = container.homeFeedRepository
     val playlistTracksCache: PlaylistTracksCache get() = container.playlistTracksCache

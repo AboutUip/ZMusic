@@ -25,6 +25,7 @@ class ModePlayback(
      * 只有队列明显属于另一个模式时才对调，避免把已经清空的队列又从旧档里捞回来。
      */
     fun reconcileColdStart(mode: AppMode) {
+        if (mode == AppMode.Chat) return
         val snap = bridge.captureSnapshot()
         val engine = engineMode(snap) ?: return
         if (engine == mode) return
@@ -34,6 +35,7 @@ class ModePlayback(
 
     /** 用户切换模式。同一模式再点一次什么都不做。 */
     fun switchTo(mode: AppMode) {
+        if (mode == AppMode.Chat) return
         val snap = bridge.captureSnapshot()
         val engine = engineMode(snap)
         if (engine == mode) return
@@ -59,6 +61,7 @@ class ModePlayback(
     private fun vault(mode: AppMode): PlaybackStateStore = when (mode) {
         AppMode.Music -> vaultMusic
         AppMode.Podcast -> vaultPodcast
+        AppMode.Chat -> vaultMusic
     }
 
     companion object {
