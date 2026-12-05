@@ -144,6 +144,7 @@ class ListenTogetherController(
         scope.launch {
             _ui.map { it.inRoom }.distinctUntilChanged().collect { locked ->
                 playback.setPlaybackClockLocked(locked)
+                playback.setListenTogetherActive(locked)
             }
         }
         scope.launch {
@@ -911,7 +912,7 @@ class ListenTogetherController(
         if (seedClock) {
             val ui = playback.ui.value
             val track = ui.currentTrack
-            if (track != null && track.id > 0L) {
+            if (track != null && track.id > 0L && !track.fromCloudDisk) {
                 enqueueOp(
                     ListenPostedOp.track(
                         trackId = track.id,
@@ -1052,9 +1053,10 @@ class ListenTogetherController(
         if (leavingRoom) return
         val clock = snap.clock
         if (clock.trackId <= 0L) return
+        val localId = playback.ui.value.currentTrack?.id ?: 0L
+        if (listenRemoteCloudTrackIgnored(clock, localId)) return
         if (applyingRemote && applyingHlc == clock.hlc) return
         applyingHlc = clock.hlc
-        val localId = playback.ui.value.currentTrack?.id ?: 0L
         if (localId == clock.trackId) {
             val gen = ++applyGen
             applyingRemote = true
@@ -1207,8 +1209,10 @@ class ListenTogetherController(
         if (clock.trackId <= 0L || applyingRemote) return
         if (clock.hlc < appliedHlc) return
         val ui = playback.ui.value
+        val localId = ui.currentTrack?.id ?: 0L
+        if (listenRemoteCloudTrackIgnored(clock, localId)) return
         if (ui.buffering || ui.loadPending) return
-        if (ListenTogetherClock.playerNeedsClock(clock, ui.currentTrack?.id ?: 0L, ui.playWhenReady)) {
+        if (ListenTogetherClock.playerNeedsClock(clock, localId, ui.playWhenReady)) {
             applyClockToPlayer(snap)
             return
         }
@@ -1540,6 +1544,7 @@ private fun PlaybackUiState.toListenLocalSnap(): ListenLocalSnap {
         loadPending = loadPending,
         hasQueue = hasQueue,
         buffering = buffering,
+        fromCloudDisk = track?.fromCloudDisk == true,
     )
 }
 
@@ -1554,6 +1559,7 @@ private fun ListenPostedOp.toJson(): JSONObject {
             o.put("duration_ms", durationMs.coerceAtLeast(0L))
             o.put("origin_ms", originMs.coerceAtLeast(0L))
             o.put("playing", playing)
+            if (cloudDisk) o.put("cloud_disk", true)
         }
         "play", "pause" -> o.put("origin_ms", originMs.coerceAtLeast(0L))
         "seek" -> {

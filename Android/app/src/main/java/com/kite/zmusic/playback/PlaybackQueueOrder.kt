@@ -49,6 +49,8 @@ enum class PlayNextResult {
     AlreadyPlaying,
     AlreadyNext,
     Unavailable,
+    /** 一起听拒绝了这次起播，提示已经单独弹出。 */
+    Rejected,
 }
 
 internal fun <T, I> queuePlayNext(

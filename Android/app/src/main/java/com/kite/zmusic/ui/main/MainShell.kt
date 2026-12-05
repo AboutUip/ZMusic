@@ -88,6 +88,7 @@ import com.kite.zmusic.data.SessionRepository
 import com.kite.zmusic.data.TrackArtist
 import com.kite.zmusic.data.TrackRow
 import com.kite.zmusic.playback.MvPlayback
+import com.kite.zmusic.playback.PlaybackMode
 import com.kite.zmusic.playback.PlaybackViewModel
 import com.kite.zmusic.plugin.PluginDebugProbe
 import com.kite.zmusic.plugin.PluginLookPresent
@@ -137,6 +138,8 @@ import com.kite.zmusic.ui.user.UserAvatarHandoff
 import com.kite.zmusic.data.PlaybackChromeMode
 import com.kite.zmusic.ui.player.MiniPlayerBar
 import com.kite.zmusic.ui.player.PlaybackIsland
+import com.kite.zmusic.ui.player.FoliaLandscapePlayer
+import com.kite.zmusic.ui.player.foliaPagePackaged
 import com.kite.zmusic.ui.player.NowPlayingScreen
 import com.kite.zmusic.ui.player.LocalPlayerExpand
 import com.kite.zmusic.ui.player.PlayerExpandFlightLayer
@@ -1940,6 +1943,8 @@ private fun openPlayerArtist(
     }
 }
 
+private var foliaMissingNoted = false
+
 @Composable
 private fun FullPlayerSlot(
     playback: PlaybackViewModel,
@@ -1951,9 +1956,10 @@ private fun FullPlayerSlot(
     onOpenArtist: (Long, String, String?) -> Unit,
     onOpenUser: (Long, String, String?) -> Unit,
 ) {
-    val st by playback.ui.collectAsStateWithLifecycle()
-    if (st.currentTrack == null) return
-    val app = LocalContext.current.applicationContext as ZMusicApplication
+    val context = LocalContext.current
+    val app = context.applicationContext as ZMusicApplication
+    val foliaLandscape by app.foliaSupportStore.enabled.collectAsStateWithLifecycle()
+    val foliaPackaged = remember { foliaPagePackaged(context) }
     val scope = rememberCoroutineScope()
     val expand = LocalPlayerExpand.current
     val backUi = rememberPredictiveBackUi(
@@ -1976,6 +1982,61 @@ private fun FullPlayerSlot(
                 },
             ),
     ) {
+    if (landscape && foliaLandscape && !foliaPackaged) {
+        LaunchedEffect(Unit) {
+            if (!foliaMissingNoted) {
+                foliaMissingNoted = true
+                app.islandNoticeCenter.show(t("这个安装包没有带上 Folia 页面，横屏先用原来的播放页"))
+            }
+        }
+    }
+    if (landscape && foliaLandscape && foliaPackaged) {
+        FoliaLandscapePlayer(
+            playback = playback,
+            onTogglePlay = { playback.togglePlayPause() },
+            onSkipNext = { playback.skipNext() },
+            onSkipPrev = { playback.skipPrevious() },
+            onCyclePlaybackMode = playback::cyclePlaybackMode,
+            onToggleShuffle = {
+                val ui = playback.ui.value
+                if (ui.radioActive) return@FoliaLandscapePlayer
+                val next = if (ui.playbackMode == PlaybackMode.SHUFFLE) {
+                    PlaybackMode.ORDER
+                } else {
+                    PlaybackMode.SHUFFLE
+                }
+                playback.setPlaybackMode(next)
+            },
+            onToggleLoop = {
+                val ui = playback.ui.value
+                val next = if (ui.playbackMode == PlaybackMode.REPEAT_ONE) {
+                    PlaybackMode.ORDER
+                } else {
+                    PlaybackMode.REPEAT_ONE
+                }
+                playback.setPlaybackMode(next)
+            },
+            onToggleLike = {
+                val track = playback.ui.value.currentTrack ?: return@FoliaLandscapePlayer
+                val session = app.sessionRepository.session.value
+                if (session == null || session.isGuest || session.cookie.isBlank()) {
+                    app.islandNoticeCenter.show(t("请先登录"), track.coverUrl)
+                    return@FoliaLandscapePlayer
+                }
+                val repo = app.likedPlaylistRepository
+                val next = !(repo.isLiked(track.id) ?: false)
+                repo.applyLocalLike(track, liked = next)
+                repo.submitLike(track, next, session.cookie)
+            },
+            onSeek = playback::seekTo,
+            onPlayIndex = playback::playIndex,
+            onDismiss = onDismiss,
+            modifier = Modifier.fillMaxSize(),
+        )
+        return@Box
+    }
+    val st by playback.ui.collectAsStateWithLifecycle()
+    if (st.currentTrack == null) return@Box
     NowPlayingScreen(
         state = st,
         isLandscape = landscape,

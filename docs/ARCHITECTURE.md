@@ -120,6 +120,7 @@ Compose 取依赖：`LocalContext.current.applicationContext as ZMusicApplicatio
 ## 9. UI/UX
 
 - 竖屏 / 横屏播放器布局独立实现，交互语义一致
+- 横屏可改用 Folia 播放页（源码在 `Android/folia`。改页面用 `assembleFoliaDebug`，发行包要 `-Pfolia`）。播控、红心和歌曲墙见 [`ANDROID-FOLIA.md`](./ANDROID-FOLIA.md)
 - 播放模式按钮仅在展开播放器
 - 软件内反馈为顶部灵动岛胶囊；系统媒体通知仍由 Media3 负责
 - 色板：`ui/theme/MainPalette`
@@ -145,7 +146,7 @@ Compose 取依赖：`LocalContext.current.applicationContext as ZMusicApplicatio
 | `REPEAT_ONE` | 单曲循环 |
 | `SHUFFLE` | 随机播放 |
 
-循环切换：`ORDER` → `REPEAT_ONE` → `SHUFFLE` → `ORDER`。MV 有独立模式持久化，不复用歌曲模式。
+循环切换：`ORDER` → `REPEAT_ONE` → `SHUFFLE` → `ORDER`。MV 有独立模式持久化，不复用歌曲模式。Folia 播放页把随机和循环拆成两个按钮，映射见 [`ANDROID-FOLIA.md`](./ANDROID-FOLIA.md)。
 
 ---
 

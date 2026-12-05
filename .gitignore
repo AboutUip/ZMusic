@@ -14,6 +14,9 @@ Android/captures/
 Android/.externalNativeBuild/
 Android/.cxx/
 Android/**/build/
+# Folia 源码树里的 build 是脚本（vite 构建身份等），不是 Gradle 产物。
+!Android/folia/**/build/
+!Android/folia/**/build/**
 Android/*.iml
 Android/app/*.iml
 *.apk
@@ -149,6 +152,20 @@ __pycache__/
 *.py[cod]
 *$py.class
 
-# --- 开发临时目录 ---
-dev/
-tools/
+# --- 开发临时目录（只钉仓库根，Folia 源码里也有 dev/） ---
+/dev/
+/tools/
+
+# Folia 横屏页：源码在 Android/folia。产物不入库，只有 -Pfolia 才生成并打进安装包。
+Android/folia/node_modules/
+Android/folia/dist/
+Android/folia/dist-ssr/
+Android/folia/dist-mods/
+Android/folia/dist-mod-packs/
+Android/folia/models/
+Android/folia/.env
+Android/folia/.env.*
+!Android/folia/.env.example
+Android/app/src/main/assets/folia/
+# 本地抽出来的播放页草稿。正式入口在 Android/folia。
+Android/folia-player/

@@ -716,6 +716,7 @@ internal object NcmLibraryParse {
         t.localLyricUri?.takeIf { it.isNotBlank() }?.let { o.put("localLyricUri", it) }
         t.localTransLyricUri?.takeIf { it.isNotBlank() }?.let { o.put("localTransLyricUri", it) }
         if (t.fee != 0) o.put("fee", t.fee)
+        if (t.fromCloudDisk) o.put("fromCloudDisk", true)
         return o
     }
 
@@ -741,6 +742,7 @@ internal object NcmLibraryParse {
             localLyricUri = o.optString("localLyricUri", "").takeIf { it.isNotBlank() },
             localTransLyricUri = o.optString("localTransLyricUri", "").takeIf { it.isNotBlank() },
             fee = o.optInt("fee", 0),
+            fromCloudDisk = o.optBoolean("fromCloudDisk"),
         )
     }
 
@@ -761,7 +763,8 @@ internal object NcmLibraryParse {
             incoming.durationMs == old.durationMs &&
             cover == old.coverUrl &&
             incoming.artistRefs == old.artistRefs &&
-            incoming.fee == old.fee
+            incoming.fee == old.fee &&
+            incoming.fromCloudDisk == old.fromCloudDisk
         ) {
             return mergeSource(old, incoming)
         }
@@ -777,6 +780,7 @@ internal object NcmLibraryParse {
                 localFolder = incoming.localFolder ?: old.localFolder,
                 localLyricUri = incoming.localLyricUri ?: old.localLyricUri,
                 localTransLyricUri = incoming.localTransLyricUri ?: old.localTransLyricUri,
+                fromCloudDisk = incoming.fromCloudDisk || old.fromCloudDisk,
             ),
             old,
         )

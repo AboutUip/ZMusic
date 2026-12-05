@@ -114,6 +114,7 @@ ZMusic/
 |:---|:---|
 | [`docs/ARCHITECTURE.md`](./docs/ARCHITECTURE.md) | Android 架构与主链路 |
 | [`docs/ANDROID-ISLAND-NOTICE.md`](./docs/ANDROID-ISLAND-NOTICE.md) | 应用内灵动岛通知设计 |
+| [`docs/ANDROID-FOLIA.md`](./docs/ANDROID-FOLIA.md) | 横屏 Folia 播放页：编译、播控、歌曲墙 |
 | [`docs/WINDOWS.md`](./docs/WINDOWS.md) | Windows 架构与已实现能力 |
 | [`docs/LINUX.md`](./docs/LINUX.md) | Linux 终局规格与 0.1 门闩 |
 | [`docs/plugin-engine/`](./docs/plugin-engine) | 插件作者规范（`.zpp`、Xuan API） |

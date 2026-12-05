@@ -1,0 +1,130 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
+    <meta name="theme-color" content="#09090b" />
+    <title>Folia</title>
+    <style>
+      html, body, #root {
+        margin: 0;
+        width: var(--zmusic-w, 100%);
+        height: var(--zmusic-h, 100%);
+        background: #09090b;
+        --bg-color: #09090b;
+        --text-primary: #f4f4f5;
+        --text-secondary: #a1a1aa;
+        --text-accent: #7dd3c7;
+        overflow: hidden;
+        touch-action: none;
+        -webkit-user-select: none;
+        user-select: none;
+      }
+      /* 这台 WebView 的 vh 会缩成几十像素。只把单位换算成真实窗口高度，排版仍是 Folia 自己的。
+         设置已经改成 src/zmusic/settings 的抽屉（只用 --zmusic-w / --zmusic-h，不碰 vh），
+         这里只剩播放页可视化器和 Tempera 图片弹窗还在用 vh 的两处。 */
+      .h-\[70vh\] { height: calc(var(--zmusic-h, 100vh) * 0.7) !important; }
+      .max-h-\[62vh\] { max-height: calc(var(--zmusic-h, 100vh) * 0.62) !important; }
+    </style>
+    <script>
+      (function () {
+        var syncStageBox = function () {
+          var h = window.innerHeight;
+          var w = window.innerWidth;
+          if (h < 2 || w < 2) return;
+          var root = document.documentElement;
+          root.style.setProperty('--zmusic-w', w + 'px');
+          root.style.setProperty('--zmusic-h', h + 'px');
+        };
+        syncStageBox();
+        window.addEventListener('resize', syncStageBox);
+        if (window.visualViewport) window.visualViewport.addEventListener('resize', syncStageBox);
+        var tries = 0;
+        var timer = window.setInterval(function () {
+          syncStageBox();
+          tries += 1;
+          if (tries >= 24) window.clearInterval(timer);
+        }, 100);
+      })();
+    </script>
+  </head>
+  <body>
+    <div id="root"></div>
+    <script>
+      /* 着色器会去采从未 bind 过的纹理单元，Chromium 就报 there is no texture bound。
+         绘制前只给还空着的单元补一张 1×1 透明纹理，已经绑上的纹理不动。 */
+      (function () {
+        var patch = function (Ctor) {
+          if (!Ctor || Ctor.prototype.__zmusicTexture) return;
+          var bind = Ctor.prototype.bindTexture;
+          var active = Ctor.prototype.activeTexture;
+          var states = new WeakMap();
+          var stateOf = function (gl) {
+            var state = states.get(gl);
+            if (state) return state;
+            state = { active: gl.TEXTURE0, bound: new Map(), dummy: null, max: 0 };
+            states.set(gl, state);
+            return state;
+          };
+          var dummyFor = function (gl) {
+            var state = stateOf(gl);
+            if (state.dummy) return state.dummy;
+            var tex = gl.createTexture();
+            var pixel = new Uint8Array([0, 0, 0, 0]);
+            var previous = state.bound.get(state.active);
+            bind.call(gl, gl.TEXTURE_2D, tex);
+            gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, pixel);
+            gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+            gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+            gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+            gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+            if (previous) bind.call(gl, gl.TEXTURE_2D, previous);
+            state.dummy = tex;
+            return tex;
+          };
+          var fill = function (gl) {
+            var state = stateOf(gl);
+            if (!state.max) state.max = Math.min(gl.getParameter(gl.MAX_TEXTURE_IMAGE_UNITS) || 16, 32);
+            if (state.bound.size >= state.max) return;
+            var previous = state.active;
+            var dummy = dummyFor(gl);
+            for (var unit = 0; unit < state.max; unit++) {
+              var slot = gl.TEXTURE0 + unit;
+              if (state.bound.has(slot)) continue;
+              active.call(gl, slot);
+              bind.call(gl, gl.TEXTURE_2D, dummy);
+              state.active = slot;
+              state.bound.set(slot, dummy);
+            }
+            if (state.active !== previous) {
+              active.call(gl, previous);
+              state.active = previous;
+            }
+          };
+          Ctor.prototype.activeTexture = function (slot) {
+            stateOf(this).active = slot;
+            return active.call(this, slot);
+          };
+          Ctor.prototype.bindTexture = function (target, texture) {
+            var state = stateOf(this);
+            var next = texture || dummyFor(this);
+            state.bound.set(state.active, next);
+            return bind.call(this, target, next);
+          };
+          ['drawArrays', 'drawElements', 'drawArraysInstanced', 'drawElementsInstanced', 'drawRangeElements'].forEach(function (name) {
+            var orig = Ctor.prototype[name];
+            if (!orig) return;
+            Ctor.prototype[name] = function () {
+              fill(this);
+              return orig.apply(this, arguments);
+            };
+          });
+          Ctor.prototype.__zmusicTexture = true;
+        };
+        patch(window.WebGLRenderingContext);
+        patch(window.WebGL2RenderingContext);
+      })();
+    </script>
+    <script type="module" src="/src/zmusic/player.tsx"></script>
+  </body>
+</html>

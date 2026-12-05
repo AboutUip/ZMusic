@@ -60,6 +60,7 @@ internal object NcmCloudParse {
             durationMs = dt,
             coverUrl = cover,
             artistRefs = fromSimple?.artistRefs.orEmpty(),
+            fromCloudDisk = true,
         )
         return CloudDiskSong(
             track = track,

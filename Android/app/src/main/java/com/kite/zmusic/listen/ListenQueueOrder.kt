@@ -13,6 +13,7 @@ data class ListenQueueTrack(
     val artists: String,
     val coverUrl: String,
     val durationMs: Long,
+    val fromCloudDisk: Boolean = false,
 )
 
 fun ListenQueueTrack.toTrackRow(): TrackRow = TrackRow(
@@ -22,6 +23,7 @@ fun ListenQueueTrack.toTrackRow(): TrackRow = TrackRow(
     album = null,
     durationMs = durationMs.coerceAtLeast(0L),
     coverUrl = coverUrl.ifBlank { null },
+    fromCloudDisk = fromCloudDisk,
 )
 
 fun listenQueueTracksForPost(
@@ -39,6 +41,7 @@ fun listenQueueTracksForPost(
             artists = row.artists,
             coverUrl = row.coverUrl.orEmpty(),
             durationMs = row.durationMs.coerceAtLeast(0L),
+            fromCloudDisk = row.fromCloudDisk,
         )
         if (out.size >= cap) break
     }
@@ -56,7 +59,8 @@ fun listenQueueOpJson(tracks: List<TrackRow>): JSONObject? {
                 .put("title", row.title)
                 .put("artists", row.artists)
                 .put("cover_url", row.coverUrl)
-                .put("duration_ms", row.durationMs),
+                .put("duration_ms", row.durationMs)
+                .apply { if (row.fromCloudDisk) put("cloud_disk", true) },
         )
     }
     return JSONObject().put("kind", "queue").put("tracks", arr)
@@ -79,6 +83,7 @@ fun mergeSharedListenQueue(
     val seen = HashSet<Long>()
     for (row in shared) {
         if (row.id <= 0L || !seen.add(row.id)) continue
+        // 本机已有这首时留本机标记。公开入口点开的同一 id 不能被房间曲谱涂成云盘。
         out += localById[row.id] ?: row
     }
     if (currentId > 0L && currentId !in seen) {

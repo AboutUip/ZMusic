@@ -263,6 +263,11 @@ data class TrackRow(
      * `0` 免费或无版权，`4` 购买专辑，`8` 非会员可听低音质。
      */
     val fee: Int = 0,
+    /**
+     * 这次播放来自音乐云盘列表。公开搜索、歌单、专辑里的同一首歌不是。
+     * 一起听不能切到这种条目：文件只在上传者自己的账号里。
+     */
+    val fromCloudDisk: Boolean = false,
 ) {
     val isVipSong: Boolean get() = fee == 1
 }

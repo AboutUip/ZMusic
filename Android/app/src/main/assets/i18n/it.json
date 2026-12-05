@@ -16,6 +16,7 @@
   "%+.0f": "%+.0f",
   "%s首": "%s brani",
   "一起听已结束": "Ascolta insieme è terminato.",
+  "一起听不能播放云盘歌曲，对方听不到": "Ascolta insieme non riproduce un brano dal cloud. L’altra persona non lo sentirebbe",
   "下载": "Scarica",
   "播放": "Riproduci",
   "收起": "Nascondi",

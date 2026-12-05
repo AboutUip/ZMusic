@@ -16,6 +16,7 @@
   "%+.0f": "%+.0f",
   "%s首": "%s skladeb",
   "一起听已结束": "Společně posloucháme, už je to hotovo",
+  "一起听不能播放云盘歌曲，对方听不到": "Společné poslouchání nepustí skladbu z cloudu. Druhá strana by ji neslyšela",
   "下载": "Stáhnout",
   "播放": "Pustit",
   "收起": "Schovej",

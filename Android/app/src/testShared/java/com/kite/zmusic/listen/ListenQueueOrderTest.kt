@@ -2,7 +2,9 @@ package com.kite.zmusic.listen
 
 import com.kite.zmusic.data.TrackRow
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class ListenQueueOrderTest {
@@ -34,6 +36,44 @@ class ListenQueueOrderTest {
         assertEquals("queue", json?.getString("kind"))
         assertEquals(8L, json?.getJSONArray("tracks")?.getJSONObject(0)?.getLong("id"))
         assertNull(listenQueueOpJson(emptyList()))
+    }
+
+    @Test
+    fun cloudFlagTravelsWithTheQueueItemAndDoesNotPaintAPublicPlay() {
+        val cloud = row(8, "夜曲").copy(fromCloudDisk = true)
+        val publicSame = row(8, "夜曲")
+        val posted = listenQueueOpJson(listOf(cloud, publicSame.copy(id = 9)))
+        val tracks = posted!!.getJSONArray("tracks")
+        assertTrue(tracks.getJSONObject(0).optBoolean("cloud_disk"))
+        assertFalse(tracks.getJSONObject(1).has("cloud_disk"))
+
+        val snap = ListenTogetherClient.parseSnapshot(
+            """
+            {"ok":true,"id":"r1","clock":{"track_id":8,"cloud_disk":true,"playing":true},
+             "queue":[
+               {"id":8,"title":"夜曲","artists":"a","cover_url":"c","duration_ms":1000,"cloud_disk":true},
+               {"id":9,"title":"公开","artists":"a","cover_url":"c","duration_ms":1000}
+             ]}
+            """.trimIndent(),
+        )
+        assertTrue(snap.clock.cloudDisk)
+        assertEquals(true, snap.queue?.get(0)?.fromCloudDisk)
+        assertEquals(false, snap.queue?.get(1)?.fromCloudDisk)
+
+        val merged = mergeSharedListenQueue(
+            local = listOf(publicSame),
+            shared = listOf(cloud, row(9, "公开")),
+            currentId = 8,
+        )
+        assertFalse(merged.first { it.id == 8L }.fromCloudDisk)
+        val onlyShared = mergeSharedListenQueue(emptyList(), listOf(cloud), currentId = 0L)
+        assertTrue(onlyShared.single().fromCloudDisk)
+        val localCloud = mergeSharedListenQueue(
+            local = listOf(cloud),
+            shared = listOf(publicSame),
+            currentId = 8,
+        )
+        assertTrue(localCloud.single().fromCloudDisk)
     }
 
     private fun row(id: Long, name: String) = TrackRow(

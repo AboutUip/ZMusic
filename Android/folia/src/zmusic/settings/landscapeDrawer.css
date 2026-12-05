@@ -1,0 +1,200 @@
+/* src/zmusic/settings/landscapeDrawer.css
+   横屏播放页的设置抽屉。只在这个页面用；桌面那套设置窗口（StudioWindow / Sheet / kit）不受影响。
+
+   尺寸一律走 --zmusic-w / --zmusic-h（zmusic-player.html 用 innerWidth / innerHeight 写进根元素），
+   不用 vh / vw：这台 WebView 的 vh 不可信，vw 也没有实测过。
+
+   触控密度：抽屉根把 font-size 提到 20px，Tailwind 的 rem 间距与字号整体放大 1.25 倍
+   （h-8 → 40px、min-h-14 → 70px、text-xs → 15px、gap-3 → 15px），kit 的控件不用逐个改尺寸。
+   写死 px 的字号、开关的 knob 在下面单独补齐。 */
+
+.zl-drawer {
+    position: absolute;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 80;
+    display: flex;
+    width: clamp(340px, calc(var(--zmusic-w, 100vw) * 0.46), 520px);
+    padding-top: env(safe-area-inset-top, 0px);
+    padding-right: env(safe-area-inset-right, 0px);
+    padding-bottom: env(safe-area-inset-bottom, 0px);
+    font-size: 20px;
+    color: var(--st-t1);
+    background: var(--st-win);
+    /* 抽屉压在正在跑 WebGL 的舞台上：阴影只要一条边加一点压暗，模糊越大每帧合成的代价越高。 */
+    box-shadow: -1px 0 0 var(--st-line2), -10px 0 24px rgba(0, 0, 0, 0.32);
+}
+
+/* ---- 左侧分类栏：只占宽度，不占高度；7 项在 411px 里放得下。
+   每项按可用高度均分（放不下时退到 44px 并可滚），所以不会出现「差几像素就出滚动条」。 */
+.zl-rail {
+    display: flex;
+    flex: none;
+    flex-direction: column;
+    gap: 2px;
+    width: 68px;
+    padding: 8px 6px;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    background: var(--st-side);
+    scrollbar-width: none;
+}
+
+.zl-rail::-webkit-scrollbar {
+    display: none;
+}
+
+.zl-rail-item {
+    display: flex;
+    flex: 1 1 0;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 3px;
+    min-height: 44px;
+    max-height: 64px;
+    padding: 4px 2px;
+    border-radius: 12px;
+    font-size: 11px;
+    line-height: 14px;
+    color: var(--st-t2);
+    transition: background-color 150ms ease-out, color 150ms ease-out;
+}
+
+.zl-rail-item[aria-current='true'] {
+    background: var(--st-fill2);
+    color: var(--st-t1);
+}
+
+.zl-rail-item:active {
+    background: var(--st-fill);
+}
+
+/* ---- 右侧：标题行常驻，内容区自己滚。 */
+.zl-detail {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    min-width: 0;
+}
+
+.zl-detail-head {
+    display: flex;
+    flex: none;
+    align-items: center;
+    gap: 8px;
+    height: 52px;
+    padding: 0 8px 0 16px;
+}
+
+.zl-detail-title {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    font-size: 17px;
+    font-weight: 600;
+    line-height: 24px;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.zl-close {
+    display: grid;
+    flex: none;
+    place-items: center;
+    width: 44px;
+    height: 44px;
+    border-radius: 12px;
+    color: var(--st-t2);
+    transition: background-color 150ms ease-out, color 150ms ease-out;
+}
+
+.zl-close:active {
+    background: var(--st-fill);
+    color: var(--st-t1);
+}
+
+/* 内容区不滚：每个分类自己带一个滚动层，这样分类里的子层（字体选择、图片放置）
+   能盖住整块内容区，而不会跟着内容一起滚走。
+   这里也不能裁：kit 的取色层、菜单层挂在最近的 .st-window（抽屉根）上，裁了就看不见。 */
+.zl-detail-content {
+    position: relative;
+    flex: 1;
+    min-height: 0;
+}
+
+.zl-embedded {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+}
+
+.zl-embedded-scroll {
+    flex: 1;
+    min-height: 0;
+    padding-bottom: 16px;
+    overflow-x: hidden;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+}
+
+/* ---- 抽屉里只有分类自己的滚动层能滚。
+   kit 的图格（role=radiogroup）、多选格（role=group）和模组面板里的同类格子自己带 max-height 与
+   overflow-y:auto + overscroll-contain：矮屏里它们会把竖向滑动截在自己里面，滚到头也传不到
+   分类的滚动层，看起来就是「这里滑不动」。这里让它们跟着分类一起滚。
+   其余用 role=group 的控件（Chips、Segmented、ColorWells）本来就不带高度上限和裁剪，不受影响。 */
+.zl-drawer [role='radiogroup'],
+.zl-drawer [role='group'] {
+    max-height: none !important;
+    overflow: visible !important;
+}
+
+/* 其余内层滚动容器（文本域、字体列表）仍然自己滚，但滚到头要把手势交给分类的滚动层。 */
+.zl-drawer .zl-embedded-scroll * {
+    overscroll-behavior: auto;
+}
+
+/* 滑杆上的手势由抽屉自己分流（见 LandscapeSettingsDrawer 的 useSliderScrollForwarder）：
+ * 横向交给滑杆改数值，竖向手动滚分类的内容区。浏览器默认两样都不做——横竖都被滑杆吃掉去改数值，
+ * 或者像 touch-action: pan-y 那样两样都不发生。 */
+.zl-drawer .st-slider {
+    touch-action: none;
+}
+
+/* ---- 触控密度的补齐：写死 px 的字号，和开关 knob 在 30px 轨道里的位置。 */
+.zl-drawer .text-\[13px\] {
+    font-size: 16px;
+}
+
+.zl-drawer .text-\[11\.5px\] {
+    font-size: 13px;
+}
+
+.zl-drawer .text-\[11px\] {
+    font-size: 13px;
+}
+
+.zl-drawer [role='switch'] > span {
+    top: 5px;
+    width: 20px;
+    height: 20px;
+}
+
+.zl-drawer [role='switch'][aria-checked='true'] > span {
+    translate: 24px 0;
+}
+
+/* 抽屉开着时舞台整体左移半个抽屉宽：歌词落在左边那块空地的正中，改设置时看得见结果。
+   这一层自己铺满页面：里面 SceneHost 和底栏都是 absolute，换了定位参照也不会跑位。 */
+.zl-stage-shift {
+    position: absolute;
+    inset: 0;
+    transition: transform 260ms cubic-bezier(0.2, 0, 0, 1);
+}
+
+.zl-stage-shift[data-drawer-open] {
+    transform: translateX(calc(clamp(340px, calc(var(--zmusic-w, 100vw) * 0.46), 520px) * -0.5));
+}

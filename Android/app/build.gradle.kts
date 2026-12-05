@@ -1,6 +1,39 @@
+import java.io.ByteArrayOutputStream
 import java.io.File
 import java.util.Properties
+import javax.inject.Inject
+import org.gradle.api.DefaultTask
+import org.gradle.api.file.ConfigurableFileCollection
+import org.gradle.api.file.DirectoryProperty
+import org.gradle.api.file.RegularFileProperty
+import org.gradle.api.tasks.InputFile
+import org.gradle.api.tasks.InputFiles
+import org.gradle.api.tasks.OutputDirectory
+import org.gradle.api.tasks.OutputFile
+import org.gradle.api.tasks.PathSensitive
+import org.gradle.api.tasks.PathSensitivity
+import org.gradle.api.tasks.SkipWhenEmpty
+import org.gradle.api.tasks.TaskAction
+import org.gradle.process.ExecOperations
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
+
+private fun Project.foliaFlagOn(name: String): Boolean {
+    if (!hasProperty(name)) return false
+    val raw = findProperty(name)?.toString()?.trim()?.lowercase().orEmpty()
+    return raw.isEmpty() || raw == "true" || raw == "1"
+}
+
+/**
+ * 打进安装包的条件：调试任务（Android Studio 的 Run 也是），或 `-Pfolia` / `-PfoliaDebug`。
+ * 发行包不带这些参数时不编译页面。设置里开了 Folia、包里却没有这页时，横屏会退回原来的播放页。
+ */
+fun Project.foliaPlayerRequested(): Boolean {
+    if (foliaFlagOn("folia") || foliaFlagOn("foliaDebug")) return true
+    return gradle.startParameter.taskNames.any { name ->
+        val leaf = name.substringAfterLast(':')
+        leaf == "assembleFoliaDebug" || leaf.endsWith("Debug")
+    }
+}
 
 plugins {
     alias(libs.plugins.android.application)
@@ -83,8 +116,8 @@ android {
         applicationId = "com.kite.zmusic"
         minSdk = 29
         targetSdk = 36
-        versionCode = 22
-        versionName = "1.4.5"
+        versionCode = 23
+        versionName = "1.5.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
@@ -173,6 +206,9 @@ android {
         buildConfig = true
     }
     sourceSets.getByName("main").assets.srcDir(layout.buildDirectory.dir("generated/pluginProbe"))
+    if (foliaPlayerRequested()) {
+        sourceSets.getByName("main").assets.srcDir(layout.buildDirectory.dir("generated/foliaAssets"))
+    }
     sourceSets.getByName("test").java.srcDir("src/testShared/java")
     sourceSets.getByName("test").java.srcDir("src/sharedTest/java")
     sourceSets.getByName("androidTest").java.srcDir("src/sharedTest/java")
@@ -214,12 +250,139 @@ val packPluginProbe = tasks.register<Zip>("packPluginProbe") {
     }
 }
 
+val foliaSourceDir = rootProject.layout.projectDirectory.dir("folia")
+
+/** 脚本里的任务类不能调用脚本级函数，否则会变成非静态内部类，Gradle 拒绝创建。 */
+abstract class FoliaNodeTask : DefaultTask() {
+    @get:Inject
+    abstract val execOperations: ExecOperations
+
+    protected fun requireNode() {
+        val nodeOut = ByteArrayOutputStream()
+        execOperations.exec {
+            commandLine("node", "-p", "process.versions.node")
+            standardOutput = nodeOut
+        }
+        val nodeVersion = nodeOut.toString(Charsets.UTF_8).trim()
+        val major = nodeVersion.substringBefore('.').toIntOrNull() ?: 0
+        if (major < 24) {
+            throw GradleException("Folia 播放页需要 Node >= 24，当前是 $nodeVersion")
+        }
+    }
+
+    protected fun tool(args: List<String>): Array<String> {
+        val windows = System.getProperty("os.name").lowercase().contains("windows")
+        val command = if (windows) listOf("cmd.exe", "/c") + args else args
+        return command.toTypedArray()
+    }
+}
+
+/** `package.json` / lock 没变就跳过。改页面不必每次重装依赖。 */
+abstract class InstallFoliaDepsTask : FoliaNodeTask() {
+    @get:InputFile
+    @get:PathSensitive(PathSensitivity.RELATIVE)
+    abstract val packageJson: RegularFileProperty
+
+    @get:InputFile
+    @get:PathSensitive(PathSensitivity.RELATIVE)
+    abstract val packageLock: RegularFileProperty
+
+    @get:OutputFile
+    abstract val stamp: RegularFileProperty
+
+    @TaskAction
+    fun install() {
+        requireNode()
+        val source = packageJson.get().asFile.parentFile
+        execOperations.exec {
+            workingDir(source)
+            commandLine(*tool(listOf("npm", "ci", "--no-audit", "--no-fund")))
+        }
+        stamp.get().asFile.writeText("folia-deps\n")
+    }
+}
+
+abstract class BuildFoliaPlayerTask : FoliaNodeTask() {
+    @get:InputFiles
+    @get:SkipWhenEmpty
+    @get:PathSensitive(PathSensitivity.RELATIVE)
+    abstract val sourceFiles: ConfigurableFileCollection
+
+    @get:OutputDirectory
+    abstract val distDir: DirectoryProperty
+
+    @TaskAction
+    fun build() {
+        val source = distDir.get().asFile.parentFile
+        if (!source.resolve("package.json").isFile) {
+            throw GradleException("缺少 Folia 源码：${source.absolutePath}")
+        }
+        requireNode()
+        execOperations.exec {
+            workingDir(source)
+            environment("FOLIA_ZMUSIC_PLAYER", "1")
+            commandLine(*tool(listOf("npx", "vite", "build")))
+        }
+    }
+}
+
+val installFoliaDeps = tasks.register<InstallFoliaDepsTask>("installFoliaDeps") {
+    group = "folia"
+    description = "安装 Android/folia 依赖。lock 未变时跳过。"
+    packageJson.set(foliaSourceDir.file("package.json"))
+    packageLock.set(foliaSourceDir.file("package-lock.json"))
+    stamp.set(foliaSourceDir.file("node_modules/.folia-deps.stamp"))
+    onlyIf { foliaPlayerRequested() }
+}
+
+val buildFoliaPlayer = tasks.register<BuildFoliaPlayerTask>("buildFoliaPlayer") {
+    group = "folia"
+    description = "用 Android/folia 源码打出横屏播放页。调试包，或 -Pfolia 时执行。"
+    dependsOn(installFoliaDeps)
+    sourceFiles.from(
+        fileTree(foliaSourceDir) {
+            exclude(
+                "node_modules/**",
+                "dist/**",
+                "dist-ssr/**",
+                "dist-mods/**",
+                "dist-mod-packs/**",
+                "models/**",
+                ".git/**",
+            )
+        },
+    )
+    distDir.set(foliaSourceDir.dir("dist"))
+    onlyIf { foliaPlayerRequested() }
+}
+
+val stageFoliaAssets = tasks.register<Sync>("stageFoliaAssets") {
+    group = "folia"
+    description = "把 Folia 播放页构建结果放进 generated assets，路径仍是 assets/folia/。"
+    dependsOn(buildFoliaPlayer)
+    from(foliaSourceDir.dir("dist"))
+    into(layout.buildDirectory.dir("generated/foliaAssets/folia"))
+    onlyIf { foliaPlayerRequested() }
+}
+
+tasks.register("assembleFoliaDebug") {
+    group = "folia"
+    description = "调试包：编译 Folia 页面并打进 debug 安装包，不跑发行压缩。改页面时用这个。"
+    dependsOn("assembleDebug")
+}
+
 tasks.named("preBuild") {
     dependsOn(packPluginProbe)
+    if (foliaPlayerRequested()) {
+        dependsOn(stageFoliaAssets)
+    }
 }
 
 tasks.matching { it.name.startsWith("merge") && it.name.endsWith("Assets") }.configureEach {
     dependsOn(packPluginProbe)
+    if (foliaPlayerRequested()) {
+        dependsOn(stageFoliaAssets)
+    }
 }
 
 dependencies {

@@ -121,12 +121,26 @@ class PlaybackBridge(
     fun sessionRepository(): SessionRepository = sessionRepository
     fun lyricRepository(): LyricRepository = lyricRepository
 
+    /** FL Studio 舞台要拆的那条音频地址；播放器还没起来、或不在队列里时为 null。 */
+    suspend fun analysisAudioUri(trackId: Long): String? {
+        val coord = coordinator
+        if (coord == null) {
+            Log.w("ZMusicStudio", "analysis uri: coordinator not attached")
+            return null
+        }
+        return coord.audioUriForAnalysis(trackId)
+    }
+
     fun setPlaybackClockLocked(locked: Boolean) {
         runOnCoordinator { it.setPlaybackClockLocked(locked) }
     }
 
     fun setListenFollowRemoteAdvance(follow: Boolean) {
         runOnCoordinator { it.setListenFollowRemoteAdvance(follow) }
+    }
+
+    fun setListenTogetherActive(active: Boolean) {
+        runOnCoordinator { it.setListenTogetherActive(active) }
     }
 
     /** 通知栏点进 App：主壳打开全屏播放器。 */
@@ -298,12 +312,9 @@ class PlaybackBridge(
             onResult(PlayNextResult.Unavailable)
             return
         }
-        val ui = _ui.value
-        val idle = !ui.hasQueue || ui.queue.isEmpty() || ui.index !in ui.queue.indices
-        if (idle) musicWillPlay?.invoke()
         runOnCoordinator { coord ->
             val result = coord.enqueuePlayNext(track)
-            if (result == PlayNextResult.Started && !idle) musicWillPlay?.invoke()
+            if (result == PlayNextResult.Started) musicWillPlay?.invoke()
             onResult(result)
         }
     }

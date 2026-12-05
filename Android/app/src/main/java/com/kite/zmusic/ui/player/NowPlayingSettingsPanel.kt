@@ -2257,6 +2257,7 @@ private fun SettingsLandscapePageTypeRow(
             LandscapePlayerPageType.Dynamic -> t("动态")
             LandscapePlayerPageType.Cinema -> t("影院")
             LandscapePlayerPageType.Movie -> t("电影")
+            LandscapePlayerPageType.Studio -> t("FL Studio")
         }
     }
     val selectedIndex = modes.indexOf(selected).coerceAtLeast(0)
@@ -2290,7 +2291,7 @@ private fun SettingsLandscapePageTypeRow(
         )
         Spacer(Modifier.height(2.dp))
         Text(
-            text = t("专注黑胶、动态景深或电影字幕 · 滑动或点选"),
+            text = t("专注黑胶、动态景深、电影字幕或 FL Studio · 滑动或点选"),
             style = TextStyle(
                 color = chrome.hint,
                 fontFamily = FontFamily.SansSerif,
@@ -2391,12 +2392,13 @@ private fun SettingsLandscapePageTypeRow(
                     ) {
                         Text(
                             text = labels[index],
+                            maxLines = 1,
                             style = TextStyle(
                                 color = if (active) chrome.accent else chrome.hint,
                                 fontFamily = FontFamily.SansSerif,
                                 fontWeight = if (active) FontWeight.SemiBold else FontWeight.Medium,
-                                fontSize = 12.sp,
-                                letterSpacing = 0.2.sp,
+                                fontSize = 11.sp,
+                                letterSpacing = 0.sp,
                                 textAlign = TextAlign.Center,
                             ),
                         )

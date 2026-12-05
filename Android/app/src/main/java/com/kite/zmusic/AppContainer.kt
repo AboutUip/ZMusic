@@ -9,6 +9,7 @@ import com.kite.zmusic.data.AudioOutputStore
 import com.kite.zmusic.data.LyricOverlayStore
 import com.kite.zmusic.data.LyricRenderStore
 import com.kite.zmusic.data.PersistentPlaybackStore
+import com.kite.zmusic.data.FoliaSupportStore
 import com.kite.zmusic.data.PrivacyStore
 import com.kite.zmusic.data.IgnoreStatusBarStore
 import com.kite.zmusic.data.PlaybackChromeStore
@@ -132,6 +133,7 @@ class AppContainer(app: Application) {
     val audioOutputStore = AudioOutputStore(app)
     val audioOutputController = AudioOutputController(app, audioOutputStore)
     val persistentPlaybackStore = PersistentPlaybackStore(app)
+    val foliaSupportStore = FoliaSupportStore(app)
     val privacyStore = PrivacyStore(app)
     val predictiveBackStore = PredictiveBackStore(app)
     val landscapeModeStore = LandscapeModeStore(app)
@@ -245,6 +247,9 @@ class AppContainer(app: Application) {
         sessionRepository,
         ncmUserClient,
     )
+    val studioStore = com.kite.zmusic.studio.StudioArrangementStore(app, httpClient) { trackId ->
+        playbackBridge.analysisAudioUri(trackId)
+    }
     val playlistEditor = PlaylistEditor(
         sessionRepository,
         ncmUserClient,

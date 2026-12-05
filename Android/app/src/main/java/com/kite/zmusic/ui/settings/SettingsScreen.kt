@@ -254,6 +254,11 @@ fun SettingsScreen(
         (context.applicationContext as ZMusicApplication).persistentPlaybackStore
     }
     val persistentPlayback by persistentPlaybackStore.enabled.collectAsStateWithLifecycle()
+    val foliaSupportStore = remember {
+        (context.applicationContext as ZMusicApplication).foliaSupportStore
+    }
+    val foliaSupport by foliaSupportStore.enabled.collectAsStateWithLifecycle()
+    val foliaVisible = remember { MutableTransitionState(false) }
     val privacyStore = remember {
         (context.applicationContext as ZMusicApplication).privacyStore
     }
@@ -551,6 +556,19 @@ fun SettingsScreen(
                             tint = Color(0xFFC45C7A),
                             keywords = t("切歌"),
                             onClick = { quickSkipVisible.targetState = true },
+                        ),
+                        SettingsIndexItem(
+                            key = "folia",
+                            title = t("Folia 支持"),
+                            subtitle = if (foliaSupport) {
+                                t("已开启 · 横屏使用 Folia 播放页")
+                            } else {
+                                t("已关闭 · 横屏仍使用 ZMusic 播放页")
+                            },
+                            icon = ZIcons.BlurOn,
+                            tint = Color(0xFF7DD3C7),
+                            keywords = t("横屏 歌词 样式"),
+                            onClick = { foliaVisible.targetState = true },
                         ),
                     )
                 }
@@ -1006,6 +1024,20 @@ fun SettingsScreen(
                     persistentPlaybackStore.setEnabled(next)
                     context.showIslandNotice(if (next) t("已开启持续播放") else t("已关闭持续播放"))
                 },
+                contentBottomInset = contentBottomInset,
+                modifier = Modifier.fillMaxSize(),
+            )
+        }
+        SettingsDrillHost(
+            visibleState = foliaVisible,
+            landscape = landscape,
+            title = t("Folia 支持"),
+            onBack = { foliaVisible.targetState = false },
+        ) {
+            FoliaSupportSettingsPage(
+                enabled = foliaSupport,
+                store = foliaSupportStore,
+                onNotice = { context.showIslandNotice(it) },
                 contentBottomInset = contentBottomInset,
                 modifier = Modifier.fillMaxSize(),
             )

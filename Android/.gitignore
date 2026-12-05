@@ -12,15 +12,15 @@
 # Java class files
 *.class
 
-# Generated files
-bin/
-gen/
-out/
-release/
+# Generated files（只钉在 Android 工程根，避免误伤 Android/folia 源码里的同名目录）
+/bin/
+/gen/
+/out/
+/release/
 
 # Gradle
 .gradle/
-build/
+/build/
 
 # Local configuration
 local.properties
@@ -53,3 +53,7 @@ keystore/keystore.properties
 keystore/*.jks
 keystore/*.keystore
 !keystore/keystore.properties.example
+
+# Folia 播放页产物和本地草稿。源码在 folia/。
+app/src/main/assets/folia/
+folia-player/

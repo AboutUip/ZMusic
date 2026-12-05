@@ -16,6 +16,7 @@
   "%+.0f": "%+.0f",
   "%s首": "%s músicas",
   "一起听已结束": "Ouvir juntos foi encerrado.",
+  "一起听不能播放云盘歌曲，对方听不到": "Ouvir juntos não reproduz músicas da nuvem. A outra pessoa não ouviria",
   "下载": "Baixar",
   "播放": "Reproduzir",
   "收起": "Fechar",

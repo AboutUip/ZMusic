@@ -310,6 +310,7 @@ class ListenTogetherClient(
                     playing = clockObj.optBoolean("playing"),
                     originMs = jsonLong(clockObj, "origin_ms"),
                     originAt = jsonLong(clockObj, "origin_at"),
+                    cloudDisk = clockObj.optBoolean("cloud_disk"),
                 ),
                 rev = json.optLong("rev"),
                 serverNow = json.optLong("server_now"),
@@ -421,6 +422,7 @@ class ListenTogetherClient(
                     artists = o.optString("artists"),
                     coverUrl = o.optString("cover_url"),
                     durationMs = jsonLong(o, "duration_ms"),
+                    fromCloudDisk = o.optBoolean("cloud_disk"),
                 )
                 if (out.size >= ListenSharedQueueCap) break
             }

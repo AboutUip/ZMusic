@@ -10,6 +10,7 @@ import com.kite.zmusic.data.AudioQualityStore
 import com.kite.zmusic.data.LyricOverlayStore
 import com.kite.zmusic.data.LyricRenderStore
 import com.kite.zmusic.data.PersistentPlaybackStore
+import com.kite.zmusic.data.FoliaSupportStore
 import com.kite.zmusic.data.ChromeGlassStore
 import com.kite.zmusic.i18n.I18n
 import com.kite.zmusic.data.HomeFeedRepository
@@ -71,6 +72,7 @@ class ZMusicApplication : Application() {
     val tunePrefsStore get() = container.tunePrefsStore
     val audioOutputController get() = container.audioOutputController
     val persistentPlaybackStore: PersistentPlaybackStore get() = container.persistentPlaybackStore
+    val foliaSupportStore: FoliaSupportStore get() = container.foliaSupportStore
     val privacyStore get() = container.privacyStore
     val predictiveBackStore get() = container.predictiveBackStore
     val landscapeModeStore get() = container.landscapeModeStore
@@ -95,6 +97,7 @@ class ZMusicApplication : Application() {
     val downloadAccelIndex get() = container.downloadAccelIndex
     val realtimeCacheStore get() = container.realtimeCacheStore
     val realtimeCache get() = container.realtimeCache
+    val studioStore get() = container.studioStore
     val playbackBridge: PlaybackBridge get() = container.playbackBridge
     val songRecognize: SongRecognizeCenter by lazy { SongRecognizeCenter(this) }
     val likedPlaylistRepository: LikedPlaylistRepository get() = container.likedPlaylistRepository

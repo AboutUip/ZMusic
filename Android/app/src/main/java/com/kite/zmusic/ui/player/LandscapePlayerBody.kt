@@ -101,6 +101,7 @@ import com.kite.zmusic.data.TrackRow
 import com.kite.zmusic.data.VinylColorStyle
 import com.kite.zmusic.playback.PlaybackNotice
 import com.kite.zmusic.playback.PlaybackMode
+import com.kite.zmusic.studio.studioLookaheadIds
 import com.kite.zmusic.playback.mergePlaylistQueue
 import com.kite.zmusic.ui.main.MainPalette
 import com.kyant.backdrop.backdrops.LayerBackdrop
@@ -394,8 +395,9 @@ internal fun LandscapePlayerBody(
     // 影院临时丢弃，displayed() 目前不会走到这一支；舞台调用保留。
     val cinemaPage = landscapePage == LandscapePlayerPageType.Cinema
     val moviePage = landscapePage == LandscapePlayerPageType.Movie
+    val studioPage = landscapePage == LandscapePlayerPageType.Studio
     /** 整屏接管的舞台：没有黑胶和侧栏，底栏铺满压暗。 */
-    val stageTakeover = cinemaPage || moviePage
+    val stageTakeover = cinemaPage || moviePage || studioPage
     LaunchedEffect(dynamicPage, stageTakeover) {
         if (!dynamicPage && !stageTakeover) return@LaunchedEffect
         if (vinylSongPickOpen || pickerVinylCentered) {
@@ -458,6 +460,9 @@ internal fun LandscapePlayerBody(
     val playbackFmActive by remember {
         app.playbackBridge.ui.map { it.fmActive }.distinctUntilChanged()
     }.collectAsStateWithLifecycle(initialValue = app.playbackBridge.ui.value.fmActive)
+    val playbackRadio by remember {
+        app.playbackBridge.ui.map { it.radioActive }.distinctUntilChanged()
+    }.collectAsStateWithLifecycle(initialValue = app.playbackBridge.ui.value.radioActive)
     val fmChoice by app.personalFmModeStore.choice.collectAsStateWithLifecycle()
     var fmPickerOpen by remember { mutableStateOf(false) }
     var fmPickerOrigin by remember { mutableStateOf(Rect.Zero) }
@@ -1586,7 +1591,30 @@ internal fun LandscapePlayerBody(
                 .hazeSource(state = settingsHazeState, zIndex = 1f)
                 .graphicsLayer { clip = false },
         ) {
-        if (moviePage) {
+        if (studioPage) {
+            LandscapeStudioStage(
+                track = track,
+                lines = lines,
+                lyricCompanions = lyricCompanions,
+                originalOnTop = originalOnTop,
+                positionMs = positionMs,
+                durationMs = durationMs,
+                clockRunning = isPlaying && playWhenReady && !buffering && !loadPending &&
+                    !sliderDragging,
+                scrubbing = sliderDragging,
+                lyricsOnTrack = lyricsOnTrack,
+                transportRevealT = chromeVisualT,
+                upcomingIds = studioLookaheadIds(
+                    queue = queue,
+                    index = queueIndex,
+                    mode = playbackMode,
+                    peekNextId = peekNextTrack?.id ?: 0L,
+                    radio = playbackRadio,
+                    currentId = track.id,
+                ),
+                modifier = Modifier.fillMaxSize(),
+            )
+        } else if (moviePage) {
             LandscapeMovieStage(
                 track = track,
                 lines = lines,

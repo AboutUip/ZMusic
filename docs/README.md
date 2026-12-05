@@ -7,12 +7,13 @@
 1. 根目录门户：[`../README.md`](../README.md)
 2. Android 架构：[`ARCHITECTURE.md`](./ARCHITECTURE.md)
 3. Android 应用内灵动岛：[`ANDROID-ISLAND-NOTICE.md`](./ANDROID-ISLAND-NOTICE.md)
-4. Windows 架构：[`WINDOWS.md`](./WINDOWS.md)
-5. Windows 安装包：[`WINDOWS-DISTRIBUTION.md`](./WINDOWS-DISTRIBUTION.md)
-6. Linux 架构（终局规格）：[`LINUX.md`](./LINUX.md)
-7. 插件规范（作者）：[`plugin-engine/`](./plugin-engine)
-8. 插件引擎实现说明：[`plugin-engine/internal/`](./plugin-engine/internal)
-9. 网易云兼容 API：[`netease-new/`](./netease-new)
+4. Android 横屏 Folia 播放页：[`ANDROID-FOLIA.md`](./ANDROID-FOLIA.md)
+5. Windows 架构：[`WINDOWS.md`](./WINDOWS.md)
+6. Windows 安装包：[`WINDOWS-DISTRIBUTION.md`](./WINDOWS-DISTRIBUTION.md)
+7. Linux 架构（终局规格）：[`LINUX.md`](./LINUX.md)
+8. 插件规范（作者）：[`plugin-engine/`](./plugin-engine)
+9. 插件引擎实现说明：[`plugin-engine/internal/`](./plugin-engine/internal)
+10. 网易云兼容 API：[`netease-new/`](./netease-new)
 
 ## 索引
 
@@ -26,6 +27,7 @@
 | [`../Distribution/Windows/`](../Distribution/Windows) | Windows 安装包 |
 | [`ARCHITECTURE.md`](./ARCHITECTURE.md) | Android 架构与主链路（含 XAIOP Maven 依赖） |
 | [`ANDROID-ISLAND-NOTICE.md`](./ANDROID-ISLAND-NOTICE.md) | 应用内灵动岛通知 |
+| [`ANDROID-FOLIA.md`](./ANDROID-FOLIA.md) | 横屏 Folia 播放页：源码、`-Pfolia`、播控和歌曲墙 |
 | [`WINDOWS.md`](./WINDOWS.md) | Windows 架构 |
 | [`WINDOWS-DISTRIBUTION.md`](./WINDOWS-DISTRIBUTION.md) | Windows 分发 |
 | [`LINUX.md`](./LINUX.md) | Linux 终局规格：横屏 1:1、deb、测试门闩 |

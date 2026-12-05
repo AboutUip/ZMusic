@@ -16,6 +16,7 @@
   "%+.0f": "%+.0f",
   "%s首": "%s parça",
   "一起听已结束": "Birlikte dinleme sona erdi",
+  "一起听不能播放云盘歌曲，对方听不到": "Birlikte dinleme bulut şarkılarını çalmaz. Karşı taraf duyamaz",
   "下载": "İndir",
   "播放": "Oynat",
   "收起": "Kapat",

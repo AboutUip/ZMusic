@@ -16,6 +16,7 @@
   "%+.0f": "%+.0f",
   "%s首": "%s tracks",
   "一起听已结束": "Listen Together ended",
+  "一起听不能播放云盘歌曲，对方听不到": "Listen Together can't play a cloud-disk song. The other person wouldn't hear it",
   "下载": "Download",
   "播放": "Play",
   "收起": "Collapse",
@@ -1931,5 +1932,13 @@
   "接下来要播的歌": "Up next",
   "切换播放音质": "Change playback quality",
   "黑胶唱片与沉浸歌词": "Vinyl record with immersive lyrics",
-  "封面融进背景，逐字歌词": "Cover melts into the background, word-by-word lyrics"
+  "封面融进背景，逐字歌词": "Cover melts into the background, word-by-word lyrics",
+  "Folia 支持": "Folia",
+  "已开启 · 横屏使用 Folia 播放页": "On · landscape uses the Folia player",
+  "这个安装包没有带上 Folia 页面，横屏先用原来的播放页": "This build has no Folia page, so landscape keeps the ZMusic player",
+  "已关闭 · 横屏仍使用 ZMusic 播放页": "Off · landscape keeps the ZMusic player",
+  "开启后，播放页转到横屏时换成 Folia 的播放页，使用它的画面、播放控件和样式切换。竖屏以及原来的横屏舞台保持原样。默认关闭。": "When on, rotating the player to landscape opens Folia's player, with its stage, controls, and style switcher. Portrait and the existing landscape stages stay as they are. Off by default.",
+  "横屏使用 Folia 播放页": "Landscape uses the Folia player",
+  "横屏仍使用 ZMusic 播放页": "Landscape keeps the ZMusic player",
+  "横屏 歌词 样式": "landscape lyrics style"
 }

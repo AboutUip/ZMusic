@@ -93,10 +93,12 @@ internal data class PlayerExpandLook(
                 landscapePage == LandscapePlayerPageType.Dynamic
             val dream = !landscape && prefs.portraitPlayerMode == PortraitPlayerMode.Dream
             val dissolveCover = dream ||
-                (landscape && landscapePage == LandscapePlayerPageType.Movie)
+                (landscape && (landscapePage == LandscapePlayerPageType.Movie ||
+                    landscapePage == LandscapePlayerPageType.Studio))
             val cinema = landscape &&
                 (landscapePage == LandscapePlayerPageType.Cinema ||
-                    landscapePage == LandscapePlayerPageType.Movie)
+                    landscapePage == LandscapePlayerPageType.Movie ||
+                    landscapePage == LandscapePlayerPageType.Studio)
             val titleMul = when {
                 dream -> DreamTitleSp / 13f
                 squareCover -> 25f / 13f
@@ -948,6 +950,16 @@ internal fun Modifier.playerExpandContentClip(
             return@drawWithContent
         }
         val radius = lerp(24.dp.toPx(), 0f, p.coerceIn(0f, 1f))
+        val full = kotlin.math.abs(rect.left) < 1f &&
+            kotlin.math.abs(rect.top) < 1f &&
+            kotlin.math.abs(rect.right - size.width) < 1f &&
+            kotlin.math.abs(rect.bottom - size.height) < 1f
+        // 完全展开后裁切就是整页直角。clipPath 仍会每帧把 WebView 画进离屏缓冲，画面却和直接绘制相同。
+        if (p >= 0.999f && radius < 0.5f && full) {
+            drawRect(cardColor)
+            drawContent()
+            return@drawWithContent
+        }
         val path = expand.clipPath
         path.reset()
         path.addRoundRect(

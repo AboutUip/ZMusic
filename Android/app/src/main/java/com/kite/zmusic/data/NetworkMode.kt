@@ -4,6 +4,7 @@ import android.content.Context
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
 import com.kite.zmusic.i18n.t
+import java.util.concurrent.atomic.AtomicBoolean
 
 enum class NetworkPhase {
     Online,
@@ -42,10 +43,35 @@ internal object NetworkPhaseLogic {
     }
 }
 
+/**
+ * 启动探测已经确认没有公网时置位。网卡可能仍标着 INTERNET，
+ * 但离线模式里不应再把它当成可以拉流。
+ */
+internal object NetworkSignals {
+    val forceOffline = AtomicBoolean(false)
+}
+
+/** 系统默认网络是否还在，且声明自己可以上网。不代表公网真的通。 */
+fun Context.hasNetworkLink(): Boolean =
+    activeNetworkCapabilities()?.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) == true
+
+/**
+ * 系统已经完成连通性校验。国内网络经常校验失败，所以这只作为「确实有网」的快路径，
+ * 不能反过来当成没网。
+ */
+fun Context.hasValidatedInternet(): Boolean {
+    val caps = activeNetworkCapabilities() ?: return false
+    return caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) &&
+        caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)
+}
+
 fun Context.isNetworkOnline(): Boolean {
-    val cm = getSystemService(ConnectivityManager::class.java) ?: return false
-    val network = cm.activeNetwork ?: return false
-    val caps = cm.getNetworkCapabilities(network) ?: return false
-    // 只看是否具备上网能力。VALIDATED 依赖系统探测（常走 Google），国内 5G 经常失败。
-    return caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
+    if (NetworkSignals.forceOffline.get()) return false
+    return hasNetworkLink()
+}
+
+private fun Context.activeNetworkCapabilities(): NetworkCapabilities? {
+    val cm = getSystemService(ConnectivityManager::class.java) ?: return null
+    val network = cm.activeNetwork ?: return null
+    return cm.getNetworkCapabilities(network)
 }

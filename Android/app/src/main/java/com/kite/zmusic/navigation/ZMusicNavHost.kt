@@ -8,6 +8,7 @@ import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -16,12 +17,17 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import com.kite.zmusic.ZMusicApplication
 import com.kite.zmusic.data.NcmConnectivityClient
+import com.kite.zmusic.data.PublicInternetProbe
 import com.kite.zmusic.data.ServerConfigRepository
-import com.kite.zmusic.data.isNetworkOnline
+import com.kite.zmusic.data.StartupGate
+import com.kite.zmusic.data.hasNetworkLink
+import com.kite.zmusic.data.resolveStartupGate
 import com.kite.zmusic.ui.login.LoginScreen
 import com.kite.zmusic.ui.main.MainPlaceholderScreen
 import com.kite.zmusic.ui.server.ServerConfigScreen
 import com.kite.zmusic.ui.splash.SplashScreen
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.delay
 
 private object Routes {
     const val Splash = "splash"
@@ -47,18 +53,30 @@ fun ZMusicNavHost(modifier: Modifier = Modifier) {
         composable(Routes.Splash) {
             SplashScreen(
                 checkReady = {
-                    serverConfigRepository.applyToRuntime()
-                    val connected = if (!appContext.isNetworkOnline()) {
-                        true
-                    } else {
-                        val ok = NcmConnectivityClient().checkReachable().isSuccess
-                        if (ok) {
+                    val decision = try {
+                        serverConfigRepository.applyToRuntime()
+                        resolveStartupGate(
+                            linkUp = { appContext.hasNetworkLink() },
+                            probe = { NcmConnectivityClient.forStartup().probe() },
+                            hasPublicInternet = { PublicInternetProbe.reachable() },
+                        )
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (_: Exception) {
+                        StartupGate.EnterOffline
+                    }
+                    when (decision) {
+                        StartupGate.ServerConfig -> Unit
+                        StartupGate.EnterOffline -> app.networkMode.holdOfflineNoInternet()
+                        StartupGate.EnterApp -> if (appContext.hasNetworkLink()) {
+                            app.networkMode.noteMusicServerReachable()
                             runCatching { app.sessionWarmup.prefetch() }
+                        } else {
+                            app.networkMode.snapOffline()
                         }
-                        ok
                     }
                     app.pluginEngine.awaitReady()
-                    connected
+                    decision != StartupGate.ServerConfig
                 },
                 pluginWaitNames = app.pluginEngine.splashPendingNames,
                 pluginReady = { app.pluginEngine.isReady() },
@@ -88,6 +106,21 @@ fun ZMusicNavHost(modifier: Modifier = Modifier) {
                 )
             },
         ) {
+            LaunchedEffect(Unit) {
+                var leaving = false
+                app.networkMode.state.collect {
+                    if (leaving) return@collect
+                    if (appContext.hasNetworkLink()) return@collect
+                    delay(800)
+                    if (appContext.hasNetworkLink()) return@collect
+                    leaving = true
+                    app.networkMode.snapOffline()
+                    navController.navigate(Routes.MainPlaceholder) {
+                        popUpTo(Routes.ServerConfig) { inclusive = true }
+                        launchSingleTop = true
+                    }
+                }
+            }
             ServerConfigScreen(
                 serverConfigRepository = serverConfigRepository,
                 onConfigured = {

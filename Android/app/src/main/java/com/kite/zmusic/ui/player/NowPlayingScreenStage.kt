@@ -937,6 +937,8 @@ internal fun NowPlayingScreenStage(
             LandscapePlayerPageType.Cinema -> null
             // 电影页和专注共用一套自定义背景，由舞台自己按镜头运动铺。
             LandscapePlayerPageType.Movie -> displayPrefs.resolvedCustomBackground()
+            // 编曲页是自带网格与片段的工程视图，不叠用户背景。
+            LandscapePlayerPageType.Studio -> null
         }
     } else {
         null

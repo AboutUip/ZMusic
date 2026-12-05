@@ -36,6 +36,11 @@ class SpectrumTapAudioProcessor(
     private var envLow = 0f
     private var envMid = 0f
     private var envHigh = 0f
+    private var envFoliaBass = 0f
+    private var envFoliaLowMid = 0f
+    private var envFoliaMid = 0f
+    private var envFoliaVocal = 0f
+    private var envFoliaTreble = 0f
 
     private var prevTdBass = 0f
     private var prevMid = 0f
@@ -77,6 +82,11 @@ class SpectrumTapAudioProcessor(
         envLow = 0f
         envMid = 0f
         envHigh = 0f
+        envFoliaBass = 0f
+        envFoliaLowMid = 0f
+        envFoliaMid = 0f
+        envFoliaVocal = 0f
+        envFoliaTreble = 0f
         prevTdBass = 0f
         prevMid = 0f
         prevHigh = 0f
@@ -125,6 +135,16 @@ class SpectrumTapAudioProcessor(
         var midN = 0
         var highSum = 0f
         var highN = 0
+        var bassSum = 0f
+        var bassN = 0
+        var lowMidSum = 0f
+        var lowMidN = 0
+        var foliaMidSum = 0f
+        var foliaMidN = 0
+        var vocalSum = 0f
+        var vocalN = 0
+        var trebleSum = 0f
+        var trebleN = 0
         val nyquistBins = FFT_SIZE / 2
         for (i in 1 until nyquistBins) {
             val hz = i * hzPerBin
@@ -142,6 +162,28 @@ class SpectrumTapAudioProcessor(
                     highSum += mag
                     highN++
                 }
+            }
+            when {
+                hz < 150f -> {
+                    bassSum += mag
+                    bassN++
+                }
+                hz < 400f -> {
+                    lowMidSum += mag
+                    lowMidN++
+                }
+                hz < 1200f -> {
+                    foliaMidSum += mag
+                    foliaMidN++
+                }
+            }
+            if (hz in 1000f..3500f) {
+                vocalSum += mag
+                vocalN++
+            }
+            if (hz >= 3500f) {
+                trebleSum += mag
+                trebleN++
             }
         }
         val fftLow = if (lowN > 0) lowSum / lowN else 0f
@@ -196,11 +238,23 @@ class SpectrumTapAudioProcessor(
         if (midOnset > 0.08f) envMid = max(envMid, outMid)
         if (highOnset > 0.08f) envHigh = max(envHigh, outHigh)
 
+        // 五段直接跟着已经做过噪声门的三段能量。单独的 FFT 增益会把五段同时顶满，背景就不再跟着歌走。
+        envFoliaBass = envLow
+        envFoliaLowMid = (envLow + envMid) * 0.5f
+        envFoliaMid = envMid
+        envFoliaVocal = (envMid + envHigh) * 0.5f
+        envFoliaTreble = envHigh
+
         onBands(
             AudioSpectrumBands(
                 low = envLow,
                 mid = envMid,
                 high = envHigh,
+                foliaBass = envFoliaBass,
+                foliaLowMid = envFoliaLowMid,
+                foliaMid = envFoliaMid,
+                foliaVocal = envFoliaVocal,
+                foliaTreble = envFoliaTreble,
             ),
         )
     }

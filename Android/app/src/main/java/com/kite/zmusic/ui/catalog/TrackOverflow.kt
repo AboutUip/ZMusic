@@ -185,8 +185,9 @@ internal fun TrackOverflowMenu(
                                         PlayNextResult.AlreadyPlaying -> t("正在播放这首歌")
                                         PlayNextResult.AlreadyNext -> t("已经是下一首")
                                         PlayNextResult.Unavailable -> t("这首歌暂时无法播放")
+                                        PlayNextResult.Rejected -> null
                                     }
-                                    app.islandNoticeCenter.show(msg, current.coverUrl)
+                                    if (msg != null) app.islandNoticeCenter.show(msg, current.coverUrl)
                                 }
                                 onDismiss()
                             },

@@ -15,6 +15,8 @@ data class ListenPlaybackClock(
     val playing: Boolean = false,
     val originMs: Long = 0L,
     val originAt: Long = 0L,
+    /** 发起方是从云盘切过来的。对方没有这份文件，不要跟着播。 */
+    val cloudDisk: Boolean = false,
 )
 
 data class ListenMember(

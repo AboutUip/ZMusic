@@ -96,5 +96,7 @@ class PlaybackViewModel(
 
     fun cyclePlaybackMode() = bridge.cyclePlaybackMode()
 
+    fun setPlaybackMode(mode: PlaybackMode): Boolean = bridge.setPlaybackMode(mode)
+
     fun setHoldAutoAdvance(hold: Boolean) = bridge.setHoldAutoAdvance(hold)
 }

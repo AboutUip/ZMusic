@@ -32,6 +32,7 @@ import com.kite.zmusic.data.LikedPlaylistRepository
 import com.kite.zmusic.data.LyricRepository
 import com.kite.zmusic.data.NcmHomeParse
 import com.kite.zmusic.data.NcmListenReporter
+import com.kite.zmusic.listen.listenCloudSwitchRejected
 import com.kite.zmusic.listen.listenReportedPositionMs
 import com.kite.zmusic.listen.listenSharedTrackIndex
 import com.kite.zmusic.listen.mergeSharedListenQueue
@@ -200,6 +201,7 @@ class PlaylistCoordinator(
     /** 一起听客人：曲末不要本机自动切歌，等远端 track 时钟。 */
     @Volatile
     private var listenFollowRemoteAdvance: Boolean = false
+    private var listenTogetherActive: Boolean = false
     /** 本次装载是否开播；失败重试 / 跳过不可播时沿用，避免冷启动预热被打成自动播放。 */
     private var loadPlayWhenReady = false
 
@@ -453,6 +455,7 @@ class PlaylistCoordinator(
         if (sleepTimer?.onLeavingTrack() == true) return
         if (tracks.isEmpty()) return
         val idx = startIndex.coerceIn(0, tracks.lastIndex)
+        if (refuseCloudDiskSwitch(_ui.value.currentTrack, tracks[idx])) return
         val fm = fmSession || I18n.sourceOf(sourcePlaylistTitle.orEmpty()) == "私人漫游"
         val radio = fm || intelligenceSession
         if (!radio) {
@@ -504,6 +507,7 @@ class PlaylistCoordinator(
     fun playInsertAfterCurrent(track: TrackRow) {
         if (track.id <= 0L) return
         val ui = _ui.value
+        if (refuseCloudDiskSwitch(ui.currentTrack, track)) return
         if (!ui.hasQueue || ui.queue.isEmpty() || ui.index !in ui.queue.indices) {
             playQueue(listOf(track), 0, null, track.name)
             return
@@ -544,6 +548,7 @@ class PlaylistCoordinator(
         if (track.id <= 0L) return PlayNextResult.Unavailable
         val ui = _ui.value
         if (!ui.hasQueue || ui.queue.isEmpty() || ui.index !in ui.queue.indices) {
+            if (refuseCloudDiskSwitch(ui.currentTrack, track)) return PlayNextResult.Rejected
             playQueue(listOf(track), 0, null, track.name)
             return PlayNextResult.Started
         }
@@ -721,6 +726,7 @@ class PlaylistCoordinator(
         pendingAdvanceAfterHold = false
         val q = _ui.value.queue
         if (index !in q.indices) return
+        if (refuseCloudDiskSwitch(_ui.value.currentTrack, q[index])) return
         if (index == _ui.value.index) {
             if (!exoPlayer.playWhenReady) {
                 exoPlayer.play()
@@ -938,8 +944,9 @@ class PlaylistCoordinator(
      */
     fun playListenTrack(track: TrackRow, positionMs: Long, playWhenReady: Boolean) {
         if (track.id <= 0L) return
-        val pos = positionMs.coerceAtLeast(0L)
         val ui = _ui.value
+        if (listenCloudSwitchRejected(listenTogetherActive, ui.currentTrack, track)) return
+        val pos = positionMs.coerceAtLeast(0L)
         if (!ui.hasQueue || ui.queue.isEmpty() || ui.index !in ui.queue.indices) {
             cancelLoads()
             _ui.update {
@@ -1069,6 +1076,7 @@ class PlaylistCoordinator(
         val i = _ui.value.index
         if (!_ui.value.hasQueue || i < 0) return
         val ni = nextPlayableIndex(i, wrap = !radioActive)
+        if (ni != null && refuseCloudDiskSwitch(_ui.value.currentTrack, _ui.value.queue.getOrNull(ni))) return
         if (ni != null) {
             if (!playPreloadedPodcastNext(ni)) {
                 loadAndPlayIndex(ni, recordShuffleHistory = true)
@@ -1093,6 +1101,10 @@ class PlaylistCoordinator(
                 val t = _ui.value.queue.getOrNull(pi) ?: continue
                 if (pi == i) continue
                 if (isUnplayable(t.id)) continue
+                if (refuseCloudDiskSwitch(_ui.value.currentTrack, t)) {
+                    shuffleHistory.addLast(pi)
+                    return
+                }
                 // 回退后下一首重新随机，不再回到刚才那首
                 preparedShuffleNext = null
                 loadAndPlayIndex(pi, recordShuffleHistory = false)
@@ -1102,6 +1114,7 @@ class PlaylistCoordinator(
             return
         }
         val pi = prevPlayableIndex(i)
+        if (pi != null && refuseCloudDiskSwitch(_ui.value.currentTrack, _ui.value.queue.getOrNull(pi))) return
         if (pi != null) {
             loadAndPlayIndex(pi, recordShuffleHistory = false)
         } else {
@@ -1168,6 +1181,17 @@ class PlaylistCoordinator(
 
     fun setListenFollowRemoteAdvance(follow: Boolean) {
         listenFollowRemoteAdvance = follow
+    }
+
+    fun setListenTogetherActive(active: Boolean) {
+        listenTogetherActive = active
+    }
+
+    /** 一起听里切到云盘歌：不改队列、不换正在播的那首，只提示发起的这一方。 */
+    private fun refuseCloudDiskSwitch(current: TrackRow?, target: TrackRow?): Boolean {
+        if (!listenCloudSwitchRejected(listenTogetherActive, current, target)) return false
+        context.showIslandNotice(t("一起听不能播放云盘歌曲，对方听不到"), target?.coverUrl)
+        return true
     }
 
     private fun applyTunePlaybackParameters() {
@@ -1384,7 +1408,19 @@ class PlaylistCoordinator(
             PlaybackMode.ORDER, PlaybackMode.SHUFFLE -> {
                 val wrapList = playbackMode == PlaybackMode.ORDER && !radioActive
                 val ni = nextPlayableIndex(_ui.value.index, wrap = wrapList)
-                if (ni != null) {
+                val next = ni?.let { _ui.value.queue.getOrNull(it) }
+                if (ni != null && refuseCloudDiskSwitch(_ui.value.currentTrack, next)) {
+                    exoPlayer.pause()
+                    _ui.update {
+                        it.copy(
+                            isPlaying = false,
+                            playWhenReady = false,
+                            buffering = false,
+                            loadPending = false,
+                        )
+                    }
+                    persistSnapshot()
+                } else if (ni != null) {
                     if (!playPreloadedPodcastNext(ni)) {
                         loadAndPlayIndex(ni, recordShuffleHistory = true)
                     }
@@ -1734,11 +1770,12 @@ class PlaylistCoordinator(
         recordShuffleHistory: Boolean = false,
         resumePlayWhenReady: Boolean = true,
     ) {
+        val track = _ui.value.queue.getOrNull(idx) ?: return
+        if (refuseCloudDiskSwitch(_ui.value.currentTrack, track)) return
         loadPlayWhenReady = resumePlayWhenReady
         if (!isRetry && idx != _ui.value.index && sleepTimer?.onLeavingTrack() == true) {
             return
         }
-        val track = _ui.value.queue.getOrNull(idx) ?: return
         val nextQuality = audioQualityStore.current()
         if (sampleTrackId > 0L &&
             (sampleTrackId != track.id || sampleQuality != nextQuality.level)
@@ -2315,6 +2352,45 @@ class PlaylistCoordinator(
         realtimeCache.playUri(track.id, audioQualityStore.current()) != null ||
             !track.localAudioUri.isNullOrBlank() ||
             downloadAccelIndex.audioUri(track.id) != null
+
+    /**
+     * FL Studio 舞台离线拆解要用的音频地址。当前这首和后面预拆的几首都走这里。
+     * 本机缓存、正在播的那条、音源短缓存优先；都没有才现解析一次（不发解锁提示）。
+     *
+     * 播放器和音源缓存都只能在主线程读，调用方可能在后台线程，所以这里切回去取。
+     */
+    suspend fun audioUriForAnalysis(trackId: Long): String? {
+        val track = _ui.value.queue.firstOrNull { it.id == trackId }
+        if (track == null) {
+            Log.w(TAG, "analysis uri: track $trackId not in queue")
+            return null
+        }
+        val fromPlayer = withContext(Dispatchers.Main.immediate) {
+            val local = realtimeCache.playUri(track.id, audioQualityStore.current())
+                ?: track.localAudioUri?.takeIf { it.isNotBlank() }
+                ?: downloadAccelIndex.audioUri(track.id)
+            if (!local.isNullOrBlank()) return@withContext local
+            val playing = exoPlayer.currentMediaItem
+            val playingUri = if (playing?.mediaId == track.id.toString()) {
+                playing.localConfiguration?.uri?.toString()
+            } else {
+                null
+            }
+            playingUri?.takeIf { it.isNotBlank() }
+                ?: urlCache[track.id]?.takeIf { it.isFresh() }?.url?.takeIf { it.isNotBlank() }
+        }
+        if (!fromPlayer.isNullOrBlank()) return fromPlayer
+        val cookie = sessionRepository.session.value?.cookie.orEmpty()
+        val resolved = resolvePlayUrl(track, cookie, notifyUnlock = false)
+        if (!resolved.isNullOrBlank()) {
+            withContext(Dispatchers.Main.immediate) {
+                urlCache[track.id] = CachedUrl(resolved, System.currentTimeMillis())
+            }
+        } else {
+            Log.w(TAG, "analysis uri: unresolved track=$trackId")
+        }
+        return resolved
+    }
 
     private suspend fun resolvePlayUrl(
         track: TrackRow,

@@ -16,6 +16,7 @@
   "%+.0f": "%+.0f",
   "%s首": "%s titres",
   "一起听已结束": "L’option Écoute à plusieurs est terminée.",
+  "一起听不能播放云盘歌曲，对方听不到": "L’écoute à plusieurs ne lit pas un titre du cloud. L’autre personne ne l’entendrait pas",
   "下载": "Télécharger",
   "播放": "Lecture",
   "收起": "Replier",

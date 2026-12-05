@@ -17,6 +17,8 @@ enum class LandscapePlayerPageType {
     Cinema,
     /** 电影字幕：虚化封面运镜 + 每句换机位的大字歌词。按序号存盘，只能追加在末尾。 */
     Movie,
+    /** FL Studio：把正在播的音频真拆成「频带 × 时间」的片段表，按时间轴滚动。 */
+    Studio,
     ;
 
     /** 当前展示用的模式。影院临时丢弃，不改已写入的偏好。 */
@@ -24,7 +26,7 @@ enum class LandscapePlayerPageType {
 
     companion object {
         /** 设置里可切换的横屏模式。影院临时丢弃，不在此列。 */
-        val selectable: List<LandscapePlayerPageType> = listOf(Focus, Dynamic, Movie)
+        val selectable: List<LandscapePlayerPageType> = listOf(Focus, Dynamic, Movie, Studio)
 
         fun fromOrdinal(v: Int): LandscapePlayerPageType =
             entries.getOrElse(v) { Focus }

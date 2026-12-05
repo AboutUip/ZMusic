@@ -1,5 +1,7 @@
 package com.kite.zmusic.listen
 
+import com.kite.zmusic.data.TrackRow
+
 /**
  * 一起听本机播放 → 房间 op 的纯决策。
  * 切歌时 ExoPlayer 会先 pause 旧曲，再换 MediaItem；这两拍若直接上报，
@@ -16,6 +18,8 @@ data class ListenLocalSnap(
     val loadPending: Boolean = false,
     val hasQueue: Boolean = false,
     val buffering: Boolean = false,
+    /** 当前这首是从云盘列表点开的。 */
+    val fromCloudDisk: Boolean = false,
 )
 
 data class ListenLocalMemory(
@@ -37,6 +41,7 @@ data class ListenPostedOp(
     val durationMs: Long = 0L,
     val originMs: Long = 0L,
     val playing: Boolean = true,
+    val cloudDisk: Boolean = false,
 ) {
     companion object {
         fun track(
@@ -47,6 +52,7 @@ data class ListenPostedOp(
             durationMs: Long,
             originMs: Long,
             playing: Boolean,
+            cloudDisk: Boolean = false,
         ) = ListenPostedOp(
             kind = "track",
             trackId = trackId,
@@ -56,6 +62,7 @@ data class ListenPostedOp(
             durationMs = durationMs,
             originMs = originMs,
             playing = playing,
+            cloudDisk = cloudDisk,
         )
 
         fun play(trackId: Long, originMs: Long) = ListenPostedOp(
@@ -87,6 +94,23 @@ sealed class ListenLocalEffect {
     data class Post(val op: ListenPostedOp) : ListenLocalEffect()
 }
 
+/**
+ * 一起听里不能把正在播的歌换成云盘里点开的那首。
+ * 已经在播的同一首云盘歌可以继续；公开入口点开的同一 id 不是云盘歌。
+ */
+fun listenCloudSwitchRejected(
+    inRoom: Boolean,
+    current: TrackRow?,
+    target: TrackRow?,
+): Boolean {
+    if (!inRoom || target?.fromCloudDisk != true) return false
+    return !(current?.id == target.id && current.fromCloudDisk)
+}
+
+/** 房间时钟标明这是云盘切歌，而且本机还不是这首。不要跟。 */
+fun listenRemoteCloudTrackIgnored(clock: ListenPlaybackClock, localTrackId: Long): Boolean =
+    clock.cloudDisk && clock.trackId > 0L && clock.trackId != localTrackId
+
 fun decideLocalPlayback(
     inRoom: Boolean,
     applyingRemote: Boolean,
@@ -111,6 +135,17 @@ fun decideLocalPlayback(
         return memory.copy(lastHasQueue = false) to ListenLocalEffect.EndHostRoom
     }
     val queued = memory.copy(lastHasQueue = snap.hasQueue)
+    // 正在播的是云盘条目时，整段都不上报。暂停和拖动也会带上 track_id，
+    // 房间时钟会因此切到对方没有的文件。
+    if (snap.trackId > 0L && snap.fromCloudDisk) {
+        return queued.copy(
+            lastTrackId = snap.trackId,
+            lastPlayWhenReady = snap.playWhenReady,
+            lastPosMs = snap.positionMs,
+            lastPosAt = nowElapsed,
+            carryOverMs = -1L,
+        ) to ListenLocalEffect.Hold
+    }
     if (snap.trackId > 0L && snap.trackId != queued.lastTrackId) {
         val origin = ListenTogetherClock.originMsForNewTrack(
             previousTrackId = queued.lastTrackId,
@@ -139,6 +174,7 @@ fun decideLocalPlayback(
                 durationMs = snap.durationMs.coerceAtLeast(0L),
                 originMs = origin,
                 playing = snap.playWhenReady,
+                cloudDisk = snap.fromCloudDisk,
             ),
         )
     }
