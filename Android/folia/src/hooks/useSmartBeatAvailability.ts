@@ -16,6 +16,10 @@ export type SmartBeatAvailability = 'ready' | 'desktopOnly' | 'noGpu';
 
 const hasBeatThisBridge = () => typeof window !== 'undefined' && typeof window.electron?.getBeatThisGpuWeights === 'function';
 
+/** ZMusic 把拆好的节拍表推进来，不走桌面端的 WebGPU 分析。 */
+export const smartBeatUsesHostGrid = (): boolean =>
+    typeof window !== 'undefined' && Boolean(window.ZMusicFolia);
+
 /**
  * The GPU is probed only under `on`. Off, nothing is probed (no adapter request) and the answer is
  * 'ready', which a caller shows nothing for.
@@ -23,7 +27,8 @@ const hasBeatThisBridge = () => typeof window !== 'undefined' && typeof window.e
 export function useSmartBeatAvailability(mode: SmartBeatMode): SmartBeatAvailability {
     // Optimistic until the probe answers: a hint flashing "no GPU" on every open would be worse.
     const [gpu, setGpu] = useState(true);
-    const probe = mode === 'on';
+    const hosted = smartBeatUsesHostGrid();
+    const probe = mode === 'on' && !hosted;
 
     useEffect(() => {
         if (!probe) return;
@@ -36,7 +41,7 @@ export function useSmartBeatAvailability(mode: SmartBeatMode): SmartBeatAvailabi
         };
     }, [probe]);
 
-    if (mode === 'off') return 'ready';
+    if (mode === 'off' || hosted) return 'ready';
     if (!hasBeatThisBridge()) return 'desktopOnly';
     return gpu || !probe ? 'ready' : 'noGpu';
 }

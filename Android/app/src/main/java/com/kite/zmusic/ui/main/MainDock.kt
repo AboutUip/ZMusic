@@ -58,7 +58,7 @@ import kotlin.math.roundToInt
 
 /**
  * Apple 式悬浮 Dock。
- * 按住横滑 1:1 跟手切页；滑过约四分之一格即切换。调试开启时可滑到「调优」。
+ * 按住横滑 1:1 跟手切页；滑过约四分之一格即切换。调试开启时可滑到「调试」。
  */
 @Composable
 fun FloatingTabDock(

@@ -13,7 +13,7 @@
     <StackPanel Grid.Row="0" Margin="0,0,0,12">
       <TextBlock Text="许可协议与署名" Style="{StaticResource PageTitle}" />
       <TextBlock Style="{StaticResource PageSubtitle}" Margin="0"
-                 Text="安装前请阅读 GPL-2.0 与第三方致谢。同意后即可继续。" />
+                 Text="安装前请阅读 AGPL-3.0 与第三方致谢。同意后即可继续。" />
     </StackPanel>
 
     <TextBox Grid.Row="1"
@@ -43,7 +43,7 @@
     <CheckBox Grid.Row="4"
               x:Name="AcceptCheck"
               Margin="0,16,0,0"
-              Content="我已阅读并同意 GNU GPL v2.0 许可条款"
+              Content="我已阅读并同意 GNU AGPL v3 许可条款"
               Checked="Accept_Changed"
               Unchecked="Accept_Changed" />
   </Grid>

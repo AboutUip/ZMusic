@@ -1,7 +1,7 @@
 import React, { useEffect, useRef } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import { useTranslation } from 'react-i18next';
-import { Clapperboard, Globe, Image as ImageIcon, LayoutGrid, Sparkles, Subtitles, Type, X } from 'lucide-react';
+import { Boxes, Clapperboard, Globe, Image as ImageIcon, LayoutGrid, Sparkles, Subtitles, Type, X } from 'lucide-react';
 import type { Theme } from '../../types';
 import { settingsTokens } from '../../components/modal/settings/kit/kitTheme';
 import { kitMotionTokens, kitTransition, useKitReducedMotion } from '../../components/modal/settings/kit/motion';
@@ -15,7 +15,7 @@ import './landscapeDrawer.css';
 // 它只管外壳：分类怎么排、标题、关闭、把「有覆盖层开着」告诉宿主。内容由调用方按分类给，
 // 每个分类自己带滚动层（.zl-embedded），所以分类里的子层能盖住整块内容区。
 
-export type LandscapeSection = 'scene' | 'visualizer' | 'background' | 'common' | 'subtitle' | 'global' | 'page';
+export type LandscapeSection = 'scene' | 'visualizer' | 'background' | 'common' | 'subtitle' | 'global' | 'page' | 'mods';
 
 const RAIL: { id: LandscapeSection; labelKey: string; Icon: React.ComponentType<{ size?: number }> }[] = [
     { id: 'scene', labelKey: 'ui.scene', Icon: Clapperboard },
@@ -25,7 +25,37 @@ const RAIL: { id: LandscapeSection; labelKey: string; Icon: React.ComponentType<
     { id: 'subtitle', labelKey: 'options.previewSubtitleSettings', Icon: Subtitles },
     { id: 'global', labelKey: 'options.previewGlobalSettings', Icon: Globe },
     { id: 'page', labelKey: 'options.settingsPagePlayer', Icon: LayoutGrid },
+    { id: 'mods', labelKey: 'options.settingsPageMods', Icon: Boxes },
 ];
+
+/** 展开后这么久没有任何点击、滑动或按键，抽屉自己收回。 */
+const IDLE_CLOSE_MS = 10_000;
+
+/**
+ * 设置抽屉开着时计 10 秒。点击、滑动、滚轮、按键都把这 10 秒重新算过。
+ * 到点调用 onClose，收回动画仍是抽屉自己的 exit。
+ * 播放页会跟着歌词不断重绘，所以不把 onClose 放进依赖，免得计时被清掉重来。
+ */
+const useIdleClose = (isOpen: boolean, onClose: () => void) => {
+    const onCloseRef = useRef(onClose);
+    onCloseRef.current = onClose;
+    useEffect(() => {
+        if (!isOpen) return undefined;
+        let timer = window.setTimeout(() => onCloseRef.current(), IDLE_CLOSE_MS);
+        const refresh = () => {
+            window.clearTimeout(timer);
+            timer = window.setTimeout(() => onCloseRef.current(), IDLE_CLOSE_MS);
+        };
+        const names = ['pointerdown', 'pointermove', 'wheel', 'touchstart', 'touchmove', 'keydown'] as const;
+        for (const name of names) {
+            window.addEventListener(name, refresh, true);
+        }
+        return () => {
+            window.clearTimeout(timer);
+            for (const name of names) window.removeEventListener(name, refresh, true);
+        };
+    }, [isOpen]);
+};
 
 /** 宿主（Kotlin 侧）右上角的旋转按钮会压在抽屉的标题行上：开着的时候请它让开。 */
 const tellHostOverlay = (open: boolean) => {
@@ -112,7 +142,26 @@ const LandscapeSettingsDrawer: React.FC<LandscapeSettingsDrawerProps> = ({
     const { t } = useTranslation();
     const reduced = useKitReducedMotion();
     const rootRef = useRef<HTMLElement | null>(null);
+    const onCloseRef = useRef(onClose);
+    onCloseRef.current = onClose;
     useSliderScrollForwarder(rootRef, isOpen);
+    useIdleClose(isOpen, onClose);
+
+    useEffect(() => {
+        if (!isOpen) return undefined;
+        const onPointerDown = (event: PointerEvent) => {
+            const root = rootRef.current;
+            const target = event.target;
+            if (!(target instanceof Node) || root?.contains(target)) return;
+            // 下拉菜单画在抽屉外面，点选项不能把抽屉一起收掉。
+            if (target instanceof Element && target.closest('[role="listbox"], [role="menu"]')) return;
+            onCloseRef.current();
+            event.preventDefault();
+            event.stopPropagation();
+        };
+        window.addEventListener('pointerdown', onPointerDown, true);
+        return () => window.removeEventListener('pointerdown', onPointerDown, true);
+    }, [isOpen]);
 
     useEffect(() => {
         if (!isOpen) return undefined;

@@ -228,7 +228,19 @@ class PlaybackBridge(
         lyricJob?.cancel()
         lyricJob = scope.launch {
             val cookie = sessionRepository.session.value?.cookie.orEmpty()
-            val pack = lyricRepository.loadBestEffort(trackId, cookie, track)
+            val local = if (
+                !track.localLyricUri.isNullOrBlank() || !track.localTransLyricUri.isNullOrBlank()
+            ) {
+                lyricRepository.loadFromLocalUris(track.localLyricUri, track.localTransLyricUri)
+            } else {
+                null
+            }
+            val pack = if (local != null && local.original.isNotEmpty()) {
+                lyricRepository.remember(trackId, local)
+                local
+            } else {
+                lyricRepository.loadBestEffort(trackId, cookie, track)
+            }
             if (pack.original.isEmpty()) return@launch
             if (coordinator != null) return@launch
             if (_ui.value.currentTrack?.id == trackId) {

@@ -1,6 +1,6 @@
 import React from 'react';
 import { useVisualizerSettingsStore } from '../../stores/useVisualizerSettingsStore';
-import { useSmartBeatAvailability } from '../../hooks/useSmartBeatAvailability';
+import { smartBeatUsesHostGrid, useSmartBeatAvailability } from '../../hooks/useSmartBeatAvailability';
 import { Group, Row, Segmented, type SettingsGroupDef } from '../modal/settings/kit';
 import type { SmartBeatMode } from '../../types';
 
@@ -23,6 +23,7 @@ const SmartBeatSettingsCard: React.FC<SmartBeatSettingsCardProps> = ({ t }) => {
     const setSmartBeat = useVisualizerSettingsStore(state => state.handleSetSmartBeat);
     const availability = useSmartBeatAvailability(smartBeat.mode);
     const unavailableReason = availability === 'ready' ? null : t(`options.beatFxUnavailable_${availability}`);
+    const hosted = smartBeatUsesHostGrid() && smartBeat.mode !== 'off';
 
     return (
         <Group def={SMART_BEAT_GROUP}>
@@ -38,6 +39,7 @@ const SmartBeatSettingsCard: React.FC<SmartBeatSettingsCardProps> = ({ t }) => {
                 />
             </Row>
             {unavailableReason && <Row notice={unavailableReason} />}
+            {hosted && <Row notice={t('options.smartBeatHosted')} />}
         </Group>
     );
 };

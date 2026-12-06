@@ -47,6 +47,12 @@ class LyricRepository(
 
     fun peekPack(songId: Long): LyricPack? = memory.get(songId)
 
+    /** 本机歌词先放进内存，切歌对齐时才能直接用，不必再等网络。 */
+    fun remember(songId: Long, pack: LyricPack) {
+        if (songId <= 0L || pack.original.isEmpty()) return
+        memory.put(songId, pack)
+    }
+
     fun peekMemory(songId: Long): List<LrcLine>? =
         memory.get(songId)?.original?.takeIf { it.isNotEmpty() }
 

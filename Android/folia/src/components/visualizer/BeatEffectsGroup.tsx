@@ -1,6 +1,7 @@
 import React from 'react';
 import { useVisualizerSettingsStore } from '../../stores/useVisualizerSettingsStore';
 import { modelsPresent, subscribeModelAvailability } from '../../services/analysis/modelAvailability';
+import { smartBeatUsesHostGrid } from '../../hooks/useSmartBeatAvailability';
 import { BEAT_EFFECT_STRENGTH_MAX, offeredBeatEffects, resolveBeatEffectPartStrength, resolveBeatEffectSetting, smartBeatActive, smartBeatMayAnalyse, type BeatEffectDef } from '../../services/beatFx/beatEffects';
 import { Button, Group, Row, type SettingsGroupDef } from '../modal/settings/kit';
 import { SliderRow, ToggleRow, times } from './panelRows';
@@ -33,6 +34,7 @@ const BeatEffectsGroup: React.FC<BeatEffectsGroupProps> = ({ t, effects, onSlide
     const smartBeat = useVisualizerSettingsStore(state => state.smartBeat);
     const setSmartBeat = useVisualizerSettingsStore(state => state.handleSetSmartBeat);
     const drumsPresent = React.useSyncExternalStore(subscribeModelAvailability, modelsPresent, modelsPresent).htdemucs_gpu;
+    const hosted = smartBeatUsesHostGrid();
     const offered = offeredBeatEffects(effects);
     const active = smartBeatActive(smartBeat);
     if (!offered.length) return null;
@@ -47,7 +49,7 @@ const BeatEffectsGroup: React.FC<BeatEffectsGroupProps> = ({ t, effects, onSlide
             )}
             {offered.map((effect) => {
                 const setting = resolveBeatEffectSetting(smartBeat, effect.id);
-                const missingModel = effect.source !== 'beats' && !drumsPresent && smartBeatMayAnalyse(smartBeat);
+                const missingModel = effect.source !== 'beats' && (hosted || (!drumsPresent && smartBeatMayAnalyse(smartBeat)));
                 return (
                     <React.Fragment key={effect.id}>
                         <ToggleRow
@@ -56,7 +58,9 @@ const BeatEffectsGroup: React.FC<BeatEffectsGroupProps> = ({ t, effects, onSlide
                             checked={setting.on}
                             onChange={on => setSmartBeat({ effects: { [effect.id]: { on } } })}
                         />
-                        {active && setting.on && missingModel && <Row notice={t(effect.source === 'drums' ? 'options.beatEffectNeedsDrums' : 'options.beatEffectNeedsStems')} />}
+                        {active && setting.on && missingModel && (
+                            <Row notice={t(hosted ? 'options.beatEffectNeedsHostDrums' : (effect.source === 'drums' ? 'options.beatEffectNeedsDrums' : 'options.beatEffectNeedsStems'))} />
+                        )}
                         {active && setting.on && effect.parts?.map(part => (
                             <SliderRow
                                 key={part.key}

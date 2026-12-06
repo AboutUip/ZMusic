@@ -136,11 +136,11 @@ fun SettingsScreen(
         SettingsPage.About -> SimplePage("关于", { page = SettingsPage.Root }) {
             Text("ZMusic Linux ${NcmApiConfig.PRODUCT_VERSION}", color = MainPalette.Ink, fontSize = 16.sp)
             Spacer(Modifier.height(8.dp))
-            Text("GPL-2.0 · 横屏听歌客户端", color = MainPalette.Secondary, fontSize = 14.sp)
+            Text("AGPL-3.0 · 横屏听歌客户端", color = MainPalette.Secondary, fontSize = 14.sp)
         }
         SettingsPage.Legal -> SimplePage("条款与隐私", { page = SettingsPage.Root }) {
             Text(
-                "使用本应用即表示你同意以 GPL-2.0 使用客户端源码。账号与Cookie仅保存在本机加密文件中，不会上传到社区目录。",
+                "使用本应用即表示你同意以 AGPL-3.0 使用客户端源码。账号与Cookie仅保存在本机加密文件中，不会上传到社区目录。",
                 color = MainPalette.Ink,
                 fontSize = 14.sp,
             )

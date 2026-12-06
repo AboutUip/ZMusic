@@ -13,6 +13,11 @@ import SceneWindow from '../components/scenes/settings/SceneWindow';
 import VisPlayground from '../components/visualizer/window/VisPlayground';
 import LandscapeSettingsDrawer, { type LandscapeSection } from './settings/LandscapeSettingsDrawer';
 import LandscapePageSection from './settings/LandscapePageSection';
+import LandscapeModsSection from './settings/LandscapeModsSection';
+import { useSwipeDownDismiss } from './useSwipeDownDismiss';
+import { installZmusicModsBridge } from './modsBridge';
+import { initFoliumClients, onFoliumClientStarted } from '../mods/runtime/clientLoader';
+import { restoreSavedFoliumSelections } from '../mods/runtime/missingEntries';
 import { useVisualizerTunings } from '../components/visualizer/useVisualizerTunings';
 import { useVisualizerBackgroundConfig } from '../components/visualizer/useVisualizerBackgroundConfig';
 import { useAppViewStore } from '../stores/useAppViewStore';
@@ -22,13 +27,16 @@ import { useThemeSettingsStore } from '../stores/useThemeSettingsStore';
 import { useTypographySettingsStore } from '../stores/useTypographySettingsStore';
 import { useSceneSettingsStore } from '../components/scenes/settings/useSceneSettingsStore';
 import { useVisualizerSettingsStore } from '../stores/useVisualizerSettingsStore';
+import { liveBeatEffects } from '../components/visualizer/beatClockTargets';
+import { beatEffectPartId, resolveBeatEffectPartStrength, resolveBeatEffectSetting, smartBeatActive } from '../services/beatFx/beatEffects';
 import { PlayerState, type Line, type LyricData, type SongResult, type Theme, type Word } from '../types';
 import { NO_LYRIC_LINES } from '../utils/lyrics/noLyricLines';
-import { beginBeatFxTrack, setBeatFxEvents, tickBeatFxAt } from '../services/beatFx/beatFxLive';
+import { beginBeatFxTrack, setBeatFxEvents, setBeatFxIntensities, setBeatFxLiveEffects, tickBeatFxAt } from '../services/beatFx/beatFxLive';
 import type { BeatFxEvent } from '../services/beatFx/clock';
 
 installNativeDragGuard();
 installGlobalVisualizerFrameRateLimiter();
+installZmusicModsBridge();
 
 const THEME: Theme = {
     name: 'ZMusic',
@@ -106,6 +114,26 @@ declare global {
 const send = (message: object) => {
     window.ZMusicFolia?.postMessage(JSON.stringify(message));
 };
+
+/** 只登记读节拍表的效果。鼓点和人声分离没有数据，写进去会把那些画面从频谱上拉开。 */
+const publishBeatStrengths = (pageTransparent: boolean) => {
+    const state = useVisualizerSettingsStore.getState();
+    const effects = liveBeatEffects({ ...state, pageTransparent }).filter(effect => effect.source === 'beats');
+    const strengths: Record<string, number> = {};
+    for (const effect of effects) {
+        const setting = resolveBeatEffectSetting(state.smartBeat, effect.id);
+        strengths[effect.id] = setting.strength;
+        for (const part of effect.parts ?? []) {
+            strengths[beatEffectPartId(effect.id, part.key)] = resolveBeatEffectPartStrength(setting, part.key);
+        }
+    }
+    setBeatFxLiveEffects(strengths);
+    const scale = effects.length > 0 ? resolveBeatEffectSetting(state.smartBeat, effects[0].id).strength : 0;
+    setBeatFxIntensities(scale, scale);
+};
+
+/** 进度条和歌词点选共用。先把本地时钟放到落点，再告诉宿主，避免过期时钟把进度弹回去。 */
+const SEEK_GUARD_MS = 2000;
 
 const toLines = (raw: HostLine[]): Line[] => {
     if (raw.length === 0) return NO_LYRIC_LINES;
@@ -193,6 +221,14 @@ const ZMusicFoliaPlayer: React.FC = () => {
     const [wallOpen, setWallOpen] = useState(false);
     const wallOpenRef = useRef(false);
     wallOpenRef.current = wallOpen;
+    // 歌曲墙、设置抽屉展开时不把下滑当成退出。取手势按下那一帧，抽屉随后被点外侧关掉也不改判。
+    const dismissBlockedRef = useRef(false);
+    dismissBlockedRef.current = wallOpen || drawerOpen;
+    useSwipeDownDismiss(dismissBlockedRef, () => send({ type: 'dismiss' }));
+    // 队列墙不画频谱场景。告诉宿主停掉这路，免得每 100ms 往这条主线程塞一次频谱。
+    useEffect(() => {
+        send({ type: 'wall', open: wallOpen });
+    }, [wallOpen]);
     const [queueSongs, setQueueSongs] = useState<SongResult[]>([]);
     const [queueIndex, setQueueIndex] = useState(-1);
     const [transparent, setTransparent] = useState(false);
@@ -201,6 +237,8 @@ const ZMusicFoliaPlayer: React.FC = () => {
     const clockRef = useRef(clock);
     clockRef.current = clock;
     const anchorRef = useRef({ positionMs: 0, at: performance.now(), playing: false });
+    // 点进度后本地先停在落点。宿主还会再送一两帧跳转前的位置，接住就会闪一下回去。
+    const seekGuardRef = useRef<{ targetMs: number; fromMs: number; until: number } | null>(null);
     const currentTime = useMotionValue(0);
     const audioPower = useMotionValue(0);
     const bass = useMotionValue(0);
@@ -210,12 +248,64 @@ const ZMusicFoliaPlayer: React.FC = () => {
     const treble = useMotionValue(0);
     const spectrum = useMotionValue(new Uint8Array(0));
     const audioBands = useMemo(() => ({ bass, lowMid, mid, vocal, treble, spectrum }), [bass, lowMid, mid, spectrum, treble, vocal]);
-    const lines = config ? toLines(config.lines) : NO_LYRIC_LINES;
+    // 切句只改行号。这里如果每次渲染都新建数组，模组舞台会把它当成换歌，拆掉 iframe 从头再画。
+    const lines = useMemo(
+        () => (config ? toLines(config.lines) : NO_LYRIC_LINES),
+        [config],
+    );
     linesRef.current = lines;
 
+    const seekPlayback = (seconds: number) => {
+        const targetMs = Math.max(0, Math.round(seconds * 1000));
+        const anchor = anchorRef.current;
+        const fromMs = anchor.positionMs + (anchor.playing ? performance.now() - anchor.at : 0);
+        anchorRef.current = {
+            positionMs: targetMs,
+            at: performance.now(),
+            playing: anchor.playing,
+        };
+        currentTime.set(targetMs / 1000);
+        seekGuardRef.current = { targetMs, fromMs, until: performance.now() + SEEK_GUARD_MS };
+        send({ type: 'seek', ms: targetMs });
+    };
+
+    const hostBeatsRef = useRef<{ songKey: string; events: BeatFxEvent[] } | null>(null);
+    const applyHostBeats = () => {
+        const held = hostBeatsRef.current;
+        if (!held) return;
+        const play = smartBeatActive(useVisualizerSettingsStore.getState().smartBeat);
+        beginBeatFxTrack(held.songKey);
+        setBeatFxEvents(held.songKey, play ? held.events : [], 'beat_this');
+    };
+    const applyHostBeatsRef = useRef(applyHostBeats);
+    applyHostBeatsRef.current = applyHostBeats;
+
     useEffect(() => {
-        useVisualizerSettingsStore.getState().handleSetSmartBeat({ mode: 'on' });
+        // 页面重新打开时，存着的模组动画还没登记，读取会先落到内置样式。
+        // 模组登记完再装回去，ZMusic 这边切歌后回到横屏才还是刚才选的那个。
+        const restore = () => restoreSavedFoliumSelections();
+        const stop = onFoliumClientStarted(restore);
+        void initFoliumClients().finally(restore);
+        return stop;
     }, []);
+
+    useEffect(() => {
+        let mode = useVisualizerSettingsStore.getState().smartBeat.mode;
+        const publish = () => {
+            publishBeatStrengths(transparent);
+            const next = useVisualizerSettingsStore.getState().smartBeat.mode;
+            if (next === mode) return;
+            mode = next;
+            applyHostBeatsRef.current();
+        };
+        publishBeatStrengths(transparent);
+        const unsubscribe = useVisualizerSettingsStore.subscribe(publish);
+        return () => {
+            unsubscribe();
+            setBeatFxLiveEffects({});
+            setBeatFxIntensities(0, 0);
+        };
+    }, [transparent]);
 
     useEffect(() => {
         let frames = 0;
@@ -253,6 +343,27 @@ const ZMusicFoliaPlayer: React.FC = () => {
             if (message.type === 'clock') {
                 const next = message.payload;
                 const anchor = anchorRef.current;
+                const guard = seekGuardRef.current;
+                if (guard && performance.now() >= guard.until) {
+                    seekGuardRef.current = null;
+                } else if (guard) {
+                    const distFrom = Math.abs(next.positionMs - guard.fromMs);
+                    const distTarget = Math.abs(next.positionMs - guard.targetMs);
+                    // 更靠近跳转前，说明播放器还没落到新位置。丢掉，否则进度条会弹回去再弹来。
+                    if (distFrom + 120 < distTarget) {
+                        anchor.playing = next.playing;
+                        setClock(prev => (
+                            prev.playing === next.playing
+                            && prev.durationMs === next.durationMs
+                            && prev.playbackMode === next.playbackMode
+                            && prev.radio === next.radio
+                            && prev.liked === next.liked
+                                ? prev
+                                : next
+                        ));
+                        return;
+                    }
+                }
                 const predicted = anchor.positionMs + (anchor.playing ? performance.now() - anchor.at : 0);
                 const jump = Math.abs(next.positionMs - predicted);
                 if (!next.playing || !anchor.playing || jump > 400) {
@@ -287,8 +398,8 @@ const ZMusicFoliaPlayer: React.FC = () => {
                 return;
             }
             if (message.type === 'beats') {
-                beginBeatFxTrack(message.payload.songKey);
-                setBeatFxEvents(message.payload.songKey, message.payload.events, 'beat_this');
+                hostBeatsRef.current = message.payload;
+                applyHostBeatsRef.current();
                 return;
             }
             if (message.type === 'queue') {
@@ -386,7 +497,7 @@ const ZMusicFoliaPlayer: React.FC = () => {
 
     // The five sections the lyric style workbench owns; the drawer keeps it mounted while one of them
     // is open, so switching between them does not lose what was being edited.
-    const isVisualizerSection = section !== 'scene' && section !== 'page';
+    const isVisualizerSection = section !== 'scene' && section !== 'page' && section !== 'mods';
 
     return (
         <div style={{ position: 'absolute', left: 0, top: 0, width: 'var(--zmusic-w, 100%)', height: 'var(--zmusic-h, 100%)', overflow: 'hidden', background: '#09090b', color: '#f4f4f5' }}>
@@ -425,7 +536,7 @@ const ZMusicFoliaPlayer: React.FC = () => {
                 paused={!playing}
                 background={{ ...storedBackground, transparent }}
                 onBack={() => send({ type: 'dismiss' })}
-                onLyricLineSeek={seconds => send({ type: 'seek', ms: Math.round(seconds * 1000) })}
+                onLyricLineSeek={seekPlayback}
             />}
             {!wallOpen && <FloatingPlayerControls
                 currentSong={config ? { name: config.title } : null}
@@ -438,7 +549,8 @@ const ZMusicFoliaPlayer: React.FC = () => {
                 audioSrc={songKey ? 'zmusic://live' : null}
                 canTogglePlay
                 lyrics={{ lines }}
-                onSeek={seconds => send({ type: 'seek', ms: Math.round(seconds * 1000) })}
+                onSeek={seekPlayback}
+                seekOnlyWhenExpanded
                 onTogglePlay={() => send({ type: 'toggle' })}
                 onToggleLoop={() => send({ type: 'loop' })}
                 onNavigateToPlayer={() => undefined}
@@ -460,9 +572,14 @@ const ZMusicFoliaPlayer: React.FC = () => {
                 slotPrimary="like"
                 slotSecondary="shuffle"
                 slotContext={{
-                    onShuffle: () => send({ type: 'shuffle' }),
+                    onShuffle: () => send({ type: 'cycle' }),
                     canShuffle: !clock.radio,
                     shuffleActive: shuffling,
+                    zmusicPlaybackMode: clock.playbackMode === 'REPEAT_ONE' || clock.playbackMode === 'SHUFFLE'
+                        ? clock.playbackMode
+                        : 'ORDER',
+                    zmusicRadio: clock.radio,
+                    onCycleZmusicMode: () => send({ type: 'cycle' }),
                     onLike: () => send({ type: 'like' }),
                     isLiked: clock.liked,
                     likeDisabled: false,
@@ -551,6 +668,7 @@ const ZMusicFoliaPlayer: React.FC = () => {
                         onOpenLattice={openWall}
                     />
                 )}
+                {section === 'mods' && <LandscapeModsSection />}
             </LandscapeSettingsDrawer>
             {wallOpen && (
                 <div className="fixed inset-0 z-[70]">
@@ -583,7 +701,7 @@ const ZMusicFoliaPlayer: React.FC = () => {
                         onOpenPlayer={closeWall}
                         onPlaySong={song => playQueueSong(song)}
                         onTogglePlayback={() => send({ type: 'toggle' })}
-                        onSeek={seconds => send({ type: 'seek', ms: Math.round(seconds * 1000) })}
+                        onSeek={seekPlayback}
                     />
                 </div>
             )}

@@ -32,7 +32,7 @@ artifacts/
 ## 向导页
 
 1. 首页  
-2. 协议（GPL-2.0 全文 + 署名 / 第三方致谢；须勾选同意）  
+2. 协议（AGPL-3.0 全文 + 署名 / 第三方致谢；须勾选同意）  
 3. 选择配置（单用户 / 整机；桌面与开始菜单快捷方式）  
 4. 安装位置  
 5. 进行安装  
@@ -101,7 +101,7 @@ Uninstall.exe /silent /keepdata
 
 ## 协议与署名
 
-- 协议页嵌入仓库根 [`LICENSE`](../LICENSE)（GPL-2.0）
+- 协议页嵌入仓库根 [`LICENSE`](../LICENSE)（AGPL-3.0）
 - [`assets/NOTICE.txt`](../Distribution/Windows/assets/NOTICE.txt)、[`assets/ThirdPartyNotices.txt`](../Distribution/Windows/assets/ThirdPartyNotices.txt) 随安装目录落地
 - 发行前请确认 `ProductIdentity.SourceOfferUrl` 为 [https://github.com/AboutUip/ZMusic](https://github.com/AboutUip/ZMusic)（或你分发二进制时所对应的源码地址）
 

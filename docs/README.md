@@ -19,7 +19,7 @@
 
 | 路径 | 说明 |
 |---|---|
-| [`../LICENSE`](../LICENSE) | GNU GPL v2.0 |
+| [`../LICENSE`](../LICENSE) | GNU AGPL v3 |
 | [`../Android/`](../Android) | Android 客户端 |
 | [`../Windows/`](../Windows) | Windows 客户端 |
 | [`../Linux/`](../Linux) | Linux 客户端（Compose Desktop，规格见 LINUX.md） |

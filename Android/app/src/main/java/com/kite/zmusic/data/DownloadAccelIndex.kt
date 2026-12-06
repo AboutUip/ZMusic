@@ -43,6 +43,9 @@ class DownloadAccelIndex(
     private var debounceJob: Job? = null
     private var observer: ContentObserver? = null
     private var started = false
+    /** 下载加速关掉时仍要能按 id 找到歌词文件。扫过一次就留着，下载目录变化后作废。 */
+    @Volatile
+    private var fallback: Map<Long, DownloadAccelHit>? = null
 
     fun start() {
         if (started) return
@@ -55,6 +58,7 @@ class DownloadAccelIndex(
                 } else {
                     unregisterObserver()
                     gen.incrementAndGet()
+                    fallback = null
                     _hits.value = emptyMap()
                 }
             }
@@ -65,7 +69,26 @@ class DownloadAccelIndex(
 
     fun audioUri(id: Long): String? = lookup(id)?.audioUri
 
+    /**
+     * 播放找歌词用。加速开着时用已有索引；关着时按歌曲 id 扫一次下载目录。
+     * 没下过的歌返回 null，不因此去联网。
+     */
+    suspend fun exportedHit(id: Long): DownloadAccelHit? {
+        if (id <= 0L) return null
+        lookup(id)?.let { return it }
+        if (store.current()) return null
+        fallback?.let { return it[id] }
+        val built = withContext(Dispatchers.IO) {
+            runCatching { exporter.scanCachedTracks() }.getOrDefault(emptyList())
+                .mapNotNull { track -> track.toAccelHit() }
+                .associateBy { it.trackId }
+        }
+        fallback = built
+        return built[id]
+    }
+
     fun notifyLibraryChanged() {
+        fallback = null
         if (!store.current()) return
         scheduleRefresh()
     }
@@ -90,20 +113,22 @@ class DownloadAccelIndex(
         if (g != gen.get() || !store.current()) return
         _hits.value = buildMap {
             for (t in tracks) {
-                val audio = t.localAudioUri?.takeIf { it.isNotBlank() } ?: continue
-                if (t.id <= 0L) continue
-                put(
-                    t.id,
-                    DownloadAccelHit(
-                        trackId = t.id,
-                        audioUri = audio,
-                        lyricUri = t.localLyricUri,
-                        transLyricUri = t.localTransLyricUri,
-                        coverUri = t.coverUrl,
-                    ),
-                )
+                val hit = t.toAccelHit() ?: continue
+                put(hit.trackId, hit)
             }
         }
+    }
+
+    private fun TrackRow.toAccelHit(): DownloadAccelHit? {
+        val audio = localAudioUri?.takeIf { it.isNotBlank() } ?: return null
+        if (id <= 0L) return null
+        return DownloadAccelHit(
+            trackId = id,
+            audioUri = audio,
+            lyricUri = localLyricUri,
+            transLyricUri = localTransLyricUri,
+            coverUri = coverUrl,
+        )
     }
 
     private fun registerObserver() {

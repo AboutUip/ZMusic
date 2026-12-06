@@ -222,7 +222,10 @@ export default async function viteConfig(_config: ConfigEnv): Promise<UserConfig
       include: ['music-metadata'],
     },
     build: {
+      // 横屏页打进应用内，体积提醒和插件耗时统计没有用。桌面版 Folia 构建仍保留。
+      chunkSizeWarningLimit: zmusicPlayerOnly ? 100_000 : undefined,
       rollupOptions: {
+        checks: zmusicPlayerOnly ? { bundlerTimings: false } : undefined,
         input: zmusicPlayerOnly
           ? { zmusicPlayer: 'zmusic-player.html' }
           : {

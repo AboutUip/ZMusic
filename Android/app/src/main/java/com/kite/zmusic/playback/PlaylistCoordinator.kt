@@ -29,6 +29,7 @@ import com.kite.zmusic.data.RealtimeCacheStore
 import com.kite.zmusic.data.PersistentPlaybackStore
 import com.kite.zmusic.data.PrivacyStore
 import com.kite.zmusic.data.LikedPlaylistRepository
+import com.kite.zmusic.data.LyricPack
 import com.kite.zmusic.data.LyricRepository
 import com.kite.zmusic.data.NcmHomeParse
 import com.kite.zmusic.data.NcmListenReporter
@@ -391,7 +392,12 @@ class PlaylistCoordinator(
             if (restoredId > 0L) {
                 scope.launch {
                     val cookie = sessionRepository.session.value?.cookie.orEmpty()
-                    val pack = lyricRepository.loadBestEffort(restoredId, cookie, snap.currentTrack)
+                    val track = snap.currentTrack
+                    val pack = if (track != null) {
+                        lyricPackFor(track, cookie)
+                    } else {
+                        lyricRepository.loadBestEffort(restoredId, cookie, null)
+                    }
                     if (pack.original.isEmpty() || !lyricsMayBindTo(restoredId)) return@launch
                     _ui.update {
                         it.withLyricPack(pack, restoredId).copy(lyricPositionMs = it.lyricPositionMs)
@@ -1843,16 +1849,10 @@ class PlaylistCoordinator(
         loadJob = scope.launch {
             val cookie = sessionRepository.session.value?.cookie.orEmpty()
             try {
-                // 磁盘歌词优先填上，避免等网络；并补齐译文
-                val accelHit = downloadAccelIndex.lookup(track.id)
-                val lyricUri = track.localLyricUri ?: accelHit?.lyricUri
-                val transLyricUri = track.localTransLyricUri ?: accelHit?.transLyricUri
-                val localLyrics = if (!lyricUri.isNullOrBlank() || !transLyricUri.isNullOrBlank()) {
-                    lyricRepository.loadFromLocalUris(lyricUri, transLyricUri)
-                } else {
-                    null
-                }
-                if (localLyrics != null && localLyrics.original.isNotEmpty()) {
+                // 下载目录里的歌词先读进内存。播放器还停在上一首时不能写上界面，
+                // 等媒体切过来，align 会从这份内存直接接上，离线也不再去联网。
+                val localLyrics = exportedLyricPack(track)
+                if (localLyrics != null) {
                     if (lyricsMayBindTo(track.id)) {
                         _ui.update { it.withLyricPack(localLyrics, track.id) }
                     }
@@ -1910,7 +1910,9 @@ class PlaylistCoordinator(
                     maybeNoticeCacheAccel(track, url)
                 }
                 persistSnapshot()
-                if (localLyrics == null || localLyrics.original.isEmpty()) {
+                val needOnlineLyrics = localLyrics == null ||
+                    (localLyrics.wordOriginal.isEmpty() && context.isNetworkOnline())
+                if (needOnlineLyrics) {
                     loadLyricsAsync(track, cookie)
                 }
             } catch (e: Exception) {
@@ -2088,12 +2090,37 @@ class PlaylistCoordinator(
         }
     }
 
+    /** 下载目录的歌词。读到就放进内存，供切歌对齐使用。 */
+    private suspend fun exportedLyricPack(track: TrackRow): LyricPack? {
+        val hit = downloadAccelIndex.exportedHit(track.id)
+        val lyricUri = track.localLyricUri ?: hit?.lyricUri
+        val transUri = track.localTransLyricUri ?: hit?.transLyricUri
+        if (lyricUri.isNullOrBlank() && transUri.isNullOrBlank()) return null
+        val pack = lyricRepository.loadFromLocalUris(lyricUri, transUri)
+        if (pack.original.isEmpty()) return null
+        lyricRepository.remember(track.id, pack)
+        return pack
+    }
+
+    /**
+     * 本机词优先。在线且还没有逐字歌词时再向接口补一次；
+     * 接口失败则留着已经读到的本机词。
+     */
+    private suspend fun lyricPackFor(track: TrackRow, cookie: String): LyricPack {
+        val local = exportedLyricPack(track)
+        if (local != null && (!context.isNetworkOnline() || local.wordOriginal.isNotEmpty())) {
+            return local
+        }
+        val net = lyricRepository.loadBestEffort(track.id, cookie, track)
+        return if (net.original.isNotEmpty()) net else local ?: net
+    }
+
     private fun loadLyricsAsync(track: TrackRow, cookie: String) {
         if (lyricJob?.isActive == true && lyricLoadFor == track.id) return
         lyricJob?.cancel()
         lyricLoadFor = track.id
         lyricJob = scope.launch {
-            val pack = lyricRepository.loadBestEffort(track.id, cookie, track)
+            val pack = lyricPackFor(track, cookie)
             if (pack.original.isEmpty()) {
                 _ui.update { cur ->
                     if (cur.lyricTrackId == track.id && cur.lyricLines.isEmpty()) {

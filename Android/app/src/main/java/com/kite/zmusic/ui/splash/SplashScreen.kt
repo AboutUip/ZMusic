@@ -3,6 +3,7 @@ package com.kite.zmusic.ui.splash
 import android.app.Activity
 import android.provider.Settings
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -33,9 +34,11 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
@@ -53,6 +56,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.pow
+import com.kite.zmusic.R
 import com.kite.zmusic.plugin.PluginSplashCopy
 import com.kite.zmusic.ui.theme.MainPalette
 import com.kite.zmusic.i18n.t
@@ -72,6 +76,11 @@ private const val FadeAt = TaglineAt + TaglineDur + HoldMs
 /** uan 落位、尚未被吸入变成 ZMusic；加速启动在此定格。 */
 private const val XuanCompleteMs = 1600f
 private const val AccelHoldMs = 480f
+/** 底部署名在 X 入场后依次升起，Xuan 聚齐前已经停住。 */
+private const val CreditZAt = 280f
+private const val CreditRuleAt = 460f
+private const val CreditFoliaAt = 620f
+private const val CreditDur = 520f
 
 private val taglineStyle = TextStyle(
     color = InkSecondary,
@@ -79,6 +88,12 @@ private val taglineStyle = TextStyle(
     fontWeight = FontWeight.Medium,
     letterSpacing = 1.2.sp,
     textAlign = TextAlign.Center,
+)
+
+private val creditNameStyle = TextStyle(
+    fontSize = 13.sp,
+    fontWeight = FontWeight.Medium,
+    letterSpacing = 0.4.sp,
 )
 
 private data class Pose(
@@ -219,11 +234,17 @@ fun SplashScreen(
                 }
             }
         }
+        SplashCredit(
+            tMs = tMs,
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .padding(bottom = 28.dp),
+        )
         if (tMs >= FadeAt && exitFadeMs <= 0f && pendingPlugins.isNotEmpty()) {
             Column(
                 Modifier
                     .align(Alignment.BottomCenter)
-                    .padding(bottom = 56.dp, start = 32.dp, end = 32.dp),
+                    .padding(bottom = 96.dp, start = 32.dp, end = 32.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.Center,
             ) {
@@ -582,6 +603,81 @@ private fun breathY(t: Float, begin: Float, amp: Float): Float {
     val local = t - begin
     if (local > 220f) return 0f
     return kf(local, K(0f, 0f), K(110f, -amp, ::easeInOutSine), K(220f, 0f, ::easeInOutSine))
+}
+
+@Composable
+private fun SplashCredit(tMs: Float, modifier: Modifier = Modifier) {
+    Row(
+        modifier,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        SplashCreditMark(
+            tMs = tMs,
+            at = CreditZAt,
+            logo = R.drawable.ic_logo_vinyl_z,
+            name = "ZMusic",
+        )
+        val rule = creditPose(tMs, CreditRuleAt)
+        Text(
+            text = "|",
+            modifier = Modifier
+                .padding(horizontal = 10.dp)
+                .graphicsLayer {
+                    alpha = rule.alpha
+                    translationY = rule.y
+                },
+            style = creditNameStyle.copy(color = InkSecondary),
+        )
+        SplashCreditMark(
+            tMs = tMs,
+            at = CreditFoliaAt,
+            logo = R.drawable.ic_logo_folia,
+            name = "Folia",
+        )
+    }
+}
+
+@Composable
+private fun SplashCreditMark(
+    tMs: Float,
+    at: Float,
+    logo: Int,
+    name: String,
+) {
+    val pose = creditPose(tMs, at)
+    Row(
+        Modifier.graphicsLayer {
+            alpha = pose.alpha
+            translationY = pose.y
+            scaleX = pose.sx
+            scaleY = pose.sy
+            transformOrigin = TransformOrigin.Center
+        },
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Image(
+            painter = painterResource(logo),
+            contentDescription = null,
+            modifier = Modifier.size(22.dp),
+            contentScale = ContentScale.Fit,
+        )
+        Spacer(Modifier.width(6.dp))
+        Text(text = name, style = creditNameStyle.copy(color = Ink))
+    }
+}
+
+private fun creditPose(t: Float, at: Float): Pose {
+    if (t < at) return Pose(y = 14f, alpha = 0f, sx = 0.92f, sy = 0.92f)
+    val local = t - at
+    val alpha = kf(local, K(0f, 0f), K(CreditDur * 0.45f, 1f, ::easeOutQuad))
+    val y = kf(local, K(0f, 14f), K(CreditDur, 0f, ::easeOutCubic))
+    val scale = kf(
+        local,
+        K(0f, 0.92f),
+        K(CreditDur * 0.62f, 1.04f, ::easeOutQuad),
+        K(CreditDur, 1f, ::easeOutCubic),
+    )
+    return Pose(y = y, alpha = alpha, sx = scale, sy = scale)
 }
 
 private fun taglinePose(t: Float): Pose {

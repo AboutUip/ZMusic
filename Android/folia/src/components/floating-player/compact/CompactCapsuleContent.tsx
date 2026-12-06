@@ -1,6 +1,7 @@
-import React from 'react';
+import React, { type RefObject } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { MotionValue } from 'framer-motion';
+import { CapsuleMorph, ProgressSlot } from '../CapsuleMorph';
 import { Pause, Play } from 'lucide-react';
 import ProgressBar from '../../ProgressBar';
 import { PlayerState } from '../../../types';
@@ -27,6 +28,10 @@ import {
 // 交给 CompactCapsuleViews 排成收起和展开两种样子。FloatingPlayerControls 只决定用哪一种。
 
 type CompactCapsuleContentProps = {
+    /** 和胶囊外壳共用的展开进度。 */
+    expand: MotionValue<number>;
+    shellRef: RefObject<HTMLElement | null>;
+    onFrame?: () => void;
     expanded: boolean;
     info: CompactCapsuleInfo | null;
     card: CompactCapsuleCard | null;
@@ -40,6 +45,8 @@ type CompactCapsuleContentProps = {
     duration: number;
     canTogglePlay: boolean;
     onSeek: (time: number) => void;
+    /** 收起时底下那条进度不接收点击，交给胶囊去展开。 */
+    seekOnlyWhenExpanded?: boolean;
     onTogglePlay: () => void;
     noTrackText: string;
     primaryColor: string;
@@ -58,6 +65,9 @@ type CompactCapsuleContentProps = {
 };
 
 const CompactCapsuleContent: React.FC<CompactCapsuleContentProps> = ({
+    expand,
+    shellRef,
+    onFrame,
     expanded,
     info,
     card,
@@ -70,6 +80,7 @@ const CompactCapsuleContent: React.FC<CompactCapsuleContentProps> = ({
     duration,
     canTogglePlay,
     onSeek,
+    seekOnlyWhenExpanded = false,
     onTogglePlay,
     noTrackText,
     primaryColor,
@@ -137,21 +148,6 @@ const CompactCapsuleContent: React.FC<CompactCapsuleContentProps> = ({
         )
         : locateOnly;
 
-    if (!expanded) {
-        return (
-            <CompactCollapsedView
-                info={info}
-                cover={cover}
-                // 进度态（卡片限时退场或不显示）在墙上也要能定位：左端留一颗定位按钮。
-                progressLeading={info ? null : locateOnly}
-                renderProgress={variant => progressBar(variant, true)}
-                playButton={playButton('sm')}
-                hasCompanion={hasCompanion}
-                primaryColor={primaryColor}
-            />
-        );
-    }
-
     const titleRow = trackNavigation ? (
         <TrackTitleNavigator
             title={currentSong?.name || noTrackText}
@@ -183,10 +179,31 @@ const CompactCapsuleContent: React.FC<CompactCapsuleContentProps> = ({
                 : { label: null, primary: cardSong.album ?? null, secondary: null }
         : null;
     const progressRow = isHifiRoute
-        ? <HifiProgressRow className="w-full" isDaylight={isDaylight} disabled={controlsDisabled}>{progressBar('full', false)}</HifiProgressRow>
-        : progressBar('full', false);
+        ? <HifiProgressRow className="w-full" isDaylight={isDaylight} disabled={controlsDisabled}><ProgressSlot which="expanded" /></HifiProgressRow>
+        : <ProgressSlot which="expanded" />;
 
     return (
+        <CapsuleMorph
+            expand={expand}
+            shellRef={shellRef}
+            expanded={expanded}
+            fromLine={info !== null}
+            blockSeekWhenCollapsed={seekOnlyWhenExpanded}
+            onFrame={onFrame}
+            bar={progressBar('full', false)}
+            collapsed={(
+                <CompactCollapsedView
+                    info={info}
+                    cover={cover}
+                    // 进度态（卡片限时退场或不显示）在墙上也要能定位：左端留一颗定位按钮。
+                    progressLeading={info ? null : locateOnly}
+                    renderProgress={() => <ProgressSlot which="collapsed" line={info !== null} />}
+                    playButton={playButton('sm')}
+                    hasCompanion={hasCompanion}
+                    primaryColor={primaryColor}
+                />
+            )}
+            expandedView={(
         <CompactExpandedView
             quickRow={quick ? (
                 <CapsuleQuickActions
@@ -226,6 +243,8 @@ const CompactCapsuleContent: React.FC<CompactCapsuleContentProps> = ({
             )}
             playButton={playButton('sm')}
             hasCompanion={hasCompanion}
+        />
+            )}
         />
     );
 };

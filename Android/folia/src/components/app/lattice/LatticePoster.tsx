@@ -71,6 +71,8 @@ type LatticePosterProps = {
      */
     handoff: LatticePosterHandoff | null;
     expanded: boolean;
+    /** 开场波次已经结束。未展开的海报改槽位时直接落位，只有展开的那张还走弹簧。 */
+    settleLayout: boolean;
     reducedMotion: boolean | null;
     didDragRef: MutableRefObject<boolean>;
     onExpand: (instanceId: string) => void;
@@ -154,6 +156,7 @@ function LatticePoster({
     getExitDelay,
     handoff,
     expanded,
+    settleLayout,
     reducedMotion,
     didDragRef,
     onExpand,
@@ -231,8 +234,11 @@ function LatticePoster({
             didDragRef.current = false;
             return;
         }
-        if (!expanded) onExpand(instanceId);
-        else chrome.toggleTouch();
+        if (!expanded) {
+            warmLyrics();
+            warmExpandedArtwork();
+            onExpand(instanceId);
+        } else chrome.toggleTouch();
     };
 
     // #834: a double click does what Enter pressed twice does - the first click has grown the
@@ -268,9 +274,13 @@ function LatticePoster({
     return (
         <motion.article
             ref={chrome.articleRef}
-            onPointerEnter={(event: PointerEvent<HTMLElement>) => { warmLyrics(); chrome.onPointerEnter(event); }}
+            onPointerEnter={(event: PointerEvent<HTMLElement>) => {
+                if (didDragRef.current) return;
+                warmLyrics();
+                chrome.onPointerEnter(event);
+            }}
             onPointerLeave={chrome.onPointerLeave}
-            onPointerDownCapture={(event: PointerEvent<HTMLElement>) => { warmLyrics(); warmExpandedArtwork(); chrome.onPointerDownCapture(event); }}
+            onPointerDownCapture={chrome.onPointerDownCapture}
             onFocusCapture={chrome.onFocusCapture}
             onBlurCapture={chrome.onBlurCapture}
             key={instanceId}
@@ -306,10 +316,12 @@ function LatticePoster({
             custom={() => ({ y: rect.y - ENTRANCE_LIFT, delay: getExitDelay(rect) })}
             // 交接里离开（翻完那一刻整层卸掉）：海报已经侧立，不再跑抬起的退场。
             exit={reducedMotion || handoff !== null ? { opacity: 0, transition: { duration: 0 } } : 'leaving'}
-            transition={{
-                ...baseTransition,
-                rotateY: flipTransition,
-            }}
+            transition={settleLayout && !expanded && !flipping && !popped
+                ? { duration: 0 }
+                : {
+                    ...baseTransition,
+                    rotateY: flipTransition,
+                }}
             style={{
                 backgroundImage: coverUrl ? `url("${coverUrl}")` : fallbackBackground(tile.id),
                 zIndex: expanded ? 20 : undefined,

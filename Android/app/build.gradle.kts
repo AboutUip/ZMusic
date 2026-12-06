@@ -116,8 +116,8 @@ android {
         applicationId = "com.kite.zmusic"
         minSdk = 29
         targetSdk = 36
-        versionCode = 23
-        versionName = "1.5.0"
+        versionCode = 24
+        versionName = "1.5.1"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
@@ -296,7 +296,8 @@ abstract class InstallFoliaDepsTask : FoliaNodeTask() {
         val source = packageJson.get().asFile.parentFile
         execOperations.exec {
             workingDir(source)
-            commandLine(*tool(listOf("npm", "ci", "--no-audit", "--no-fund")))
+            // Folia 依赖树里的旧包会打 deprecated / install-scripts。那是警告，失败仍会打出来。
+            commandLine(*tool(listOf("npm", "ci", "--no-audit", "--no-fund", "--loglevel=error")))
         }
         stamp.get().asFile.writeText("folia-deps\n")
     }

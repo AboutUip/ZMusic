@@ -3675,6 +3675,8 @@ export default {
     "smartBeatDesc_off": "Mọi khung hình giữ nguyên phản hồi phổ âm thanh ban đầu; tính năng nhịp thông minh không đọc và không chạy phân tích nào. Cài đặt này không ảnh hưởng đến automix.",
     "beatFxUnavailable_noGpu": "Không tìm thấy WebGPU khả dụng trên thiết bị này, do đó các hiệu ứng nhịp sẽ không có tác dụng.",
     "beatFxUnavailable_desktopOnly": "Hiệu ứng nhịp chỉ khả dụng trên ứng dụng máy tính.",
+    "smartBeatHosted": "Nhịp đến từ ZMusic. Hiệu ứng theo nhịp đi theo lưới nhịp của bài này. Hiệu ứng trống tách kênh và nhịp mạnh đầu ô không có dữ liệu, nên đứng yên.",
+    "beatEffectNeedsHostDrums": "ZMusic không tách trống hoặc giọng, nên hiệu ứng này đứng yên.",
     "beatEffects": "Hiệu ứng nhịp",
     "beatEffectsNeedSmartBeat": "Bật chế độ nhịp thông minh trong thẻ «Cài đặt chung» để các hiệu ứng này hoạt động.",
     "beatEffectsOpenSmartBeat": "Đến thẻ «Cài đặt chung»",

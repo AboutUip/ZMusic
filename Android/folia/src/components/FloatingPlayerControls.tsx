@@ -1,11 +1,12 @@
-import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import React, { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { AnimatePresence, motion } from 'framer-motion';
 import { Play, Pause } from 'lucide-react';
 import { MotionValue } from 'framer-motion';
 import ProgressBar from './ProgressBar';
 import { PlayerState, LyricData, Theme } from '../types';
-import LyricsTimelineModal from './modal/LyricsTimelineModal';
+// 歌曲墙也是 lazy() 这个模块。这里再静态引进去，拆包会被取消，时间轴会回到主包。
+const LyricsTimelineModal = lazy(() => import('./modal/LyricsTimelineModal'));
 import TrackTitleNavigator from './floating-player/TrackTitleNavigator';
 import PlayerControlSlotButton from './floating-player/PlayerControlSlotButton';
 import PlayerBottomBarPositioner from './floating-player/PlayerBottomBarPositioner';
@@ -39,6 +40,8 @@ import {
     type CompactCapsuleInfo,
 } from './floating-player/compact/CompactCapsuleViews';
 import CompactCapsuleContent from './floating-player/compact/CompactCapsuleContent';
+import { CapsuleMorph, ProgressSlot, useInterruptibleMotion } from './floating-player/CapsuleMorph';
+import { useReducedMotionFor } from '../hooks/useReducedMotionFor';
 import { useNowPlayingCardVisibility } from './app/overlays/now-playing-toast/useNowPlayingCardVisibility';
 import { useTransitionBorderCue } from './app/overlays/now-playing-toast/useTransitionBorderCue';
 import './floating-player/bottomDock.css';
@@ -56,16 +59,6 @@ export interface TrackNavigation {
     nextLabel: string;
 }
 
-const CONTROL_LAYOUT_SPRING = {
-    type: 'spring' as const,
-    stiffness: 280,
-    damping: 24,
-};
-/** 紧凑档：布局照常跟踪，但不做补间，换形态的样子交给 bottomDock.css 的 clip-path。 */
-const INSTANT_LAYOUT = { duration: 0 };
-
-/** 紧凑档收起的那一下：展开的内容再画这么久，clip-path 往下收完再换成收起的样子（bottomDock.css 同一个时长）。 */
-const COMPACT_CLOSE_MS = 280;
 const HOVER_EXPAND_DELAY_MS = 20;
 const HOVER_COLLAPSE_DELAY_MS = 100;
 /**
@@ -92,7 +85,6 @@ const isOnSeekTrack = (target: EventTarget | null): boolean => (
  * 外层 max-width 已经加了一份 extra；收起的胶囊是外层的 80% / 60%，所以只再补 (1 - 比例) 份，
  * 外层顶到 max-width 时收起胶囊正好宽出 extra。
  */
-const COLLAPSED_WIDTH_CLASS = 'w-[min(100%,calc(80%_+_var(--folium-player-bar-extra,0px)_*_0.2))] md:w-[min(100%,calc(60%_+_var(--folium-player-bar-extra,0px)_*_0.4))]';
 
 /**
  * 槽位上下文里由 App 提供的部分。循环模式、歌词时间轴和上一首/下一首的可用性
@@ -135,6 +127,11 @@ interface FloatingPlayerControlsProps {
     slotContext: SlotContextFromApp;
     /** 提交定位结果；由 App 写回持久化设置。 */
     onCommitBottomBarOffset: (offsetPx: number) => void;
+    /**
+     * 收起的底栏只显示进度，点一下展开播放控件，展开后才能拖进度。
+     * 横屏 ZMusic 用：收起时整条几乎都是进度条，点上去会直接跳进度。
+     */
+    seekOnlyWhenExpanded?: boolean;
     /**
      * 这一页的歌曲卡片（卡片能在这一页出现时才有）。紧凑档（窗口窄于 960，progress-bar v3）里卡片收进胶囊左端，
      * 胶囊按它画封面和歌名；宽屏不用，卡片还是 NowPlayingToast 自己画。
@@ -184,6 +181,7 @@ const FloatingPlayerControls: React.FC<FloatingPlayerControlsProps> = ({
     slotContext,
     onCommitBottomBarOffset,
     card = null,
+    seekOnlyWhenExpanded = false,
 }) => {
     const { t } = useTranslation();
     // 紧凑档（progress-bar v3）：卡片收进胶囊左端，面板按钮或墙工具按钮挂到右端（它们各自登记成“挂件”）。
@@ -272,21 +270,38 @@ const FloatingPlayerControls: React.FC<FloatingPlayerControlsProps> = ({
     const swallowClickUntilRef = useRef(0);
     // 这一下按在哪、是不是按在进度条上：按在进度条上或按下后拖开了的，是拖进度，不是点胶囊（#1056）。
     const pressRef = useRef<{ x: number; y: number; onSeek: boolean; } | null>(null);
+    const seekOnlyWhenExpandedRef = useRef(seekOnlyWhenExpanded);
+    seekOnlyWhenExpandedRef.current = seekOnlyWhenExpanded;
+    // 收起时点在进度上：这一下只负责展开，不跳进度，也不开命令面板。
+    const expandPressRef = useRef<{ x: number; y: number; } | null>(null);
+    const [pinnedExpanded, setPinnedExpanded] = useState(false);
     const noteHoverPointer = useCallback((event: React.PointerEvent) => {
         setIsTouchHover(event.pointerType === 'touch');
         if (event.type === 'pointerdown') {
             // 又按下了一次：上一下点出那排补发的 click 早该过去了，这一下的 click 是真的。
             swallowClickUntilRef.current = 0;
-            pressRef.current = { x: event.clientX, y: event.clientY, onSeek: isOnSeekTrack(event.target) };
-            pressOpensPaletteRef.current = event.pointerType !== 'touch'
+            const onButton = event.target instanceof Element && event.target.closest('button') !== null;
+            const expandInstead = seekOnlyWhenExpandedRef.current && !showExpandedRef.current && !onButton;
+            pressRef.current = {
+                x: event.clientX,
+                y: event.clientY,
+                onSeek: !expandInstead && isOnSeekTrack(event.target),
+            };
+            expandPressRef.current = expandInstead ? { x: event.clientX, y: event.clientY } : null;
+            pressOpensPaletteRef.current = !expandInstead && (event.pointerType !== 'touch'
                 || touchRowShownRef.current
-                || (showExpandedRef.current && !touchRowAllowedRef.current);
-            touchRevealPressRef.current = event.pointerType === 'touch' && clickOpensPaletteRef.current && !pressOpensPaletteRef.current
+                || (showExpandedRef.current && !touchRowAllowedRef.current));
+            touchRevealPressRef.current = !expandInstead && event.pointerType === 'touch' && clickOpensPaletteRef.current && !pressOpensPaletteRef.current
                 ? { x: event.clientX, y: event.clientY }
                 : null;
         }
     }, []);
     const [isTimelineOpen, setIsTimelineOpen] = useState(false);
+    // 关着时不挂上，主包才不会带上时间轴。打开过就留着，退出动画才能播完。
+    const [timelineMounted, setTimelineMounted] = useState(false);
+    useEffect(() => {
+        if (isTimelineOpen) setTimelineMounted(true);
+    }, [isTimelineOpen]);
     const expandTimeoutRef = useRef<number | null>(null);
     const collapseTimeoutRef = useRef<number | null>(null);
 
@@ -336,7 +351,7 @@ const FloatingPlayerControls: React.FC<FloatingPlayerControlsProps> = ({
     // 刚换完按钮也再展开一会儿，让人看见换上去的结果。
     // 变成命令面板期间胶囊照常收起或展开，只是看不见：它在面板接手的那一刻就立刻隐去，
     // 收起时透过遮罩看不到它往下缩；面板收回时量的正是它此刻的样子，收回去的宽度就对得上。
-    const showExpanded = isPositioning || hoverExpands || (isTouchRevealed && currentView === 'player') || slotPicker !== null || showSlotSuggestion || slotCustomization.isShowingChange || (canAutoExpand && playerState !== PlayerState.PLAYING && currentView !== 'home' && !isHoverSuppressed);
+    const showExpanded = isPositioning || hoverExpands || pinnedExpanded || (isTouchRevealed && currentView === 'player') || slotPicker !== null || showSlotSuggestion || slotCustomization.isShowingChange || (canAutoExpand && playerState !== PlayerState.PLAYING && currentView !== 'home' && !isHoverSuppressed);
     showExpandedRef.current = showExpanded;
 
     // 胶囊的离散状态写进 store（再写到 <html data-capsule>）：挂件、卡片让位、字幕按它摆，不量胶囊。
@@ -352,47 +367,12 @@ const FloatingPlayerControls: React.FC<FloatingPlayerControlsProps> = ({
     }, [dockCapsuleState]);
     useEffect(() => () => useBottomDockStore.getState().setCapsule('none'), []);
 
-    // 紧凑档的形态切换不走 framer 的 layout 动画（那是缩放，按钮会被拉扁、内容会从顶边往上挪）：胶囊直接定到
-    // 最终尺寸，用 clip-path 从底边往上展开（open）、快捷行多出的那一截往上长（grow）、收起时往下收（close，
-    // 这 200ms 里还画着展开的内容，收完再换）。最下一行离底边的距离两种形态一样，所以它全程不动。
-    const [compactPhase, setCompactPhase] = useState<'none' | 'open' | 'grow' | 'close'>('none');
-    // 从带快捷行的样子收起时，收的那 200ms 里快捷行也留着，胶囊顶边不先跳下一截。
-    const [closingQuick, setClosingQuick] = useState<{ touch: boolean; limit: number; } | null>(null);
+    const reducedMotion = useReducedMotionFor('uiMicroMotion');
+    // 展开进度。宽屏的胶囊宽度、两套排布的淡入淡出、那一颗进度条的位置，都读这一条。
+    const capsuleExpand = useInterruptibleMotion(showExpanded ? 1 : 0, reducedMotion);
     const compactQuick = showQuickActions && showExpanded
         ? { touch: showTouchQuickActions, limit: resolveCompactQuickActionLimit(showTouchQuickActions) }
         : null;
-    const prevDockCapsuleRef = useRef(dockCapsuleState);
-    // 上一次提交时的快捷行（下面第二个 layout effect 每次提交后更新）：收起那一刻要知道刚才有没有它。
-    const prevCompactQuickRef = useRef(compactQuick);
-    useLayoutEffect(() => {
-        const prev = prevDockCapsuleRef.current;
-        const prevQuick = prevCompactQuickRef.current;
-        prevDockCapsuleRef.current = dockCapsuleState;
-        if (prev === dockCapsuleState) return;
-        if (!isCompact || dockCapsuleState === 'none') {
-            setCompactPhase('none');
-        } else if (dockCapsuleState === 'rest') {
-            const closing = prev === 'expanded' || prev === 'quick';
-            setClosingQuick(closing && prev === 'quick' ? prevQuick : null);
-            setCompactPhase(closing ? 'close' : 'none');
-        } else if (prev === 'rest' || prev === 'none') {
-            setCompactPhase('open');
-        } else if (dockCapsuleState === 'quick') {
-            setCompactPhase('grow');
-        }
-    }, [dockCapsuleState, isCompact]);
-    useLayoutEffect(() => {
-        prevCompactQuickRef.current = compactQuick;
-    });
-    useEffect(() => {
-        if (compactPhase !== 'close') return undefined;
-        const timer = window.setTimeout(() => {
-            setCompactPhase('none');
-            setClosingQuick(null);
-        }, COMPACT_CLOSE_MS);
-        return () => window.clearTimeout(timer);
-    }, [compactPhase]);
-    const renderCompactExpanded = showExpanded || compactPhase === 'close';
 
     // 紧凑档胶囊左端的那一份歌曲卡片：显示与否和宽屏卡片同一套计时（限时、常驻、不显示，预告和混音时按住）。
     const transitionCue = useTransitionBorderCue();
@@ -430,6 +410,16 @@ const FloatingPlayerControls: React.FC<FloatingPlayerControlsProps> = ({
     }, [currentView, isHidden, isMorphedIntoPalette, isPositioning, isTouchHover, playerState, revealOnTouch, supportsFinePointer]);
 
     // 离开播放页、控件自动隐藏、进定位模式、胶囊变成命令面板：浮出的那排都不该留着，面板交还时胶囊照常收着。
+    useEffect(() => {
+        if (!pinnedExpanded) return undefined;
+        const onPointerDown = (event: PointerEvent) => {
+            if (event.target instanceof Node && hoverAreaRef.current?.contains(event.target)) return;
+            setPinnedExpanded(false);
+        };
+        window.addEventListener('pointerdown', onPointerDown, true);
+        return () => window.removeEventListener('pointerdown', onPointerDown, true);
+    }, [pinnedExpanded]);
+
     const touchRevealMustEnd = currentView !== 'player' || isHidden || isPositioning || isMorphedIntoPalette || isHoverSuppressed;
     useEffect(() => {
         if (touchRevealMustEnd) {
@@ -649,6 +639,13 @@ const FloatingPlayerControls: React.FC<FloatingPlayerControlsProps> = ({
     // 手指抬起时点出来：收起的胶囊大半是进度条（range input），点它浏览器不发 click，只能看抬起。
     // 只认点在胶囊本身上、又不是里面的按钮：暂停着胶囊本来就开着，点播放键是要继续放，不是要这排。
     const handleTouchRevealRelease = (event: React.PointerEvent) => {
+        const expandPress = expandPressRef.current;
+        expandPressRef.current = null;
+        if (expandPress && Math.hypot(event.clientX - expandPress.x, event.clientY - expandPress.y) < TOUCH_TAP_SLOP_PX) {
+            setPinnedExpanded(true);
+            // 这一下已经用来展开。随后补发的 click 会落到刚长出来的进度条上，把歌跳走。
+            swallowClickUntilRef.current = performance.now() + TOUCH_STRAY_CLICK_MS;
+        }
         const press = touchRevealPressRef.current;
         touchRevealPressRef.current = null;
         const target = event.target instanceof Element ? event.target : null;
@@ -801,14 +798,6 @@ const FloatingPlayerControls: React.FC<FloatingPlayerControlsProps> = ({
                     <motion.div
                         ref={capsuleRef}
                         title={clickOpensPalette && !isPositioning ? t('player.capsuleOpensPalette') : undefined}
-                        onUpdate={invalidateLayout}
-                        onLayoutAnimationComplete={invalidateLayout}
-                        // layout 一直开着（framer 只在挂载时决定要不要跟踪布局，中途打开不生效：窗口从窄拉宽后
-                        // 宽屏胶囊的伸缩动画会没了）。紧凑档里把它的时长设成 0：那里的形态切换交给 clip-path，
-                        // 不能有缩放把按钮拉扁。
-                        layout
-                        transition={{ layout: isCompact ? INSTANT_LAYOUT : CONTROL_LAYOUT_SPRING }}
-                        data-compact-phase={isCompact ? compactPhase : undefined}
                         onClick={handleClick}
                         // 用原生 pointer 事件而不是 framer-motion 的 drag：位移已经由 playerBottomBarLiveOffset
                         // 经外层 lift 表达，再让 drag 往这个节点写一份 y 会叠加成两倍位移；
@@ -821,25 +810,21 @@ const FloatingPlayerControls: React.FC<FloatingPlayerControlsProps> = ({
                         style={{
                             touchAction: isPositioning ? 'none' : undefined,
                             borderRadius: isCompact ? COMPACT_CAPSULE_RADIUS_PX : undefined,
-                            // 多出快捷行那一截的高度（grow 从这里往上展开）：手指 44 一格，鼠标 32，加分隔线和间距。
-                            '--compact-quick-h': showTouchQuickActions ? '65px' : '53px',
+                            '--capsule-expand': capsuleExpand,
                         } as React.CSSProperties}
                         className={`backdrop-blur-xl shadow-2xl overflow-hidden relative transition-colors duration-300
                             ${isPositioning ? 'cursor-grab active:cursor-grabbing' : 'cursor-pointer'}
                             ${isCompact
                                 // 紧凑档收起和展开同一个宽度、同一个圆角（展开是圆角卡片，不是更高的胶囊），内边距交给里面的排布。
                                 ? `compact-capsule w-full ${glassBgExpanded}`
-                                : `rounded-full ${showExpanded ? `p-3 ${glassBgExpanded} w-full` : `px-4 py-2 ${glassBgCollapsed} ${COLLAPSED_WIDTH_CLASS}`}`}`}
+                                : `capsule-width capsule-pad rounded-full ${showExpanded ? glassBgExpanded : glassBgCollapsed}`}`}
                     >
-                        <motion.div
-                            layout
-                            transition={{ layout: isCompact ? INSTANT_LAYOUT : CONTROL_LAYOUT_SPRING }}
-                            // 定位模式下 seek 和所有按钮一起失效：这时胶囊是个被拖的物体，不是控件。
-                            className={`w-full ${isPositioning ? 'pointer-events-none select-none' : ''}`}
-                        >
-                            {isCompact ? (
+                        {isCompact ? (
                                 <CompactCapsuleContent
-                                    expanded={renderCompactExpanded}
+                                    expand={capsuleExpand}
+                                    shellRef={capsuleElementRef}
+                                    onFrame={invalidateLayout}
+                                    expanded={showExpanded}
                                     info={compactInfo}
                                     card={card}
                                     cardSong={cardSong}
@@ -851,6 +836,7 @@ const FloatingPlayerControls: React.FC<FloatingPlayerControlsProps> = ({
                                     duration={duration}
                                     canTogglePlay={canTogglePlay}
                                     onSeek={onSeek}
+                                    seekOnlyWhenExpanded={seekOnlyWhenExpanded}
                                     onTogglePlay={onTogglePlay}
                                     noTrackText={noTrackText}
                                     primaryColor={primaryColor}
@@ -864,43 +850,51 @@ const FloatingPlayerControls: React.FC<FloatingPlayerControlsProps> = ({
                                     slotContext={resolvedSlotContext}
                                     onCustomizePrimary={slotCustomization.openPrimaryPicker}
                                     onCustomizeSecondary={slotCustomization.openSecondaryPicker}
-                                    quick={compactQuick ?? (compactPhase === 'close' ? closingQuick : null)}
+                                    quick={compactQuick}
                                 />
-                            ) : showExpanded ? (
-                                <ExpandedView
-                                    currentSong={currentSong}
-                                    playerState={playerState}
-                                    currentTime={currentTime}
-                                    lyricCurrentTime={lyricCurrentTime}
-                                    duration={duration}
-                                    canTogglePlay={canTogglePlay}
-                                    onSeek={onSeek}
-                                    onTogglePlay={onTogglePlay}
-                                    noTrackText={noTrackText}
-                                    primaryColor={primaryColor}
-                                    secondaryColor={secondaryColor}
-                                    trackColor={trackColor}
-                                    isDaylight={isDaylight}
-                                    controlsDisabled={controlsDisabled || isPositioning}
-                                    trackNavigation={trackNavigation}
-                                    slotPrimary={slotPrimary}
-                                    slotSecondary={slotSecondary}
-                                    slotContext={resolvedSlotContext}
-                                    onCustomizePrimary={slotCustomization.openPrimaryPicker}
-                                    onCustomizeSecondary={slotCustomization.openSecondaryPicker}
+                        ) : (
+                            <div className={isPositioning ? 'pointer-events-none select-none' : undefined}>
+                                <CapsuleMorph
+                                    expand={capsuleExpand}
+                                    shellRef={capsuleElementRef}
+                                    expanded={showExpanded}
+                                    onFrame={invalidateLayout}
+                                    blockSeekWhenCollapsed={seekOnlyWhenExpanded}
+                                    bar={(
+                                        <ProgressBar
+                                            currentTime={currentTime}
+                                            duration={duration}
+                                            onSeek={onSeek}
+                                            primaryColor={primaryColor}
+                                            secondaryColor={secondaryColor}
+                                            trackColor={trackColor}
+                                            disabled={controlsDisabled || isPositioning}
+                                            collapsed={!showExpanded}
+                                        />
+                                    )}
+                                    collapsed={<CollapsedView progressSlot={<ProgressSlot which="collapsed" />} />}
+                                    expandedView={(
+                                        <ExpandedView
+                                            currentSong={currentSong}
+                                            playerState={playerState}
+                                            canTogglePlay={canTogglePlay}
+                                            onTogglePlay={onTogglePlay}
+                                            noTrackText={noTrackText}
+                                            primaryColor={primaryColor}
+                                            isDaylight={isDaylight}
+                                            controlsDisabled={controlsDisabled || isPositioning}
+                                            trackNavigation={trackNavigation}
+                                            slotPrimary={slotPrimary}
+                                            slotSecondary={slotSecondary}
+                                            slotContext={resolvedSlotContext}
+                                            onCustomizePrimary={slotCustomization.openPrimaryPicker}
+                                            onCustomizeSecondary={slotCustomization.openSecondaryPicker}
+                                            progressSlot={<ProgressSlot which="expanded" />}
+                                        />
+                                    )}
                                 />
-                            ) : (
-                                <CollapsedView
-                                    currentTime={currentTime}
-                                    duration={duration}
-                                    onSeek={onSeek}
-                                    primaryColor={primaryColor}
-                                    secondaryColor={secondaryColor}
-                                    trackColor={trackColor}
-                                    controlsDisabled={controlsDisabled}
-                                />
-                            )}
-                        </motion.div>
+                            </div>
+                        )}
                     </motion.div>
                     </div>
                 </div>
@@ -939,27 +933,31 @@ const FloatingPlayerControls: React.FC<FloatingPlayerControlsProps> = ({
                 )}
             </AnimatePresence>
 
-            <LyricsTimelineModal
-                isOpen={isTimelineOpen}
-                onClose={() => setIsTimelineOpen(false)}
-                lyrics={lyrics}
-                duration={duration}
-                currentTime={lyricCurrentTime ?? currentTime}
-                onSeek={(time) => {
-                    const target = resolveLyricSeekMediaTime(time, {
-                        mediaTimeSec: currentTime.get(),
-                        lyricTimeSec: lyricCurrentTime?.get() ?? currentTime.get(),
-                        durationSec: duration,
-                    });
-                    if (target !== null) onSeek(target);
-                }}
-                primaryColor={primaryColor}
-                secondaryColor={secondaryColor}
-                accentColor="var(--text-accent)"
-                theme={theme}
-                isDaylight={isDaylight}
-                disabled={controlsDisabled}
-            />
+            {timelineMounted && (
+                <Suspense fallback={null}>
+                    <LyricsTimelineModal
+                        isOpen={isTimelineOpen}
+                        onClose={() => setIsTimelineOpen(false)}
+                        lyrics={lyrics}
+                        duration={duration}
+                        currentTime={lyricCurrentTime ?? currentTime}
+                        onSeek={(time) => {
+                            const target = resolveLyricSeekMediaTime(time, {
+                                mediaTimeSec: currentTime.get(),
+                                lyricTimeSec: lyricCurrentTime?.get() ?? currentTime.get(),
+                                durationSec: duration,
+                            });
+                            if (target !== null) onSeek(target);
+                        }}
+                        primaryColor={primaryColor}
+                        secondaryColor={secondaryColor}
+                        accentColor="var(--text-accent)"
+                        theme={theme}
+                        isDaylight={isDaylight}
+                        disabled={controlsDisabled}
+                    />
+                </Suspense>
+            )}
         </>
     );
 };
@@ -971,16 +969,10 @@ const PROGRESS_ROW_CLASS = 'col-span-3 row-start-3 w-full px-2 sm:col-start-2 sm
 interface ExpandedViewProps {
     currentSong: { name: string; } | null;
     playerState: PlayerState;
-    currentTime: MotionValue<number>;
-    lyricCurrentTime?: MotionValue<number>;
-    duration: number;
     canTogglePlay: boolean;
-    onSeek: (time: number) => void;
     onTogglePlay: () => void;
     noTrackText: string;
     primaryColor: string;
-    secondaryColor: string;
-    trackColor?: string;
     isDaylight?: boolean;
     controlsDisabled?: boolean;
     trackNavigation?: TrackNavigation | null;
@@ -989,21 +981,17 @@ interface ExpandedViewProps {
     slotContext: PlayerControlSlotContext;
     onCustomizePrimary: (anchorRect: DOMRect) => void;
     onCustomizeSecondary: (anchorRect: DOMRect) => void;
+    /** 进度条的坑。真的那颗由 CapsuleMorph 画，这里只占位。 */
+    progressSlot: ReactNode;
 }
 
 const ExpandedView: React.FC<ExpandedViewProps> = ({
     currentSong,
     playerState,
-    currentTime,
-    lyricCurrentTime,
-    duration,
     canTogglePlay,
-    onSeek,
     onTogglePlay,
     noTrackText,
     primaryColor,
-    secondaryColor,
-    trackColor,
     isDaylight,
     controlsDisabled = false,
     trackNavigation = null,
@@ -1012,19 +1000,12 @@ const ExpandedView: React.FC<ExpandedViewProps> = ({
     slotContext,
     onCustomizePrimary,
     onCustomizeSecondary,
+    progressSlot,
 }) => {
     const isHifiRoute = useIsHifiRoute();
-    const progressBar = (
-        <ProgressBar
-            currentTime={currentTime}
-            duration={duration}
-            onSeek={onSeek}
-            primaryColor={primaryColor}
-            secondaryColor={secondaryColor}
-            trackColor={trackColor}
-            disabled={controlsDisabled}
-        />
-    );
+    const progressRow = isHifiRoute
+        ? <HifiProgressRow className={PROGRESS_ROW_CLASS} isDaylight={isDaylight} disabled={controlsDisabled}>{progressSlot}</HifiProgressRow>
+        : <div className={PROGRESS_ROW_CLASS}>{progressSlot}</div>;
 
     return (
         <div className="grid w-full grid-cols-[1fr_auto_1fr] items-center gap-x-4 gap-y-2 sm:grid-cols-[auto_minmax(0,1fr)_auto]">
@@ -1099,52 +1080,15 @@ const ExpandedView: React.FC<ExpandedViewProps> = ({
             </div>
 
             {/* Row 2: Current Time, Progress Bar, Duration */}
-            {/* HiFi 路线上时长后面多一块 HiFi 徽标，按这一行的宽度换长短，进度条留够最小宽度；Web 路线和原来一模一样。 */}
-            {isHifiRoute ? (
-                <HifiProgressRow className={PROGRESS_ROW_CLASS} isDaylight={isDaylight} disabled={controlsDisabled}>
-                    {progressBar}
-                </HifiProgressRow>
-            ) : (
-                <div className={PROGRESS_ROW_CLASS}>{progressBar}</div>
-            )}
+            {progressRow}
         </div>
     );
 };
 
-// 折叠视图组件
-interface CollapsedViewProps {
-    currentTime: MotionValue<number>;
-    duration: number;
-    onSeek: (time: number) => void;
-    primaryColor: string;
-    secondaryColor: string;
-    trackColor?: string;
-    controlsDisabled?: boolean;
-}
-
-const CollapsedView: React.FC<CollapsedViewProps> = ({
-    currentTime,
-    duration,
-    onSeek,
-    primaryColor,
-    secondaryColor,
-    trackColor,
-    controlsDisabled = false,
-}) => {
-    return (
-        <div className="flex items-center w-full justify-center h-8 px-4">
-            <ProgressBar
-                currentTime={currentTime}
-                duration={duration}
-                onSeek={onSeek}
-                primaryColor={primaryColor}
-                secondaryColor={secondaryColor}
-                trackColor={trackColor}
-                disabled={controlsDisabled}
-                collapsed
-            />
-        </div>
-    );
-};
+const CollapsedView: React.FC<{ progressSlot: ReactNode }> = ({ progressSlot }) => (
+    <div className="flex h-8 w-full items-center justify-center px-4">
+        {progressSlot}
+    </div>
+);
 
 export default FloatingPlayerControls;

@@ -13,8 +13,8 @@ import { createWallWheelClassifier, stepWallWheel, wallWheelDelta, WALL_PAN_INER
 const DRAG_THRESHOLD_PX = 7;
 const CULL_EDGE_MARGIN_PX = 180;
 /** 捏合能到的倍数。下限仍能看清封面拼贴，上限放大后封面会换成更清晰的一档。 */
-const PINCH_SCALE_MIN = 0.34;
-const PINCH_SCALE_MAX = 1.85;
+export const WALL_PINCH_SCALE_MIN = 0.34;
+export const WALL_PINCH_SCALE_MAX = 1.85;
 // 两下 wheel 之间隔得比这短就算同一次手势（触控板 / 惯性约 16ms 一下；停手再滚是新手势，按光标下面的东西重新算）。
 const WHEEL_LATCH_MS = 160;
 // 锁定期间光标挪开超过这么多才算换了目标（墙在光标下滑动时浏览器补发的 pointermove 坐标不变）。
@@ -35,14 +35,36 @@ type WallPointerPanOptions = {
     onUserScale?: () => void;
     /** 捏合开始 / 结束。墙只在这段给变换层加 will-change，松手后按最终倍数重画一次。 */
     onPinchActive?: (active: boolean) => void;
+    /**
+     * 拖动越过阈值、捏合开始时各一次。调用方把剔除范围一次铺开。
+     * 手势进行中不再为了这个回调重新订阅监听：重新订阅会清掉正在按住的手指。
+     */
+    onGestureReserve?: (kind: 'pan' | 'pinch') => void;
+    /**
+     * 手指按住平移时不因靠近剔除边缘而 setState。松手（或惯性结束）再裁一次。
+     * 边缘上的 setState 会让墙重渲染；若监听因此重挂，这次手势会被掐断。
+     */
+    deferCullWhileDragging?: boolean;
 };
 
 export const useWallPointerPan = ({
     applyCamera, animationRef, stopPan, containerRef, reducedMotion, overscan,
     bounds, cameraRef, getWorldBounds, viewportRef, onUserScale, onPinchActive,
+    onGestureReserve, deferCullWhileDragging = false,
 }: WallPointerPanOptions) => {
     const boundsRef = useRef(bounds);
     boundsRef.current = bounds;
+    // 渲染期写入。监听 effect 只挂一次，手势回调一律读这里，避免每次渲染重挂监听并把手指清掉。
+    const latestRef = useRef({
+        applyCamera, stopPan, reducedMotion, overscan, getWorldBounds,
+        onUserScale, onPinchActive, onGestureReserve, deferCullWhileDragging,
+    });
+    latestRef.current = {
+        applyCamera, stopPan, reducedMotion, overscan, getWorldBounds,
+        onUserScale, onPinchActive, onGestureReserve, deferCullWhileDragging,
+    };
+    // 手指还按着、并且已经过了拖动阈值。这段里推迟剔除。
+    const fingerDragRef = useRef(false);
     const pointerRef = useRef<{
         id: number;
         start: { x: number; y: number };
@@ -64,22 +86,33 @@ export const useWallPointerPan = ({
         midY: number;
     } | null>(null);
 
+    const publishDeferredCull = useCallback(() => {
+        if (!latestRef.current.deferCullWhileDragging) return;
+        latestRef.current.applyCamera(cameraRef.current, true);
+    }, [cameraRef]);
+
     // Republishing bounds is what triggers a re-cull, so only do it near the edge of what is culled.
+    // 手指按住时（调用方要求推迟）只写 DOM，松手再裁。
     const updateCamera = useCallback((x: number, y: number) => {
         const next = { ...cameraRef.current, x, y };
-        const visible = getWorldBounds(next, viewportRef.current);
+        const latest = latestRef.current;
+        if (latest.deferCullWhileDragging && fingerDragRef.current) {
+            latest.applyCamera(next, false);
+            return;
+        }
+        const visible = latest.getWorldBounds(next, viewportRef.current);
         const culled = boundsRef.current;
-        const padding = overscan - CULL_EDGE_MARGIN_PX;
+        const padding = latest.overscan - CULL_EDGE_MARGIN_PX;
         const nearCullEdge = visible.left < culled.left - padding
             || visible.right > culled.right + padding
             || visible.top < culled.top - padding
             || visible.bottom > culled.bottom + padding;
-        applyCamera(next, nearCullEdge);
-    }, [applyCamera, cameraRef, getWorldBounds, overscan, viewportRef]);
+        latest.applyCamera(next, nearCullEdge);
+    }, [cameraRef, viewportRef]);
 
     const interrupt = useCallback(() => {
-        stopPan();
-    }, [stopPan]);
+        latestRef.current.stopPan();
+    }, []);
 
     const beginPinch = useCallback((container: HTMLDivElement) => {
         // 已经在捏了就别重打基准：后到的 pointerdown 会把刚算出的倍数清掉，看起来像捏不动。
@@ -91,6 +124,7 @@ export const useWallPointerPan = ({
         const midY = (first[1].y + second[1].y) / 2;
         const camera = cameraRef.current;
         pointerRef.current = null;
+        fingerDragRef.current = false;
         didDragRef.current = true;
         pinchRef.current = {
             dist: Math.max(1, Math.hypot(first[1].x - second[1].x, first[1].y - second[1].y)),
@@ -100,12 +134,14 @@ export const useWallPointerPan = ({
             midX,
             midY,
         };
-        onUserScale?.();
-        onPinchActive?.(true);
+        const latest = latestRef.current;
+        latest.onUserScale?.();
+        latest.onPinchActive?.(true);
+        latest.onGestureReserve?.('pinch');
         for (const [id] of points) {
             try { container.setPointerCapture(id); } catch { /* 指针可能已经结束 */ }
         }
-    }, [cameraRef, onPinchActive, onUserScale]);
+    }, [cameraRef]);
 
     const applyPinch = useCallback(() => {
         const pinch = pinchRef.current;
@@ -115,15 +151,16 @@ export const useWallPointerPan = ({
         const midX = (first.x + second.x) / 2;
         const midY = (first.y + second.y) / 2;
         const dist = Math.max(1, Math.hypot(first.x - second.x, first.y - second.y));
-        const scale = Math.min(PINCH_SCALE_MAX, Math.max(PINCH_SCALE_MIN, pinch.scale * dist / pinch.dist));
+        const scale = Math.min(WALL_PINCH_SCALE_MAX, Math.max(WALL_PINCH_SCALE_MIN, pinch.scale * dist / pinch.dist));
         const worldX = (pinch.midX - pinch.cameraX) / pinch.scale;
         const worldY = (pinch.midY - pinch.cameraY) / pinch.scale;
-        applyCamera({
+        // 捏合过程只改变换。剔除和封面清晰度留到松手，避免每帧 setState 把 will-change 拆掉重画。
+        latestRef.current.applyCamera({
             x: midX - worldX * scale,
             y: midY - worldY * scale,
             scale,
-        }, true);
-    }, [applyCamera]);
+        }, false);
+    }, []);
 
     const onPointerDown = useCallback((event: PointerEvent<HTMLDivElement>) => {
         // 触屏第二根手指的 button 在部分 WebView 上不是 0。鼠标仍只认左键。
@@ -164,7 +201,9 @@ export const useWallPointerPan = ({
         if (!pointer.dragged && Math.hypot(dx, dy) > DRAG_THRESHOLD_PX) {
             pointer.dragged = true;
             didDragRef.current = true;
-            event.currentTarget.setPointerCapture(event.pointerId);
+            fingerDragRef.current = true;
+            if (latestRef.current.deferCullWhileDragging) latestRef.current.onGestureReserve?.('pan');
+            try { event.currentTarget.setPointerCapture(event.pointerId); } catch { /* 指针可能已经结束 */ }
         }
         const elapsed = event.timeStamp - pointer.last.time;
         if (elapsed > 0) {
@@ -179,9 +218,12 @@ export const useWallPointerPan = ({
     const endPinch = useCallback(() => {
         if (!pinchRef.current) return;
         pinchRef.current = null;
-        onPinchActive?.(false);
-        applyCamera(cameraRef.current, true);
-    }, [applyCamera, cameraRef, onPinchActive]);
+        fingerDragRef.current = false;
+        const latest = latestRef.current;
+        // 先放下 will-change 的标记，再按最终倍数裁一次、换封面清晰度。
+        latest.onPinchActive?.(false);
+        latest.applyCamera(cameraRef.current, true);
+    }, [cameraRef]);
 
     const onPointerUp = useCallback((event: PointerEvent<HTMLDivElement>) => {
         pointersRef.current.delete(event.pointerId);
@@ -194,28 +236,41 @@ export const useWallPointerPan = ({
         const pointer = pointerRef.current;
         if (!pointer || pointer.id !== event.pointerId) return;
         pointerRef.current = null;
-        if (!pointer.dragged || reducedMotion || event.timeStamp - pointer.last.time > WALL_PAN_INERTIA.staleReleaseMs) return;
-        const speed = Math.hypot(pointer.vx, pointer.vy);
-        if (speed < WALL_PAN_INERTIA.minSpeed) return;
+        const wasDragging = fingerDragRef.current;
+        fingerDragRef.current = false;
+        const reduced = latestRef.current.reducedMotion;
+        const coast = pointer.dragged && !reduced && event.timeStamp - pointer.last.time <= WALL_PAN_INERTIA.staleReleaseMs
+            && Math.hypot(pointer.vx, pointer.vy) >= WALL_PAN_INERTIA.minSpeed;
+        if (!coast) {
+            if (wasDragging) publishDeferredCull();
+            return;
+        }
         const from = cameraRef.current;
+        const speed = Math.hypot(pointer.vx, pointer.vy);
         const velocity = Math.min(speed, WALL_PAN_INERTIA.maxSpeed);
         animationRef.current = animate(0, velocity * WALL_PAN_INERTIA.power, {
             type: 'inertia', velocity, power: WALL_PAN_INERTIA.power, timeConstant: WALL_PAN_INERTIA.timeConstant,
             restDelta: WALL_PAN_INERTIA.restDelta,
             onUpdate: distance => updateCamera(from.x + distance * pointer.vx / speed, from.y + distance * pointer.vy / speed),
+            onComplete: () => publishDeferredCull(),
         });
-    }, [animationRef, cameraRef, endPinch, reducedMotion, updateCamera]);
+    }, [animationRef, cameraRef, endPinch, publishDeferredCull, updateCamera]);
 
     const onPointerCancel = useCallback((event: PointerEvent<HTMLDivElement>) => {
-        // 第二根手指落下时，Android WebView 会取消第一根指针，把捏合掐掉。
-        // 捏合改由 touch 事件接着算，这里不收场。
-        if (pinchRef.current && event.pointerType === 'touch') return;
+        // 第二根手指落下时，Android WebView 会取消第一根指针。捏合改由 touch 事件接着算，这里不收场。
+        if (event.pointerType === 'touch' && (pinchRef.current || pointersRef.current.size >= 2)) {
+            if (!pinchRef.current) beginPinch(event.currentTarget);
+            return;
+        }
         pointersRef.current.delete(event.pointerId);
         if (pinchRef.current && pointersRef.current.size < 2) endPinch();
         if (pointerRef.current?.id !== event.pointerId) return;
         pointerRef.current = null;
+        const wasDragging = fingerDragRef.current;
+        fingerDragRef.current = false;
         interrupt();
-    }, [endPinch, interrupt]);
+        if (wasDragging) publishDeferredCull();
+    }, [beginPinch, endPinch, interrupt, publishDeferredCull]);
 
     const onClickCapture = useCallback((event: MouseEvent<HTMLDivElement>) => {
         if (!didDragRef.current || event.detail === 0) return;
@@ -267,7 +322,8 @@ export const useWallPointerPan = ({
             applyPinch();
         };
         const onTouchEnd = (event: TouchEvent) => {
-            if (!pinchRef.current) return;
+            // 不管捏合有没有建立，都按还在屏幕上的触点清掉已经离开的 id。
+            // 否则一次被取消的指针会留在表里，下一次单击会被当成第二根手指，点击打不开海报。
             const live = new Set<number>();
             for (let index = 0; index < event.touches.length; index += 1) {
                 const touch = event.touches.item(index);
@@ -276,7 +332,7 @@ export const useWallPointerPan = ({
             for (const id of [...pointersRef.current.keys()]) {
                 if (!live.has(id)) pointersRef.current.delete(id);
             }
-            if (event.touches.length >= 2) return;
+            if (!pinchRef.current || event.touches.length >= 2) return;
             endPinch();
         };
         container.addEventListener('touchstart', onTouchStart, { passive: false });
@@ -356,7 +412,7 @@ export const useWallPointerPan = ({
             const source = classify(event);
             const { dx, dy } = wallWheelDelta(event, viewportRef.current.height);
             let wheel = wheelRef.current;
-            if (source === 'trackpad' || reducedMotion) {
+            if (source === 'trackpad' || latestRef.current.reducedMotion) {
                 // 直接跟手：把还没走完的平滑位移一并补上，当帧到位（滚动总量与输入一致）。
                 const carry = wheel && animationRef.current === wheel.handle ? wheel.pending : { x: 0, y: 0 };
                 const from = cameraRef.current;
@@ -382,28 +438,39 @@ export const useWallPointerPan = ({
             wheel.pending = { x: wheel.pending.x - dx, y: wheel.pending.y - dy };
             if (wheel.frame === null) wheel.frame = requestAnimationFrame(tick);
         };
-        const cancel = () => {
+        const cancel = (publish: boolean) => {
             pointerRef.current = null;
             pointersRef.current.clear();
+            fingerDragRef.current = false;
             if (pinchRef.current) {
                 pinchRef.current = null;
-                onPinchActive?.(false);
+                latestRef.current.onPinchActive?.(false);
             }
             interrupt();
+            // 卸掉监听时组件也在卸，不能再 setState。手势被键盘或失焦打断时，把裁剪收到最终相机。
+            if (publish && latestRef.current.deferCullWhileDragging) {
+                latestRef.current.applyCamera(cameraRef.current, true);
+            }
         };
         // 只按修饰键（按住 Shift 横向滚动时 Shift 会自动重复 keydown）不算键盘输入，不打断平滑滚动。
         const onKeyDown = (event: KeyboardEvent) => {
             if (event.key === 'Shift' || event.key === 'Control' || event.key === 'Alt' || event.key === 'Meta') return;
-            cancel();
+            cancel(true);
         };
         const endOutside = (event: globalThis.PointerEvent) => {
-            if (pointerRef.current?.id === event.pointerId) cancel();
+            // 第二指落下时 WebView 会取消第一根指针。捏合还在，不能把整段手势清掉。
+            if (event.type === 'pointercancel' && event.pointerType === 'touch'
+                && (pinchRef.current || pointersRef.current.size >= 2)) return;
+            // 落在墙里的抬起由 onPointerUp 收尾（含惯性）。这里只接墙外松开和真正的取消。
+            if (event.type === 'pointerup' && event.target instanceof Node && container.contains(event.target)) return;
+            if (pointerRef.current?.id === event.pointerId) cancel(true);
         };
+        const onBlur = () => cancel(true);
         window.addEventListener('pointerup', endOutside);
         window.addEventListener('pointercancel', endOutside);
         container.addEventListener('wheel', onWheel, { passive: false });
         container.addEventListener('keydown', onKeyDown, true);
-        window.addEventListener('blur', cancel);
+        window.addEventListener('blur', onBlur);
         return () => {
             container.removeEventListener('touchstart', onTouchStart);
             container.removeEventListener('touchmove', onTouchMove);
@@ -412,13 +479,13 @@ export const useWallPointerPan = ({
             container.removeEventListener('wheel', onWheel);
             releaseLatch();
             container.removeEventListener('keydown', onKeyDown, true);
-            window.removeEventListener('blur', cancel);
+            window.removeEventListener('blur', onBlur);
             window.removeEventListener('pointerup', endOutside);
             window.removeEventListener('pointercancel', endOutside);
-            cancel();
+            cancel(false);
             stopWheel();
         };
-    }, [animationRef, applyPinch, beginPinch, cameraRef, containerRef, endPinch, interrupt, onPinchActive, reducedMotion, stopPan, updateCamera, viewportRef]);
+    }, [animationRef, applyPinch, beginPinch, cameraRef, containerRef, endPinch, interrupt, updateCamera, viewportRef]);
 
     return { didDragRef, onPointerDown, onPointerMove, onPointerUp, onPointerCancel, onClickCapture };
 };

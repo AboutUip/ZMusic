@@ -1,5 +1,7 @@
 import React, { Suspense, lazy, useEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
+import { CollapseY } from '../CapsuleMorph';
+import { useReducedMotionFor } from '../../../hooks/useReducedMotionFor';
 import { Crosshair, Music } from 'lucide-react';
 import type { Theme } from '../../../types';
 import type { NowPlayingToastSong, StageTrackPillMode } from '../../app/overlays/NowPlayingToast';
@@ -131,8 +133,7 @@ type CompactCollapsedViewProps = {
 /** 收起的紧凑胶囊：56 高，左半边在信息态和进度态之间交叉淡入，右半边（播放、挂件位）不动。 */
 export const CompactCollapsedView: React.FC<CompactCollapsedViewProps> = ({ info, cover, progressLeading, renderProgress, playButton, hasCompanion, primaryColor }) => (
     <div className="flex h-14 w-full items-center gap-2 px-2" data-compact-capsule="rest">
-        {/* compact-swap：从展开收回来时这一块淡入（bottomDock.css），不瞬间替换。 */}
-        <div className="compact-swap relative h-full min-w-0 flex-1">
+        <div className="relative h-full min-w-0 flex-1">
             <AnimatePresence initial={false}>
                 {info ? (
                     <motion.div
@@ -219,20 +220,21 @@ export const CompactExpandedView: React.FC<CompactExpandedViewProps> = ({
     slotSecondary,
     playButton,
     hasCompanion,
-}) => (
+}) => {
+    const reduced = useReducedMotionFor('uiMicroMotion');
+    return (
     <div className={`flex w-full flex-col gap-3 px-1 pb-1 ${quickRow ? 'pt-2' : 'pt-3.5'}`} data-compact-capsule="expanded">
-        {/* compact-reveal：随裁切淡入、上浮（bottomDock.css）；快捷行单独长出来时只有它动。 */}
-        {quickRow && (
-            <div className="compact-reveal compact-reveal-quick border-b border-current/10 px-1 pb-2">
+        <CollapseY open={quickRow !== null} reduced={reduced}>
+            <div className="border-b border-current/10 px-1 pb-2">
                 {quickRow}
             </div>
-        )}
-        <div className="compact-reveal min-w-0 px-2">{titleRow}</div>
-        <div className="compact-reveal min-w-0 px-3">{progressRow}</div>
+        </CollapseY>
+        <div className="min-w-0 px-2">{titleRow}</div>
+        <div className="min-w-0 px-3">{progressRow}</div>
         <div className="flex h-12 items-center gap-2 px-1">
             {cover}
             {/* 这一块自己是容器：窄到两行字只剩三四个字符（约 360 以下的手机）时不写字，两个槽位在封面和播放键之间匀开。 */}
-            <div className="compact-swap @container min-w-0 flex-1">
+            <div className="@container min-w-0 flex-1">
                 <div className="flex items-center gap-1 @max-[159px]:justify-around">
                     <div className="flex min-w-0 flex-1 flex-col justify-center gap-0.5 px-1 select-none @max-[159px]:hidden" style={{ color: primaryColor }} data-compact-meta>
                         {meta?.label && (
@@ -255,7 +257,8 @@ export const CompactExpandedView: React.FC<CompactExpandedViewProps> = ({
             )}
         </div>
     </div>
-);
+    );
+};
 
 type CompactCapsuleBorderProps = {
     /** 胶囊本身（描边贴着它的外沿画）。 */

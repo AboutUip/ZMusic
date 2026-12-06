@@ -14,12 +14,36 @@ class FoliaSupportStore(context: Context) {
     private val _enabled = MutableStateFlow(prefs.getBoolean(KEY_ENABLED, false))
     val enabled: StateFlow<Boolean> = _enabled.asStateFlow()
 
+    /** 横屏 Folia 开着时，用 FL Studio 那套拆解在后台出节拍。默认关闭。 */
+    private val _beats = MutableStateFlow(prefs.getBoolean(KEY_BEATS, false))
+    val beats: StateFlow<Boolean> = _beats.asStateFlow()
+
+    /** 模组的 Node 主进程。默认关闭。关掉不删已经下载的 Node。 */
+    private val _mods = MutableStateFlow(prefs.getBoolean(KEY_MODS, false))
+    val mods: StateFlow<Boolean> = _mods.asStateFlow()
+
     fun current(): Boolean = _enabled.value
+
+    fun beatsCurrent(): Boolean = _beats.value
+
+    fun modsCurrent(): Boolean = _mods.value
 
     fun setEnabled(enabled: Boolean) {
         if (enabled == _enabled.value) return
         prefs.edit().putBoolean(KEY_ENABLED, enabled).apply()
         _enabled.value = enabled
+    }
+
+    fun setBeats(enabled: Boolean) {
+        if (enabled == _beats.value) return
+        prefs.edit().putBoolean(KEY_BEATS, enabled).apply()
+        _beats.value = enabled
+    }
+
+    fun setMods(enabled: Boolean) {
+        if (enabled == _mods.value) return
+        prefs.edit().putBoolean(KEY_MODS, enabled).apply()
+        _mods.value = enabled
     }
 
     fun benchmark(): FoliaBenchRecord? {
@@ -44,6 +68,8 @@ class FoliaSupportStore(context: Context) {
     companion object {
         private const val PREFS = "zmusic_folia_support"
         private const val KEY_ENABLED = "enabled"
+        private const val KEY_BEATS = "beats"
+        private const val KEY_MODS = "mods"
         private const val KEY_BAND = "bench_band"
         private const val KEY_SCORE = "bench_score"
         private const val KEY_SUMMARY = "bench_summary"

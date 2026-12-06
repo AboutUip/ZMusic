@@ -186,7 +186,7 @@ libmpv **随包提供**（`/opt/zmusic/lib/native`），不要把「用户先 `a
 /usr/share/icons/hicolor/{48,64,128,256}x{…}/apps/zmusic.png
 /usr/share/pixmaps/zmusic.png
 /usr/share/menu/zmusic       Debian/Kali 应用程序菜单
-/usr/share/doc/zmusic/copyright   GPL-2.0 + 第三方（JRE、libmpv、Skia）
+/usr/share/doc/zmusic/copyright   AGPL-3.0 + 第三方（JRE、libmpv、Skia）
 ```
 
 `postinst` 必须调用 `update-desktop-database`、`gtk-update-icon-cache`、`update-menus`（若存在），否则 Kali / XFCE「应用程序」窗口可能看不到图标。`Categories=AudioVideo;Audio;Player;GTK;`，中文名在 `Name[zh_CN]`。
@@ -295,4 +295,4 @@ GitHub Actions，`ubuntu-22.04`：
 
 ## 11. 许可
 
-GPL-2.0。包内 `copyright` 列出：Temurin、libmpv（LGPL）、Skiko/Skia、OkHttp、XAIOP。不要捆绑 Oracle JRE。
+AGPL-3.0。包内 `copyright` 列出：Temurin、libmpv（LGPL）、Skiko/Skia、OkHttp、XAIOP。不要捆绑 Oracle JRE。

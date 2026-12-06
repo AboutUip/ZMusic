@@ -699,7 +699,7 @@ private fun LegalOverlay(kind: String, onDismiss: () -> Unit) {
     val body = if (kind == "privacy") {
         "账号 Cookie 仅保存在本机加密文件中，不会上传到社区目录。播放与歌单请求发往你配置的音乐服务器。"
     } else {
-        "使用本应用即表示你同意以 GPL-2.0 使用客户端源码。网易云账号受网易云服务条款约束。"
+        "使用本应用即表示你同意以 AGPL-3.0 使用客户端源码。网易云账号受网易云服务条款约束。"
     }
     Box(
         Modifier.fillMaxSize().background(Page).padding(32.dp),

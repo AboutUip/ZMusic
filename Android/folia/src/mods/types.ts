@@ -174,6 +174,8 @@ export interface ModRuntimeInfo {
      * before it runs again.
      */
     trustStale: boolean;
+    /** Android host: this digest was already confirmed. Desktop lists omit it. */
+    approved?: boolean;
     signature: ModSignatureInfo;
     /**
      * Development build only: the mod lives in the repository's mods/ directory,

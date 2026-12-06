@@ -2,7 +2,7 @@
 
 设置里打开「Folia 支持」后，全屏播放页在横屏换成 Folia 的播放器。竖屏、以及没开这个开关时的横屏舞台保持原样。出声、队列、歌词时钟仍是 ZMusic 的 ExoPlayer，Folia 只负责画面。
 
-Folia 源码树自带 [AGPL-3.0](../Android/folia/LICENSE)。ZMusic 本体仍是仓库根目录的 GPL-2.0。
+Folia 源码树与 ZMusic 本体都使用 AGPL-3.0。Folia 的许可证文本在 [Android/folia/LICENSE](../Android/folia/LICENSE)，ZMusic 本体以仓库根目录的 [LICENSE](../LICENSE) 为准。
 
 ---
 

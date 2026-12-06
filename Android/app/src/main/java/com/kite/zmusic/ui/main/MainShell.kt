@@ -91,6 +91,7 @@ import com.kite.zmusic.playback.MvPlayback
 import com.kite.zmusic.playback.PlaybackMode
 import com.kite.zmusic.playback.PlaybackViewModel
 import com.kite.zmusic.plugin.PluginDebugProbe
+import com.kite.zmusic.ui.settings.DebugLogPage
 import com.kite.zmusic.plugin.PluginLookPresent
 import com.kite.zmusic.ui.artist.resolveTrackArtists
 import com.kite.zmusic.ui.chrome.ChromeWallpaperLayer
@@ -967,6 +968,10 @@ fun MainShell(
     )
     val currentPagerPage = if (landscape) landscapePage else pagerState.currentPage
     val probeSelected = showProbeTab && currentPagerPage == probePageIndex
+    var debugLogViewing by remember { mutableStateOf(false) }
+    LaunchedEffect(probeSelected) {
+        if (!probeSelected) debugLogViewing = false
+    }
     val currentDest = MainPagerDestinations.getOrElse(currentPagerPage) {
         MainDestination.Home
     }
@@ -1177,7 +1182,7 @@ fun MainShell(
             refreshing = homeRefresh.refreshing,
             onRefresh = { homeRefresh.refresh() },
             armed = homeLoftArmed(
-                onHome = currentDest == MainDestination.Home,
+                onHome = !probeSelected && currentDest == MainDestination.Home,
                 overlayOpen = overlay != null,
                 playerHeld = playerHeld,
                 mvPlaying = mvActive,
@@ -1487,15 +1492,10 @@ fun MainShell(
                             wallpaper = wallpaper,
                             landscape = true,
                         ) {
-                            PluginPageScreen(
-                                pluginId = PluginDebugProbe.ID,
-                                pageName = PluginDebugProbe.PAGE,
-                                instance = "_",
+                            DebugLogPage(
                                 contentBottomInset = chromeInset,
-                                onBack = {},
-                                chrome = PluginPageChrome.Destination,
-                                selected = landscapePage == probePageIndex,
-                                landscape = true,
+                                viewing = debugLogViewing,
+                                onViewingChange = { debugLogViewing = it },
                             )
                         }
                     } else {
@@ -1518,6 +1518,7 @@ fun MainShell(
                         .chromePage(),
                     beyondViewportPageCount = 1,
                     userScrollEnabled = !playerHeld && !overlayOpen && !spaceOpen &&
+                        !debugLogViewing &&
                         !LocalMainFloorLocked.current &&
                         !homeStageBlock.blocked,
                 ) { page ->
@@ -1528,15 +1529,10 @@ fun MainShell(
                             wallpaper = wallpaper,
                             landscape = false,
                         ) {
-                            PluginPageScreen(
-                                pluginId = PluginDebugProbe.ID,
-                                pageName = PluginDebugProbe.PAGE,
-                                instance = "_",
+                            DebugLogPage(
                                 contentBottomInset = chromeInset,
-                                onBack = {},
-                                chrome = PluginPageChrome.Destination,
-                                selected = pagerState.currentPage == probePageIndex,
-                                landscape = false,
+                                viewing = debugLogViewing,
+                                onViewingChange = { debugLogViewing = it },
                             )
                         }
                     } else {
@@ -1699,6 +1695,9 @@ fun MainShell(
             BackHandler {
                 userAvatarHandoff.requestExit()
             }
+        }
+        if (debugLogViewing) {
+            BackHandler { debugLogViewing = false }
         }
         UserAvatarFlightOverlay(
             handoff = userAvatarHandoff,

@@ -4,9 +4,8 @@
    尺寸一律走 --zmusic-w / --zmusic-h（zmusic-player.html 用 innerWidth / innerHeight 写进根元素），
    不用 vh / vw：这台 WebView 的 vh 不可信，vw 也没有实测过。
 
-   触控密度：抽屉根把 font-size 提到 20px，Tailwind 的 rem 间距与字号整体放大 1.25 倍
-   （h-8 → 40px、min-h-14 → 70px、text-xs → 15px、gap-3 → 15px），kit 的控件不用逐个改尺寸。
-   写死 px 的字号、开关的 knob 在下面单独补齐。 */
+   抽屉根把 font-size 提到 20px，只放大 em 和没写单位的字。Tailwind 的 rem 仍跟根元素走，
+   开关轨道不会跟着变大。写死 px 的字号在下面单独补齐。 */
 
 .zl-drawer {
     position: absolute;
@@ -164,7 +163,9 @@
     touch-action: none;
 }
 
-/* ---- 触控密度的补齐：写死 px 的字号，和开关 knob 在 30px 轨道里的位置。 */
+/* ---- 写死 px 的字号补齐。
+   抽屉根的 font-size 不会改 rem，开关轨道仍是 24×40。不要再按放大后的轨道去挪圆点，
+   否则开着的时候圆点会顶出轨道右边。 */
 .zl-drawer .text-\[13px\] {
     font-size: 16px;
 }
@@ -175,16 +176,6 @@
 
 .zl-drawer .text-\[11px\] {
     font-size: 13px;
-}
-
-.zl-drawer [role='switch'] > span {
-    top: 5px;
-    width: 20px;
-    height: 20px;
-}
-
-.zl-drawer [role='switch'][aria-checked='true'] > span {
-    translate: 24px 0;
 }
 
 /* 抽屉开着时舞台整体左移半个抽屉宽：歌词落在左边那块空地的正中，改设置时看得见结果。

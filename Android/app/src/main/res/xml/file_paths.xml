@@ -4,4 +4,5 @@
     <external-cache-path name="update_cache" path="updates/" />
     <external-files-path name="update_ext" path="updates/" />
     <cache-path name="plugin_share" path="plugin-share/" />
+    <files-path name="debug_logs" path="debug-logs/" />
 </paths>

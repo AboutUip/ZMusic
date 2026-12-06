@@ -4,6 +4,7 @@ import { startLatticeLyricSession } from './latticeLyricSession';
 import type { LatticeLyricInput, LatticeLyricRuntime } from './types';
 import { resolveThemeFontStack, resolveThemeTranslationFontStack, resolveThemeFontWeight } from '../../../../utils/fontStacks';
 import { useDevicePixelRatio } from '../../../../hooks/useMediaQuery';
+import { isWallCameraMoving, subscribeWallCameraMoving } from '../../../wall/wallCameraMotion';
 
 // src/components/app/lattice/lyrics/useLatticeLyricCanvas.ts
 // How long the content box must hold still before the renderer is rebuilt at the new size.
@@ -56,8 +57,9 @@ export function useLatticeLyricCanvas(hostRef: RefObject<HTMLDivElement | null>,
         let active = true, intersecting = false;
         box.current = { width: host.clientWidth, height: host.clientHeight };
         let pendingResize: ReturnType<typeof setTimeout> | null = null;
-        const visible = () => intersecting && !document.hidden;
+        const visible = () => intersecting && !document.hidden && !isWallCameraMoving();
         const onVisibility = () => runtimeRef.current?.setVisible(visible());
+        const unsubscribeMotion = subscribeWallCameraMoving(() => onVisibility());
         const onFailure = (error: unknown) => {
             if (!active) return;
             console.warn('[Lattice lyrics] Falling back to the song title', error);
@@ -98,7 +100,7 @@ export function useLatticeLyricCanvas(hostRef: RefObject<HTMLDivElement | null>,
         const onContextLost = (event: Event) => { event.preventDefault(); onFailure(new Error('WebGL context lost')); };
         host.addEventListener('webglcontextlost', onContextLost, true);
         return () => {
-            active = false; resize.disconnect(); intersection.disconnect();
+            active = false; unsubscribeMotion(); resize.disconnect(); intersection.disconnect();
             if (pendingResize !== null) clearTimeout(pendingResize);
             document.removeEventListener('visibilitychange', onVisibility);
             host.removeEventListener('webglcontextlost', onContextLost, true);

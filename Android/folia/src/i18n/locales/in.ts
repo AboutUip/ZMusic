@@ -3873,6 +3873,8 @@ export default {
     "smartBeatDesc_off": "Semua gambar mempertahankan respons spektrum aslinya; mode ketukan pintar tidak membaca atau menjalankan analisis. Automix tidak terpengaruh pengaturan ini.",
     "beatFxUnavailable_noGpu": "Tidak ada WebGPU yang dapat digunakan di perangkat ini, jadi efek ketukan tidak berfungsi.",
     "beatFxUnavailable_desktopOnly": "Efek ketukan hanya tersedia di aplikasi desktop.",
+    "smartBeatHosted": "Ketukan datang dari ZMusic. Efek mengikuti ketukan memakai kisi ketukan lagu ini. Efek stem drum dan hentakan awal birama tidak punya data, jadi diam.",
+    "beatEffectNeedsHostDrums": "ZMusic tidak memisahkan drum atau vokal, jadi efek ini diam.",
     "beatEffects": "Efek ketukan",
     "beatEffectsNeedSmartBeat": "Aktifkan mode ketukan pintar di tab Global agar efek ini berjalan.",
     "beatEffectsOpenSmartBeat": "Buka Global",

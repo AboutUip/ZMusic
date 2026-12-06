@@ -64,7 +64,7 @@ compose.desktop {
             packageName = "zmusic"
             packageVersion = "0.1.0"
             description = "ZMusic Linux — landscape music client"
-            copyright = "GPL-2.0"
+            copyright = "AGPL-3.0"
             vendor = "AboutUip"
             linux {
                 iconFile.set(project.file("src/main/resources/drawable/ic_logo_vinyl_z.png"))

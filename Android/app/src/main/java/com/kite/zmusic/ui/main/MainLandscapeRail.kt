@@ -47,7 +47,7 @@ import com.kite.zmusic.i18n.t
 internal val LandscapeRailWidth = 208.dp
 
 /**
- * 横屏桌面式侧栏：Logo + 主导航（调试开启时含「调优」）+ 设置。实底，不走悬浮 Dock。
+ * 横屏桌面式侧栏：Logo + 主导航（调试开启时含「调试」）+ 设置。实底，不走悬浮 Dock。
  */
 @Composable
 fun LandscapeNavRail(

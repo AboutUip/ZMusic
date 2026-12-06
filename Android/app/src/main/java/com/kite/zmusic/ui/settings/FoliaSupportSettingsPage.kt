@@ -21,7 +21,10 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import kotlinx.coroutines.launch
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -35,6 +38,7 @@ import androidx.compose.ui.zIndex
 import com.kite.zmusic.data.FoliaBenchRecord
 import com.kite.zmusic.data.FoliaSupportStore
 import com.kite.zmusic.i18n.t
+import com.kite.zmusic.ui.common.GlassAlertDialog
 import com.kite.zmusic.ui.main.MainControls
 import com.kite.zmusic.ui.main.MainPalette
 import com.kite.zmusic.ui.main.wallpaperItemChrome
@@ -43,19 +47,26 @@ import com.kite.zmusic.ui.main.wallpaperItemChrome
 fun FoliaSupportSettingsPage(
     enabled: Boolean,
     store: FoliaSupportStore,
+    node: com.kite.zmusic.data.FoliaNodeCoordinator,
     onNotice: (String) -> Unit,
     contentBottomInset: Dp,
     modifier: Modifier = Modifier,
 ) {
     val switchColors = MainControls.switchColors()
+    val beats by store.beats.collectAsStateWithLifecycle()
+    val nodeUi by node.ui.collectAsStateWithLifecycle()
+    val scope = rememberCoroutineScope()
     var verdict by remember { mutableStateOf(store.benchmark()) }
     var ask by remember { mutableStateOf(false) }
+    var askBeats by remember { mutableStateOf(false) }
+    var askNode by remember { mutableStateOf(false) }
     var running by remember { mutableStateOf(false) }
     var refused by remember { mutableStateOf<FoliaBenchRecord?>(null) }
 
     fun request(next: Boolean) {
         if (!next) {
             store.setEnabled(false)
+            node.disable()
             onNotice(t("已关闭 · 横屏仍使用 ZMusic 播放页"))
             return
         }
@@ -68,6 +79,40 @@ fun FoliaSupportSettingsPage(
                 onNotice(t("已开启 · 横屏使用 Folia 播放页"))
             }
             else -> refused = saved
+        }
+    }
+
+    fun requestBeats(next: Boolean) {
+        if (!enabled) {
+            onNotice(t("先开启 Folia 支持"))
+            return
+        }
+        if (!next) {
+            askBeats = false
+            store.setBeats(false)
+            onNotice(t("已关闭节拍支持"))
+            return
+        }
+        askBeats = true
+    }
+
+    fun requestMods(next: Boolean) {
+        if (!enabled) {
+            onNotice(t("先开启 Folia 支持"))
+            return
+        }
+        if (!next) {
+            node.disable()
+            onNotice(t("已关闭模组支持"))
+            return
+        }
+        scope.launch {
+            if (node.installed()) {
+                node.enableInstalled()
+                onNotice(t("已开启模组支持"))
+            } else {
+                askNode = true
+            }
         }
     }
 
@@ -142,6 +187,93 @@ fun FoliaSupportSettingsPage(
                     colors = switchColors,
                 )
             }
+            Spacer(Modifier.height(12.dp))
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .wallpaperItemChrome(RoundedCornerShape(16.dp))
+                    .clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null,
+                        onClick = { requestBeats(!beats) },
+                    )
+                    .padding(horizontal = 16.dp, vertical = 14.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column(Modifier.weight(1f)) {
+                    Text(
+                        text = t("节拍支持"),
+                        style = TextStyle(
+                            color = MainPalette.Ink,
+                            fontSize = 15.sp,
+                            fontWeight = FontWeight.SemiBold,
+                        ),
+                    )
+                    Text(
+                        text = when {
+                            !enabled -> t("先开启 Folia 支持")
+                            beats -> t("后台拆歌，节拍好了再接到画面上")
+                            else -> t("关闭 · 画面只跟随频谱")
+                        },
+                        style = TextStyle(
+                            color = MainPalette.Secondary,
+                            fontSize = 12.sp,
+                            lineHeight = 16.sp,
+                        ),
+                    )
+                }
+                Switch(
+                    checked = beats,
+                    onCheckedChange = { requestBeats(it) },
+                    enabled = enabled,
+                    colors = switchColors,
+                )
+            }
+            Spacer(Modifier.height(12.dp))
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .wallpaperItemChrome(RoundedCornerShape(16.dp))
+                    .clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null,
+                        enabled = enabled,
+                        onClick = { requestMods(!(nodeUi.ready || nodeUi.downloading)) },
+                    )
+                    .padding(horizontal = 16.dp, vertical = 14.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column(Modifier.weight(1f)) {
+                    Text(
+                        text = t("模组支持"),
+                        style = TextStyle(
+                            color = MainPalette.Ink,
+                            fontSize = 15.sp,
+                            fontWeight = FontWeight.SemiBold,
+                        ),
+                    )
+                    Text(
+                        text = when {
+                            !enabled -> t("先开启 Folia 支持")
+                            nodeUi.downloading -> t("正在下载 Node.js… %s%%", nodeUi.percent)
+                            nodeUi.ready -> t("已安装 Node.js %s", com.kite.zmusic.data.FoliaNodeRuntime.VERSION)
+                            !nodeUi.error.isNullOrBlank() -> nodeUi.error.orEmpty()
+                            else -> t("关闭 · 带主进程的模组需要 Node.js")
+                        },
+                        style = TextStyle(
+                            color = MainPalette.Secondary,
+                            fontSize = 12.sp,
+                            lineHeight = 16.sp,
+                        ),
+                    )
+                }
+                Switch(
+                    checked = nodeUi.ready || nodeUi.downloading,
+                    onCheckedChange = { requestMods(it) },
+                    enabled = enabled,
+                    colors = switchColors,
+                )
+            }
         }
 
         if (ask) {
@@ -155,6 +287,31 @@ fun FoliaSupportSettingsPage(
                     running = true
                 },
                 onDismiss = { ask = false },
+            )
+        }
+        if (askBeats) {
+            GlassAlertDialog(
+                title = t("开启节拍支持"),
+                message = t("横屏 Folia 会在后台拆当前这首和后面几首。整首解码，发热和耗电会上去，页面开着就会一直拆。播放不会停，画面先跟着频谱，节拍好了再接上。"),
+                confirmLabel = t("开启"),
+                onConfirm = {
+                    askBeats = false
+                    store.setBeats(true)
+                    onNotice(t("已开启节拍支持"))
+                },
+                onDismiss = { askBeats = false },
+            )
+        }
+        if (askNode) {
+            GlassAlertDialog(
+                title = t("开启模组支持"),
+                message = t("需要把 Node.js %s 下载到本应用里，大约 40MB。下完会校验并试运行。已经有同一版本就直接打开，不会重复下载。关掉开关不会删掉它。", com.kite.zmusic.data.FoliaNodeRuntime.VERSION),
+                confirmLabel = t("下载并开启"),
+                onConfirm = {
+                    askNode = false
+                    node.startDownload()
+                },
+                onDismiss = { askNode = false },
             )
         }
         if (refused != null) {

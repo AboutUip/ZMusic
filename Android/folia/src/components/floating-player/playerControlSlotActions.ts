@@ -1,4 +1,4 @@
-import { Captions, ChartBar, Crosshair, Heart, LayoutGrid, ListMusic, PanelsTopLeft, Pin, Repeat, Shuffle, SkipBack, SkipForward, Star, Timer, Volume2 } from 'lucide-react';
+import { Captions, ChartBar, Crosshair, Heart, LayoutGrid, ListMusic, ListOrdered, PanelsTopLeft, Pin, Repeat, Repeat1, Shuffle, SkipBack, SkipForward, Star, Timer, Volume2 } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import type { PlayerControlSlotActionId } from '../../types/playerControlSlots';
 import { noteLoopButtonPress } from '../../services/ponder/loopShuffleHint';
@@ -27,6 +27,14 @@ export type PlayerControlSlotContext = {
     canShuffle: boolean;
     /** 随机正在生效。ZMusic 的随机是播放模式，按钮要亮着；Folia 自己的「打乱一次」不传。 */
     shuffleActive?: boolean;
+    /**
+     * ZMusic 的播放模式。传了之后，最右侧这个槽不再打乱队列，
+     * 而是按原生顺序轮换：列表循环 → 单曲循环 → 随机 → 列表循环。
+     * 私人漫游 / 心动没有随机；顺序播放不绕回列表，图标也不画循环。
+     */
+    zmusicPlaybackMode?: 'ORDER' | 'REPEAT_ONE' | 'SHUFFLE';
+    zmusicRadio?: boolean;
+    onCycleZmusicMode?: () => void;
     onLike: () => void;
     isLiked: boolean;
     likeDisabled: boolean;
@@ -144,7 +152,27 @@ export const resolvePlayerControlSlot = (
                 onActivate: context.onNext,
                 labelKey: 'options.playerControlSlotAction_next',
             };
-        case 'shuffle':
+        case 'shuffle': {
+            const mode = context.zmusicPlaybackMode;
+            if (mode) {
+                const sequential = context.zmusicRadio === true && mode === 'ORDER';
+                const icon = mode === 'SHUFFLE' ? Shuffle : mode === 'REPEAT_ONE' ? Repeat1 : sequential ? ListOrdered : Repeat;
+                const labelKey = mode === 'SHUFFLE'
+                    ? 'options.playerControlSlotAction_shuffle'
+                    : mode === 'REPEAT_ONE'
+                        ? 'player.loopOne'
+                        : sequential
+                            ? 'player.playOrder'
+                            : 'player.loopAll';
+                return {
+                    icon,
+                    filled: false,
+                    active: true,
+                    disabled: false,
+                    onActivate: () => context.onCycleZmusicMode?.(),
+                    labelKey,
+                };
+            }
             return {
                 icon: Shuffle,
                 filled: false,
@@ -153,6 +181,7 @@ export const resolvePlayerControlSlot = (
                 onActivate: context.onShuffle,
                 labelKey: 'options.playerControlSlotAction_shuffle',
             };
+        }
         case 'like':
             return {
                 icon: Heart,

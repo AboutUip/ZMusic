@@ -65,73 +65,47 @@
     max-width: calc(100vw - 2 * var(--dock-capsule-right));
 }
 
-/* 紧凑胶囊的形态切换（FloatingPlayerControls 的 compactPhase）：胶囊已经是最终尺寸，clip-path 从底边往上
-   露出来（open）、快捷行那一截往上长（grow）、收起时往下收（close）。只在切换那一下重绘，不缩放、不重排，
-   最下一行离底边的距离两种形态一样，全程不动。56 是收起的高度。
-   收起的时长要和 FloatingPlayerControls 的 COMPACT_CLOSE_MS 一致。 */
-.compact-capsule[data-compact-phase='open'] {
-    animation: compact-capsule-open 420ms var(--dock-ease);
+/* 宽屏胶囊的宽度和内边距跟着 --capsule-expand（0 收起，1 展开）走，由 CapsuleMorph 每一帧写上。
+   收起公式和原来的 COLLAPSED_WIDTH_CLASS 一致：窄屏 80% + 0.2×加宽，md 起 60% + 0.4×加宽，展开落到 100%。
+   不走 framer 的 layout 缩放，进度条的宽度是真的在变。 */
+.capsule-width {
+    width: min(100%, calc(
+        (80% + 20% * var(--capsule-expand, 0))
+        + var(--folium-player-bar-extra, 0px) * 0.2 * (1 - var(--capsule-expand, 0))
+    ));
 }
 
-.compact-capsule[data-compact-phase='grow'] {
-    animation: compact-capsule-grow 340ms var(--dock-ease);
+.capsule-pad {
+    padding-block: calc(8px + 4px * var(--capsule-expand, 0));
+    padding-inline: calc(16px - 4px * var(--capsule-expand, 0));
 }
 
-.compact-capsule[data-compact-phase='close'] {
-    animation: compact-capsule-close 280ms var(--dock-ease-in-out) forwards;
+@media (min-width: 768px) {
+    .capsule-width {
+        width: min(100%, calc(
+            (60% + 40% * var(--capsule-expand, 0))
+            + var(--folium-player-bar-extra, 0px) * 0.4 * (1 - var(--capsule-expand, 0))
+        ));
+    }
 }
 
-/* 裁切露出来的内容不是一刀切出来的：标题行、进度行、快捷行（compact-reveal）比裁切晚 40ms 淡入、上浮 8px；
-   快捷行单独长出来（grow）时只有它动。收起时它们先淡出，裁切再往下收。 */
-.compact-capsule[data-compact-phase='open'] .compact-reveal,
-.compact-capsule[data-compact-phase='grow'] .compact-reveal-quick {
-    animation: compact-reveal 360ms var(--dock-ease) 40ms both;
+/* 收起端是歌名下的细线时，同一颗进度条把时间收成 0 宽、轨道收到 3px。展开时回到默认的 6px 轨道和 2rem 时间。 */
+.capsule-morph.is-from-line [data-folium-part='progress.root'] {
+    gap: calc(var(--capsule-expand, 1) * 0.75rem);
 }
 
-.compact-capsule[data-compact-phase='close'] .compact-reveal,
-.compact-capsule[data-compact-phase='close'] .compact-swap {
-    animation: compact-conceal 180ms ease-in forwards;
+.capsule-morph.is-from-line [data-folium-part='progress.time'],
+.capsule-morph.is-from-line [data-folium-part='progress.duration'] {
+    width: calc(var(--capsule-expand, 1) * 2rem);
+    height: calc(var(--capsule-expand, 1) * 15px);
+    line-height: calc(var(--capsule-expand, 1) * 15px);
+    font-size: calc(var(--capsule-expand, 1) * 10px);
+    opacity: var(--capsule-expand, 1);
+    overflow: hidden;
 }
 
-/* 最下一行中间那一块（收起时的歌名、展开时的两个槽位）换的时候淡入，不瞬间替换。 */
-.compact-swap {
-    animation: compact-swap-in 280ms var(--dock-ease) both;
-}
-
-@keyframes compact-reveal {
-    from { opacity: 0; translate: 0 8px; }
-    to { opacity: 1; translate: 0 0; }
-}
-
-@keyframes compact-conceal {
-    to { opacity: 0; translate: 0 4px; }
-}
-
-@keyframes compact-swap-in {
-    from { opacity: 0; }
-    to { opacity: 1; }
-}
-
-@keyframes compact-capsule-open {
-    from { clip-path: inset(calc(100% - 56px) 0 0 0 round 28px); }
-    to { clip-path: inset(0 0 0 0 round 28px); }
-}
-
-@keyframes compact-capsule-grow {
-    from { clip-path: inset(var(--compact-quick-h, 53px) 0 0 0 round 28px); }
-    to { clip-path: inset(0 0 0 0 round 28px); }
-}
-
-@keyframes compact-capsule-close {
-    from { clip-path: inset(0 0 0 0 round 28px); }
-    to { clip-path: inset(calc(100% - 56px) 0 0 0 round 28px); }
-}
-
-:root[data-reduce-motion~='uiMicroMotion'] .compact-capsule,
-:root[data-reduce-motion~='uiMicroMotion'] .compact-capsule .compact-reveal,
-:root[data-reduce-motion~='uiMicroMotion'] .compact-capsule .compact-reveal-quick,
-:root[data-reduce-motion~='uiMicroMotion'] .compact-capsule .compact-swap {
-    animation: none;
+.capsule-morph.is-from-line [data-folium-part='progress.track'] {
+    height: calc(3px + 3px * var(--capsule-expand, 1));
 }
 
 /* 960–1119：桌面布局，但胶囊展开（480）会碰到卡片。卡片限宽 240，收起的胶囊就碰不到；展开时卡片淡出让位。

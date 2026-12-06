@@ -3,6 +3,8 @@ package com.kite.zmusic
 import android.app.Application
 import android.content.Context
 import android.content.res.Configuration
+import android.util.Log
+import com.kite.zmusic.debug.LogCollectController
 import com.kite.zmusic.data.LanguageStore
 import com.kite.zmusic.data.AlbumCollectionRepository
 import com.kite.zmusic.data.AlbumTracksCache
@@ -73,6 +75,7 @@ class ZMusicApplication : Application() {
     val audioOutputController get() = container.audioOutputController
     val persistentPlaybackStore: PersistentPlaybackStore get() = container.persistentPlaybackStore
     val foliaSupportStore: FoliaSupportStore get() = container.foliaSupportStore
+    val foliaNodeCoordinator get() = container.foliaNodeCoordinator
     val privacyStore get() = container.privacyStore
     val predictiveBackStore get() = container.predictiveBackStore
     val landscapeModeStore get() = container.landscapeModeStore
@@ -138,6 +141,16 @@ class ZMusicApplication : Application() {
     private lateinit var lyricOverlayController: LyricOverlayController
     internal val appScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
 
+    private fun isLogCollectProcess(): Boolean = getProcessName().endsWith(":logcollect")
+
+    private fun installCrashLog() {
+        val previous = Thread.getDefaultUncaughtExceptionHandler()
+        Thread.setDefaultUncaughtExceptionHandler { thread, error ->
+            Log.e("ZMusic", "FATAL ${thread.name}", error)
+            previous?.uncaughtException(thread, error)
+        }
+    }
+
     override fun attachBaseContext(base: Context) {
         val language = LanguageStore.peek(base)
         I18n.setLanguage(language)
@@ -146,6 +159,9 @@ class ZMusicApplication : Application() {
 
     override fun onCreate() {
         super.onCreate()
+        if (isLogCollectProcess()) return
+        installCrashLog()
+        LogCollectController.recover(this)
         container = AppContainer(this)
         I18n.install(this, languageStore.current())
         I18n.applyToApp(languageStore.current())

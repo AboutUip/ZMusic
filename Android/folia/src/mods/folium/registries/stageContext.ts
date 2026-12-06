@@ -16,8 +16,9 @@ import { resolveSingleTrackSubtitleMode } from '@/utils/lyrics/alternateText';
 //   - everything that changes while a song plays (line index, pause, themes,
 //     cover, display settings, mod settings, surface, duration) is a getter, and
 //     `onChange` announces the change.
-// Putting a per-line value into the snapshot would dispose and remount the
-// content on every lyric line.
+// Lyrics compare by content, not by array identity: a host that builds a fresh
+// array of the same lines on each render must not remount. Putting the current
+// line index into the snapshot would dispose and remount on every lyric line.
 
 export interface FoliumStageInputs {
     lines: Line[];
@@ -82,6 +83,27 @@ const sameDisplay = (left: FoliumDisplay, right: FoliumDisplay) => (
     (Object.keys(left) as (keyof FoliumDisplay)[]).every((key) => left[key] === right[key])
 );
 
+/** 同一份歌词的新数组不算换歌。换了句数、时间或字，舞台才拆掉重挂。 */
+const sameLyricLines = (left: Line[], right: Line[]): boolean => {
+    if (left === right) return true;
+    if (left.length !== right.length) return false;
+    for (let index = 0; index < left.length; index += 1) {
+        const a = left[index];
+        const b = right[index];
+        if (a.startTime !== b.startTime || a.endTime !== b.endTime || a.fullText !== b.fullText) return false;
+        if (a.translation !== b.translation || a.romanization !== b.romanization) return false;
+        const aw = a.words;
+        const bw = b.words;
+        if (aw.length !== bw.length) return false;
+        for (let word = 0; word < aw.length; word += 1) {
+            if (aw[word].text !== bw[word].text || aw[word].startTime !== bw[word].startTime || aw[word].endTime !== bw[word].endTime) {
+                return false;
+            }
+        }
+    }
+    return true;
+};
+
 /** Caches a theme projection per (theme, daylight) identity so per-frame reads allocate nothing. */
 const createThemeReader = () => {
     const cache = { source: null as Theme | null, daylight: false, value: Object.freeze(toFoliumTheme(null, false)) as FoliumTheme };
@@ -101,6 +123,9 @@ export const useFoliumStageContext = (inputs: FoliumStageInputs): FoliumHostCont
     const listeners = useFoliumListeners('stage subscriber');
 
     const { lines, songTitle, songArtist, songAlbum, staticMode, currentLineIndex, settings, currentTime, isPreview } = inputs;
+    const stableLinesRef = useRef(lines);
+    if (!sameLyricLines(stableLinesRef.current, lines)) stableLinesRef.current = lines;
+    const stableLines = stableLinesRef.current;
     const staticLineIndex = staticMode ? currentLineIndex : null;
     const seed = inputs.seed === null || inputs.seed === undefined ? null : String(inputs.seed);
 
@@ -116,7 +141,7 @@ export const useFoliumStageContext = (inputs: FoliumStageInputs): FoliumHostCont
         const readTheme = createThemeReader();
         const readSubtitleTheme = createThemeReader();
         return Object.freeze({
-            lines: toFoliumLines(lines),
+            lines: toFoliumLines(stableLines),
             song: toFoliumSongFromMeta(songTitle, songArtist, songAlbum),
             staticMode,
             staticLineIndex,
@@ -143,7 +168,7 @@ export const useFoliumStageContext = (inputs: FoliumStageInputs): FoliumHostCont
             subscribe: listeners.subscribe,
             audio: createFoliumAudio(() => inputsRef.current.audio ?? NO_AUDIO),
         });
-    }, [lines, songTitle, songArtist, songAlbum, staticMode, staticLineIndex, seed, isPreview, currentTime]);
+    }, [stableLines, songTitle, songArtist, songAlbum, staticMode, staticLineIndex, seed, isPreview, currentTime]);
 
     const { paused, theme, isDaylight, subtitleTheme, coverUrl, duration } = inputs;
     const { transparent, hostBackground } = inputs.surface;

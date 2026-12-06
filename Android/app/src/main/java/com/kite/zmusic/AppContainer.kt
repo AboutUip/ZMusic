@@ -9,6 +9,8 @@ import com.kite.zmusic.data.AudioOutputStore
 import com.kite.zmusic.data.LyricOverlayStore
 import com.kite.zmusic.data.LyricRenderStore
 import com.kite.zmusic.data.PersistentPlaybackStore
+import com.kite.zmusic.data.FoliaNodeCoordinator
+import com.kite.zmusic.data.FoliaNodeRuntime
 import com.kite.zmusic.data.FoliaSupportStore
 import com.kite.zmusic.data.PrivacyStore
 import com.kite.zmusic.data.IgnoreStatusBarStore
@@ -213,6 +215,12 @@ class AppContainer(app: Application) {
         onUserId = { uid -> playlistCollectionRepository.setSelfUserId(uid) },
     )
     val islandNoticeCenter = IslandNoticeCenter()
+    val foliaNodeCoordinator = FoliaNodeCoordinator(
+        http = httpClient,
+        notices = islandNoticeCenter,
+        store = foliaSupportStore,
+        runtime = FoliaNodeRuntime(app),
+    )
     private val communityXaiop = CommunityXaiopClient(
         xaiop,
         communityServerStore,

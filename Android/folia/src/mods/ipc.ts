@@ -25,9 +25,18 @@ import type {
 // degrades to a safe fallback on the web build so the panel stays renderable
 // even when no Electron bridge exists (the UI then shows a desktop-only hint).
 
-const bridge = (): NonNullable<typeof window.electron>['mods'] => window.electron?.mods;
+type FoliumModsBridge = NonNullable<typeof window.electron>['mods'];
 
-export const isModsBridgeAvailable = (): boolean => Boolean(window.electron?.mods);
+declare global {
+    interface Window {
+        /** Android host shim. Desktop keeps using window.electron.mods. */
+        __zmusicFoliumMods?: NonNullable<Window['electron']>['mods'];
+    }
+}
+
+const bridge = (): FoliumModsBridge | undefined => window.electron?.mods ?? window.__zmusicFoliumMods;
+
+export const isModsBridgeAvailable = (): boolean => Boolean(bridge());
 
 const EMPTY_PAYLOAD: ModsListPayload = {
     mods: [],

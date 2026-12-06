@@ -12,7 +12,8 @@ import { createExploreLayout } from './exploreLayout';
 import { useWallCameraPan, type LatticeCamera } from '../../wall/useWallCameraPan';
 import { useLatticePosterSelection } from './useLatticePosterSelection';
 import { useWallKeyboardFocus } from './useWallKeyboardFocus';
-import { useWallPointerPan } from '../../wall/useWallPointerPan';
+import { useWallPointerPan, WALL_PINCH_SCALE_MIN } from '../../wall/useWallPointerPan';
+import { noteWallCameraMotion } from '../../wall/wallCameraMotion';
 import { formatWorldTransform } from '../../wall/wallView';
 import { resolveCoverSizeStep } from '../../../utils/coverUrl';
 import type { LatticeTile } from './latticeModel';
@@ -137,7 +138,14 @@ export default function PosterWall({
     const devicePixelRatio = useDevicePixelRatio();
     devicePixelRatioRef.current = devicePixelRatio;
     const pixelScale = cameraScale * devicePixelRatio;
+    const pinchingRef = useRef(false);
+    // className 在提交时会盖掉命令式加上的 is-pinching。绘制前按标记补回去，捏合全程保持 will-change。
+    useLayoutEffect(() => {
+        worldRef.current?.classList.toggle('is-pinching', pinchingRef.current);
+    });
     const publishArtworkScale = useCallback((scale: number) => {
+        // 捏合途中倍数连续变。等松手再换封面档，否则每一档都是一次全墙重渲染。
+        if (pinchingRef.current) return;
         const step = resolveCoverSizeStep(CELL_SIZE * scale * devicePixelRatioRef.current);
         if (step === artworkStepRef.current) return;
         artworkStepRef.current = step;
@@ -164,6 +172,7 @@ export default function PosterWall({
     }, []);
 
     const applyCamera = useCallback((next: LatticeCamera, updateBounds = false) => {
+        noteWallCameraMotion();
         cameraRef.current = next;
         if (worldRef.current) {
             worldRef.current.style.transform = formatWorldTransform(next.x, next.y, next.scale);
@@ -219,6 +228,48 @@ export default function PosterWall({
             return mergedArea > destinationArea * MAX_RESERVED_VIEWPORTS ? destination : merged;
         });
     }, []);
+
+    // 手势开始时一次铺开。再大就保持现状：中途挂上几百张海报，按下的那一帧会比露一点空白更卡。
+    const GESTURE_RESERVE_AREA = 4;
+    const reserveGestureArea = useCallback((extra: Bounds) => {
+        setBounds(current => {
+            const merged = {
+                left: Math.min(current.left, extra.left),
+                right: Math.max(current.right, extra.right),
+                top: Math.min(current.top, extra.top),
+                bottom: Math.max(current.bottom, extra.bottom),
+            };
+            const currentArea = Math.max(1, (current.right - current.left) * (current.bottom - current.top));
+            const mergedArea = (merged.right - merged.left) * (merged.bottom - merged.top);
+            return mergedArea > currentArea * GESTURE_RESERVE_AREA ? current : merged;
+        });
+    }, []);
+    const reserveGesture = useCallback((kind: 'pan' | 'pinch') => {
+        const camera = cameraRef.current;
+        const view = viewportRef.current;
+        if (view.width <= 0 || view.height <= 0 || camera.scale <= 0) return;
+        if (kind === 'pinch') {
+            const centerX = (view.width / 2 - camera.x) / camera.scale;
+            const centerY = (view.height / 2 - camera.y) / camera.scale;
+            const halfW = view.width / (2 * WALL_PINCH_SCALE_MIN);
+            const halfH = view.height / (2 * WALL_PINCH_SCALE_MIN);
+            reserveGestureArea({
+                left: centerX - halfW,
+                right: centerX + halfW,
+                top: centerY - halfH,
+                bottom: centerY + halfH,
+            });
+            return;
+        }
+        const pad = Math.min(view.width, view.height) / camera.scale;
+        const visible = getWorldBounds(camera, view);
+        reserveGestureArea({
+            left: visible.left - pad,
+            right: visible.right + pad,
+            top: visible.top - pad,
+            bottom: visible.bottom + pad,
+        });
+    }, [reserveGestureArea]);
 
     const { panTo, stopPan, animationRef } = useWallCameraPan({ cameraRef, viewportRef, reducedMotion, applyCamera, reserveBounds });
     const wallSections = useWallSections({ layout: wallLayout, cameraRef, viewportRef, animationRef, panTo, corner: CAMERA_HOME });
@@ -296,7 +347,12 @@ export default function PosterWall({
         getWorldBounds,
         viewportRef,
         onUserScale: () => { userScaledRef.current = true; },
-        onPinchActive: active => worldRef.current?.classList.toggle('is-pinching', active),
+        onPinchActive: active => {
+            pinchingRef.current = active;
+            worldRef.current?.classList.toggle('is-pinching', active);
+        },
+        onGestureReserve: reserveGesture,
+        deferCullWhileDragging: true,
     });
 
     // Only the block holding the open card is re-geared; every other poster keeps its base rect.
@@ -465,7 +521,7 @@ export default function PosterWall({
                             part={heading.part + 1}
                             parts={heading.parts}
                             entranceDelay={getEntranceDelay(heading)}
-                            mountsInPlace={!hasDrawnRef.current}
+                            mountsInPlace={entranceDone || !hasDrawnRef.current}
                             getExitDelay={getExitDelay}
                             reducedMotion={reducedMotion}
                         />
@@ -487,7 +543,8 @@ export default function PosterWall({
                             pixelScale={pixelScale}
                             expandedSize={EXPANDED_SIZE}
                             entranceDelay={getEntranceDelay(rect)}
-                            mountsInPlace={!hasDrawnRef.current}
+                            mountsInPlace={entranceDone || !hasDrawnRef.current}
+                            settleLayout={entranceDone}
                             getExitDelay={getExitDelay}
                             handoff={handoff.getPosterHandoff(instance.instanceId, rect)}
                             expanded={expanded}

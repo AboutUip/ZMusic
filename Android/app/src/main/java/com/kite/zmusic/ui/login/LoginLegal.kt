@@ -81,7 +81,7 @@ private fun loginLegalSections(kind: LoginLegalKind): List<LegalSection> = when 
     LoginLegalKind.Terms -> listOf(
         LegalSection(
             heading = t("开源与作者"),
-            body = t("ZMusic 以 GNU GPL-2.0 协议开源。使用、复制、修改或再分发本软件时，必须遵守该开源协议，保留许可证文本与版权声明，不得剥离开源义务。\n\n") +
+            body = t("ZMusic 以 GNU AGPL-3.0 协议开源。使用、复制、修改或再分发本软件时，必须遵守该开源协议，保留许可证文本与版权声明，不得剥离开源义务。若修改后通过计算机网络让用户远程交互，还须提供对应源码。\n\n") +
                 t("作者为小萱baibai。请尊重作者的署名、劳动与本项目的原创性。"),
         ),
         LegalSection(

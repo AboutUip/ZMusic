@@ -7,7 +7,7 @@
   "engine": {
     "min": 100
   },
-  "description": "调试开启时由宿主从 Dock 打开的引擎调优页。",
+  "description": "调试开启时由宿主从 Dock 打开的引擎调试页。",
   "author": "ZMusic",
   "capabilities": ["ui", "theme", "look", "player"],
   "signatures": []

@@ -101,6 +101,10 @@
             android:name=".recognize.RecognizeListenService"
             android:exported="false"
             android:foregroundServiceType="microphone" />
+        <service
+            android:name=".debug.LogCollectService"
+            android:exported="false"
+            android:process=":logcollect" />
         <provider
             android:name="androidx.core.content.FileProvider"
             android:authorities="${applicationId}.fileprovider"

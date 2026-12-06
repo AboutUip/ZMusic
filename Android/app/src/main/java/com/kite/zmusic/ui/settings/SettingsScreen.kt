@@ -257,6 +257,9 @@ fun SettingsScreen(
     val foliaSupportStore = remember {
         (context.applicationContext as ZMusicApplication).foliaSupportStore
     }
+    val foliaNodeCoordinator = remember {
+        (context.applicationContext as ZMusicApplication).foliaNodeCoordinator
+    }
     val foliaSupport by foliaSupportStore.enabled.collectAsStateWithLifecycle()
     val foliaVisible = remember { MutableTransitionState(false) }
     val privacyStore = remember {
@@ -1037,6 +1040,7 @@ fun SettingsScreen(
             FoliaSupportSettingsPage(
                 enabled = foliaSupport,
                 store = foliaSupportStore,
+                node = foliaNodeCoordinator,
                 onNotice = { context.showIslandNotice(it) },
                 contentBottomInset = contentBottomInset,
                 modifier = Modifier.fillMaxSize(),
@@ -1959,7 +1963,7 @@ private fun AboutPage(
                 t("版本") to version,
                 t("插件引擎") to PluginEngineVersion.DISPLAY,
                 t("开发者") to t("小萱baibai"),
-                t("开源协议") to "GNU GPL-2.0",
+                t("开源协议") to "GNU AGPL-3.0",
             ),
         )
         Spacer(Modifier.height(22.dp))

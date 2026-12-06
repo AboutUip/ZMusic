@@ -48,7 +48,7 @@ internal fun aboutLegalSections(kind: AboutLegalKind): List<AboutLegalSection> =
     AboutLegalKind.Terms -> listOf(
         AboutLegalSection(
             heading = t("开源与作者"),
-            body = t("ZMusic 以 GNU 通用公共许可证第 2 版（GPL-2.0）开源。你可以使用、复制、修改和再分发本软件，但必须完整保留许可证文本、版权声明与开源义务，不得将本软件闭源化，也不得剥离作者署名。\n\n") +
+            body = t("ZMusic 以 GNU Affero 通用公共许可证第 3 版（AGPL-3.0）开源。你可以使用、复制、修改和再分发本软件，但必须完整保留许可证文本、版权声明与开源义务。若你修改本软件，并通过计算机网络让用户与之远程交互，还须向这些用户提供对应源码。不得将本软件闭源化，也不得剥离作者署名。\n\n") +
                 t("ZMusic 的作者是小萱baibai。请尊重他的署名、劳动与本项目的原创性。引用、二次开发或再分发时，应清晰标明来源。"),
         ),
         AboutLegalSection(
@@ -105,17 +105,17 @@ internal fun aboutLegalSections(kind: AboutLegalKind): List<AboutLegalSection> =
     AboutLegalKind.License -> listOf(
         AboutLegalSection(
             heading = t("本软件许可证"),
-            body = t("ZMusic 的原创源码以 GNU 通用公共许可证第 2 版（GPL-2.0）授权。你可以运行、研究、复制、修改并再分发本软件，但必须完整保留许可证文本、版权声明与相应的开源义务。将本软件闭源化、剥离作者署名，或在未遵守 GPL-2.0 的情况下再分发，均不被允许。\n\n") +
+            body = t("ZMusic 的原创源码以 GNU Affero 通用公共许可证第 3 版（AGPL-3.0）授权。你可以运行、研究、复制、修改并再分发本软件，但必须完整保留许可证文本、版权声明与相应的开源义务。若你修改本软件，并通过计算机网络让用户与之远程交互，还须向这些用户提供对应源码。将本软件闭源化、剥离作者署名，或在未遵守 AGPL-3.0 的情况下再分发，均不被允许。\n\n") +
                 t("ZMusic 的作者是小萱baibai。二次开发、引用或再分发时，应清晰标明来源。\n\n") +
                 t("对应源码要约：本应用二进制所对应的源码公布于 https://github.com/AboutUip/ZMusic 。若你再分发修改后的二进制，须自行提供对应源码的获取方式。"),
         ),
         AboutLegalSection(
             heading = t("完整文本"),
-            body = t("GPL-2.0 的完整法律文本以本项目源码仓库中的 LICENSE 文件为准，并写入本应用发行包内的第三方声明文件（assets/legal/NOTICES.txt）。本页摘要便于阅读，不替代完整许可证。若摘要与完整文本冲突，以完整许可证为准。"),
+            body = t("AGPL-3.0 的完整法律文本以本项目源码仓库中的 LICENSE 文件为准，并写入本应用发行包内的第三方声明文件（assets/legal/NOTICES.txt）。本页摘要便于阅读，不替代完整许可证。若摘要与完整文本冲突，以完整许可证为准。"),
         ),
         AboutLegalSection(
             heading = t("第三方如何授权"),
-            body = t("发行包中的第三方开源组件仍按其原许可证授权，本应用不会把它们改成 GPL-2.0。使用或再分发本应用时，你须同时遵守这些许可证。\n\n") +
+            body = t("发行包中的第三方开源组件仍按其原许可证授权，本应用不会把它们改成 AGPL-3.0。使用或再分发本应用时，你须同时遵守这些许可证。\n\n") +
                 t("Android 打包时可能省略依赖中重复的 META-INF/LICENSE 与 NOTICE 文件，以免合并冲突。相应的许可证全文、版权声明与致谢已集中写入上述 NOTICES.txt，并在本页列出组件清单。下列名称仅用于识别组件，不代表其权利人与本项目存在合作、赞助或背书关系。"),
         ),
         AboutLegalSection(
@@ -140,7 +140,7 @@ internal fun aboutLegalSections(kind: AboutLegalKind): List<AboutLegalSection> =
         ),
         AboutLegalSection(
             heading = t("声明更新"),
-            body = t("作者可能随依赖或许可证变化更新本说明与 NOTICES.txt。继续使用即视为你了解更新后的内容。完整义务仍以 GPL-2.0、各第三方许可证原文及发行包内 NOTICES.txt 为准。"),
+            body = t("作者可能随依赖或许可证变化更新本说明与 NOTICES.txt。继续使用即视为你了解更新后的内容。完整义务仍以 AGPL-3.0、各第三方许可证原文及发行包内 NOTICES.txt 为准。"),
         ),
     )
     AboutLegalKind.Official -> listOf(
