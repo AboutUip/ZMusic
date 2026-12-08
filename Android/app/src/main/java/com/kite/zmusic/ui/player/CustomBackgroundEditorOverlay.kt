@@ -1,6 +1,7 @@
 package com.kite.zmusic.ui.player
 
 import android.content.Context
+import com.kite.zmusic.ui.plugin.PluginSurfaceSlot
 import android.graphics.BitmapFactory
 import android.net.Uri
 import androidx.activity.compose.BackHandler
@@ -313,11 +314,11 @@ fun CustomBackgroundEditorOverlay(
         disabledInactiveTrackColor = Color.White.copy(alpha = 0.08f),
     )
 
-    Box(
-        modifier
-            .fillMaxSize()
-            .graphicsLayer { alpha = t },
+    PluginSurfaceSlot(
+        id = "sheet/player.background",
+        modifier = modifier.fillMaxSize().graphicsLayer { alpha = t },
     ) {
+    Box(Modifier.fillMaxSize()) {
         // 全屏沉浸：不避让系统栏；半透明底
         Box(
             Modifier
@@ -383,6 +384,7 @@ fun CustomBackgroundEditorOverlay(
                         modifier = Modifier.padding(end = 8.dp),
                     )
                 }
+                PluginSurfaceSlot(id = "component/player.background.close") {
                 Text(
                     text = t("关闭"),
                     style = TextStyle(
@@ -396,6 +398,7 @@ fun CustomBackgroundEditorOverlay(
                         .clickable(onClick = onDismiss)
                         .padding(horizontal = 12.dp, vertical = 8.dp),
                 )
+                }
             }
 
             Spacer(Modifier.height(10.dp))
@@ -412,10 +415,13 @@ fun CustomBackgroundEditorOverlay(
                         animationSpec = tween(280, easing = FastOutSlowInEasing),
                         label = "bgChip$i",
                     )
+                    PluginSurfaceSlot(
+                        id = "component/player.background.preset.${i + 1}",
+                        modifier = Modifier.weight(1f).height(44.dp),
+                    ) {
                     Box(
                         Modifier
-                            .weight(1f)
-                            .height(44.dp)
+                            .fillMaxSize()
                             .graphicsLayer {
                                 scaleX = 0.94f + 0.06f * selT
                                 scaleY = 0.94f + 0.06f * selT
@@ -464,6 +470,7 @@ fun CustomBackgroundEditorOverlay(
                             )
                         }
                     }
+                    }
                 }
             }
 
@@ -473,11 +480,15 @@ fun CustomBackgroundEditorOverlay(
                 Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
+                PluginSurfaceSlot(
+                    id = "component/player.background.upload",
+                    modifier = Modifier.weight(1f),
+                ) {
                 BgEditorActionButton(
                     label = if (editable) t("上传媒体") else t("已锁定"),
                     enabled = editable,
                     emphasize = true,
-                    modifier = Modifier.weight(1f),
+                    modifier = Modifier.fillMaxWidth(),
                     onClick = {
                         pickLauncher.launch(
                             PickVisualMediaRequest(
@@ -486,11 +497,16 @@ fun CustomBackgroundEditorOverlay(
                         )
                     },
                 )
+                }
+                PluginSurfaceSlot(
+                    id = "component/player.background.lock",
+                    modifier = Modifier.weight(1f),
+                ) {
                 BgEditorActionButton(
                     label = t("确定锁定"),
                     enabled = canConfirm,
                     emphasize = true,
-                    modifier = Modifier.weight(1f),
+                    modifier = Modifier.fillMaxWidth(),
                     onClick = {
                         val locked = draft.copy(
                             offsetX = draftOx,
@@ -502,11 +518,16 @@ fun CustomBackgroundEditorOverlay(
                         onPrefsChange(prefs.withBackgroundPresetAt(editIndex, locked, dynamicSelection))
                     },
                 )
+                }
+                PluginSurfaceSlot(
+                    id = "component/player.background.reset",
+                    modifier = Modifier.weight(1f),
+                ) {
                 BgEditorActionButton(
                     label = t("重置预设"),
                     enabled = canReset,
                     emphasize = false,
-                    modifier = Modifier.weight(1f),
+                    modifier = Modifier.fillMaxWidth(),
                     onClick = {
                         scope.launch {
                             withContext(Dispatchers.IO) {
@@ -520,6 +541,7 @@ fun CustomBackgroundEditorOverlay(
                         }
                     },
                 )
+                }
             }
 
             Column(
@@ -529,6 +551,7 @@ fun CustomBackgroundEditorOverlay(
                 // 始终占位：无图时禁用，避免显隐撑缩导致预览区跳动/错位
                 val slidersEnabled = editable && hasImage
                 BgSliderRow(
+                    surfaceId = "component/player.background.offset-x",
                     title = t("水平位置"),
                     value = draftOx,
                     valueRange = PlayerDisplayPrefs.BG_OFFSET_MIN..PlayerDisplayPrefs.BG_OFFSET_MAX,
@@ -538,6 +561,7 @@ fun CustomBackgroundEditorOverlay(
                     onValueChange = { draftOx = it },
                 )
                 BgSliderRow(
+                    surfaceId = "component/player.background.offset-y",
                     title = t("垂直位置"),
                     value = draftOy,
                     valueRange = PlayerDisplayPrefs.BG_OFFSET_MIN..PlayerDisplayPrefs.BG_OFFSET_MAX,
@@ -547,6 +571,7 @@ fun CustomBackgroundEditorOverlay(
                     onValueChange = { draftOy = it },
                 )
                 BgSliderRow(
+                    surfaceId = "component/player.background.scale",
                     title = t("缩放"),
                     value = draftScale,
                     valueRange = PlayerDisplayPrefs.BG_SCALE_MIN..PlayerDisplayPrefs.BG_SCALE_MAX,
@@ -560,6 +585,10 @@ fun CustomBackgroundEditorOverlay(
             Spacer(Modifier.height(12.dp))
 
             // ── 下方预览区：真机比例构图；横竖屏各自按播放页布局占位 ──
+            PluginSurfaceSlot(
+                id = "component/player.background.preview",
+                modifier = Modifier.weight(1f).fillMaxWidth(),
+            ) {
             if (landscape) {
                 LandscapeBackgroundPreview(
                     path = draft.imagePath.takeIf { it.isNotBlank() },
@@ -568,9 +597,7 @@ fun CustomBackgroundEditorOverlay(
                     scale = draftScale,
                     sampleTrack = sampleTrack,
                     displayPrefs = prefs,
-                    modifier = Modifier
-                        .weight(1f)
-                        .fillMaxWidth(),
+                    modifier = Modifier.fillMaxSize(),
                 )
             } else {
                 PortraitBackgroundPreview(
@@ -580,12 +607,12 @@ fun CustomBackgroundEditorOverlay(
                     scale = draftScale,
                     sampleTrack = sampleTrack,
                     displayPrefs = prefs,
-                    modifier = Modifier
-                        .weight(1f)
-                        .fillMaxWidth(),
+                    modifier = Modifier.fillMaxSize(),
                 )
             }
+            }
         }
+    }
     }
 }
 
@@ -633,6 +660,7 @@ private fun BgEditorActionButton(
 
 @Composable
 private fun BgSliderRow(
+    surfaceId: String,
     title: String,
     value: Float,
     valueRange: ClosedFloatingPointRange<Float>,
@@ -646,6 +674,7 @@ private fun BgSliderRow(
         animationSpec = tween(260),
         label = "bgSliderEn",
     )
+    PluginSurfaceSlot(id = surfaceId, modifier = Modifier.fillMaxWidth()) {
     Column(
         Modifier
             .fillMaxWidth()
@@ -681,6 +710,7 @@ private fun BgSliderRow(
             colors = colors,
             modifier = Modifier.height(28.dp),
         )
+    }
     }
 }
 

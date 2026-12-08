@@ -99,6 +99,8 @@ import com.kite.zmusic.ui.common.rememberPredictiveBackUi
 import com.kite.zmusic.ui.community.rememberCommunityLoginOpener
 import com.kite.zmusic.ui.icons.ZIcons
 import com.kite.zmusic.ui.main.LandscapeCoverEnter
+import com.kite.zmusic.ui.plugin.PluginRowSlots
+import com.kite.zmusic.ui.plugin.PluginSurfaceSlot
 import com.kite.zmusic.ui.main.LandscapeCoverExit
 import com.kite.zmusic.ui.main.MainPalette
 import com.kite.zmusic.ui.main.wallpaperItemChrome
@@ -163,8 +165,9 @@ fun CreativeWorkshopScreen(
         closeSearch()
     }
 
+    PluginSurfaceSlot(id = "route/creative-workshop", modifier = modifier.fillMaxSize()) {
     Box(
-        modifier
+        Modifier
             .fillMaxSize()
             .chromePage(),
     ) {
@@ -243,14 +246,20 @@ fun CreativeWorkshopScreen(
                     onBack = { closeDetail() },
                 )
                 if (id != null) {
-                    WorkshopDetailPage(
-                        pluginId = id,
-                        contentBottomInset = contentBottomInset,
-                        offline = offline,
-                    )
+                    PluginSurfaceSlot(
+                        id = "component/workshop.detail",
+                        modifier = Modifier.fillMaxSize(),
+                    ) {
+                        WorkshopDetailPage(
+                            pluginId = id,
+                            contentBottomInset = contentBottomInset,
+                            offline = offline,
+                        )
+                    }
                 }
             }
         }
+    }
     }
 }
 
@@ -376,6 +385,7 @@ private fun WorkshopCategoryRow(
     selected: String,
     onSelect: (String) -> Unit,
 ) {
+    PluginSurfaceSlot(id = "component/workshop.categories", modifier = Modifier.fillMaxWidth()) {
     Row(
         Modifier
             .fillMaxWidth()
@@ -406,6 +416,7 @@ private fun WorkshopCategoryRow(
                 ),
             )
         }
+    }
     }
 }
 
@@ -570,6 +581,7 @@ private fun WorkshopBrowseTab(
         }
     }
 
+    PluginSurfaceSlot(id = "component/workshop.browse", modifier = Modifier.fillMaxSize()) {
     Column(Modifier.fillMaxSize()) {
         WorkshopCategoryRow(
             selected = category,
@@ -661,6 +673,7 @@ private fun WorkshopBrowseTab(
             }
         }
     }
+    }
 }
 
 @Composable
@@ -749,6 +762,7 @@ private fun WorkshopSearchPage(
         }
     }
 
+    PluginSurfaceSlot(id = "component/workshop.search", modifier = Modifier.fillMaxSize()) {
     Column(Modifier.fillMaxSize()) {
         Row(
             Modifier
@@ -868,6 +882,7 @@ private fun WorkshopSearchPage(
             }
         }
     }
+    }
 }
 
 @Composable
@@ -940,6 +955,11 @@ private fun WorkshopSearchField(
 
 @Composable
 private fun WorkshopCardRow(card: WorkshopPluginCard, onClick: () -> Unit) {
+    PluginRowSlots(
+        templateId = "row/workshop-plugin",
+        instanceId = "row/workshop-plugin/workshop/${card.id}",
+        modifier = Modifier.fillMaxWidth(),
+    ) {
     Row(
         Modifier
             .fillMaxWidth()
@@ -1005,6 +1025,7 @@ private fun WorkshopCardRow(card: WorkshopPluginCard, onClick: () -> Unit) {
             )
         }
     }
+    }
 }
 
 @Composable
@@ -1051,6 +1072,7 @@ private fun WorkshopModulesTab(contentBottomInset: Dp) {
         }
     }
 
+    PluginSurfaceSlot(id = "component/workshop.modules", modifier = Modifier.fillMaxSize()) {
     LazyColumn(
         contentPadding = PaddingValues(
             start = 16.dp,
@@ -1130,6 +1152,7 @@ private fun WorkshopModulesTab(contentBottomInset: Dp) {
             },
             onDismiss = { confirmDelete = null },
         )
+    }
     }
 }
 

@@ -58,6 +58,8 @@ import com.kite.zmusic.ui.common.GlassPromptField
 import com.kite.zmusic.ui.common.UrlImage
 import com.kite.zmusic.ui.common.UrlImageCache
 import com.kite.zmusic.ui.icons.ZIcons
+import com.kite.zmusic.ui.plugin.PluginSurfaceSlot
+import com.kite.zmusic.ui.plugin.withPluginAccount
 import com.kite.zmusic.ui.main.MainPalette
 import com.kite.zmusic.ui.main.wallpaperItemChrome
 import com.kite.zmusic.ui.notice.showIslandNotice
@@ -79,8 +81,9 @@ internal fun ProfileEditScreen(
     val context = LocalContext.current
     val app = context.applicationContext as ZMusicApplication
     val home by app.libraryHomeRepository.snapshot.collectAsStateWithLifecycle()
-    val profile = home.profile
+    val profile = home.profile.withPluginAccount()
     if (profile == null || home.isGuest) {
+        PluginSurfaceSlot(id = "route/profile-edit") {
         Column(
             Modifier
                 .fillMaxSize()
@@ -92,13 +95,14 @@ internal fun ProfileEditScreen(
                 Text(t("登录后可编辑资料"), color = MainPalette.Secondary, fontSize = 14.sp)
             }
         }
+        }
         return
     }
 
-    var nickname by remember(profile.userId) { mutableStateOf(profile.nickname) }
-    var signature by remember(profile.userId) { mutableStateOf(profile.signature.orEmpty()) }
-    var gender by remember(profile.userId) { mutableIntStateOf(profile.gender.coerceIn(0, 2)) }
-    var birthdayMs by remember(profile.userId) { mutableLongStateOf(profile.birthdayMs) }
+    var nickname by remember(profile.userId, profile.nickname) { mutableStateOf(profile.nickname) }
+    var signature by remember(profile.userId, profile.signature) { mutableStateOf(profile.signature.orEmpty()) }
+    var gender by remember(profile.userId, profile.gender) { mutableIntStateOf(profile.gender.coerceIn(0, 2)) }
+    var birthdayMs by remember(profile.userId, profile.birthdayMs) { mutableLongStateOf(profile.birthdayMs) }
     var pendingAvatar by remember(profile.userId) { mutableStateOf<File?>(null) }
     var saving by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
@@ -176,6 +180,7 @@ internal fun ProfileEditScreen(
 
     val previewUrl = pendingAvatar?.let { Uri.fromFile(it).toString() } ?: profile.avatarUrl
 
+    PluginSurfaceSlot(id = "route/profile-edit") {
     Box(
         Modifier
             .fillMaxSize()
@@ -196,6 +201,7 @@ internal fun ProfileEditScreen(
                     .padding(bottom = contentBottomInset + 24.dp),
             ) {
                 Spacer(Modifier.height(12.dp))
+                PluginSurfaceSlot(id = "component/profile.avatar", modifier = Modifier.fillMaxWidth()) {
                 ProfileEditAvatar(
                     url = previewUrl,
                     enabled = !saving,
@@ -205,7 +211,9 @@ internal fun ProfileEditScreen(
                         )
                     },
                 )
+                }
                 Spacer(Modifier.height(22.dp))
+                PluginSurfaceSlot(id = "component/profile.nickname", modifier = Modifier.fillMaxWidth()) {
                 ProfileEditLabel(t("昵称"))
                 Spacer(Modifier.height(8.dp))
                 GlassPromptField(
@@ -215,7 +223,9 @@ internal fun ProfileEditScreen(
                     maxLength = 30,
                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
                 )
+                }
                 Spacer(Modifier.height(18.dp))
+                PluginSurfaceSlot(id = "component/profile.signature", modifier = Modifier.fillMaxWidth()) {
                 ProfileEditLabel(t("签名"))
                 Spacer(Modifier.height(8.dp))
                 GlassPromptField(
@@ -227,7 +237,9 @@ internal fun ProfileEditScreen(
                     minLines = 3,
                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
                 )
+                }
                 Spacer(Modifier.height(18.dp))
+                PluginSurfaceSlot(id = "component/profile.gender", modifier = Modifier.fillMaxWidth()) {
                 ProfileEditLabel(t("性别"))
                 Spacer(Modifier.height(8.dp))
                 Row(
@@ -244,7 +256,9 @@ internal fun ProfileEditScreen(
                         )
                     }
                 }
+                }
                 Spacer(Modifier.height(18.dp))
+                PluginSurfaceSlot(id = "component/profile.birthday", modifier = Modifier.fillMaxWidth()) {
                 ProfileEditLabel(t("生日"))
                 Spacer(Modifier.height(8.dp))
                 ProfileEditRow(
@@ -254,7 +268,9 @@ internal fun ProfileEditScreen(
                         openBirthdayPicker(context, birthdayMs) { birthdayMs = it }
                     },
                 )
+                }
                 Spacer(Modifier.height(28.dp))
+                PluginSurfaceSlot(id = "component/profile.save", modifier = Modifier.fillMaxWidth()) {
                 Box(
                     Modifier
                         .fillMaxWidth()
@@ -276,6 +292,7 @@ internal fun ProfileEditScreen(
                         fontWeight = FontWeight.SemiBold,
                     )
                 }
+                }
             }
         }
         if (saving) {
@@ -292,6 +309,7 @@ internal fun ProfileEditScreen(
                 )
             }
         }
+    }
     }
 }
 

@@ -106,6 +106,7 @@ import androidx.compose.ui.util.fastForEach
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.kite.zmusic.ZMusicApplication
 import com.kite.zmusic.data.CommentHugUser
+import com.kite.zmusic.data.LibraryHeld
 import com.kite.zmusic.data.NcmCommentParse
 import com.kite.zmusic.data.NcmJson
 import com.kite.zmusic.data.SongComment
@@ -114,6 +115,9 @@ import com.kite.zmusic.data.SongCommentsCache
 import com.kite.zmusic.data.SongCommentsSnapshot
 import com.kite.zmusic.i18n.t
 import com.kite.zmusic.ui.common.UrlImage
+import com.kite.zmusic.ui.plugin.PluginRowSlots
+import com.kite.zmusic.ui.plugin.PluginSurfaceSlot
+import com.kite.zmusic.ui.plugin.withPluginComments
 import com.kite.zmusic.ui.user.rememberUserAvatarTap
 import com.kite.zmusic.ui.easter.MjEasterEgg
 import com.kite.zmusic.ui.icons.ZIconSize
@@ -129,6 +133,7 @@ import kotlin.math.min
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.distinctUntilChanged
+import com.kite.zmusic.plugin.PluginCommentSheet
 import kotlinx.coroutines.launch
 
 private val CommentLabel get() = MainPalette.Ink
@@ -235,6 +240,11 @@ fun PortraitCommentsSheet(
     val focusManager = LocalFocusManager.current
     val keyboard = LocalSoftwareKeyboardController.current
     val comments = remember { mutableStateListOf<SongComment>() }
+    LaunchedEffect(songId, comments.size, comments.lastOrNull()?.commentId) {
+        LibraryHeld.commentSongId = songId
+        LibraryHeld.comments = comments.toList()
+        com.kite.zmusic.plugin.PluginHostData.refreshHeld()
+    }
     val expandedTextIds: SnapshotStateSet<Long> = remember { mutableStateSetOf() }
     val openFloorIds: SnapshotStateSet<Long> = remember { mutableStateSetOf() }
     val floorCache = remember { mutableStateMapOf<Long, SongCommentFloorCache>() }
@@ -595,6 +605,24 @@ fun PortraitCommentsSheet(
         }
     }
 
+    LaunchedEffect(Unit) {
+        PluginCommentSheet.action.collect { action ->
+            val (name, sort) = action ?: return@collect
+            PluginCommentSheet.consume()
+            when (name) {
+                "sort" -> {
+                    val mode = when (sort.trim().lowercase()) {
+                        "time", "时间", "3" -> CommentSortMode.Time
+                        "hot", "热度", "2" -> CommentSortMode.Hot
+                        else -> return@collect
+                    }
+                    switchSort(mode)
+                }
+                "more" -> loadMore(reset = false)
+            }
+        }
+    }
+
     LaunchedEffect(songId) {
         dismissReplyComposer()
         floorRefreshTick = emptyMap()
@@ -653,8 +681,9 @@ fun PortraitCommentsSheet(
         if (measured > 0.dp) measured else 56.dp
     }
 
+    PluginSurfaceSlot(id = "sheet/player.comments", modifier = modifier) {
     Box(
-        modifier
+        Modifier
             .fillMaxHeight()
             .fillMaxWidth()
             .clip(if (fullscreen) RoundedCornerShape(0.dp) else CommentPanelShape)
@@ -739,6 +768,7 @@ fun PortraitCommentsSheet(
 
             Spacer(Modifier.height(12.dp))
 
+            val shownComments = comments.toList().withPluginComments()
             when {
                 !bootstrapped && loading -> {
                     Box(
@@ -755,7 +785,7 @@ fun PortraitCommentsSheet(
                         )
                     }
                 }
-                error != null && comments.isEmpty() -> {
+                error != null && shownComments.isEmpty() -> {
                     Box(
                         Modifier
                             .fillMaxWidth()
@@ -789,7 +819,7 @@ fun PortraitCommentsSheet(
                         }
                     }
                 }
-                comments.isEmpty() -> {
+                shownComments.isEmpty() -> {
                     Box(
                         Modifier
                             .fillMaxWidth()
@@ -816,7 +846,7 @@ fun PortraitCommentsSheet(
                         verticalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
                         items(
-                            items = comments,
+                            items = shownComments,
                             key = { it.commentId },
                         ) { item ->
                             CommentRow(
@@ -927,6 +957,7 @@ fun PortraitCommentsSheet(
                 .onSizeChanged { composerHeightPx = it.height },
         )
     }
+    }
 }
 
 @Composable
@@ -934,6 +965,7 @@ private fun CommentSortSegment(
     selected: CommentSortMode,
     onSelect: (CommentSortMode) -> Unit,
 ) {
+    PluginSurfaceSlot(id = "component/comments.sort") {
     Row(
         Modifier
             .clip(RoundedCornerShape(999.dp))
@@ -963,6 +995,7 @@ private fun CommentSortSegment(
             )
         }
     }
+    }
 }
 
 @Composable
@@ -979,8 +1012,9 @@ private fun CommentComposerBar(
 ) {
     val canSend = draft.trim().isNotEmpty() && !sending
     val replying = !targetNickname.isNullOrBlank()
+    PluginSurfaceSlot(id = "component/comments.composer", modifier = modifier) {
     Column(
-        modifier
+        Modifier
             .fillMaxWidth()
             .background(CommentComposerDock)
             .clickable(
@@ -1132,6 +1166,7 @@ private fun CommentComposerBar(
                 }
             }
         }
+    }
     }
 }
 
@@ -1416,6 +1451,8 @@ private fun CommentRow(
     }
 
     // 外层 Column：抱抱叠层只锚评论本体；回复/抱抱列表在锚点外，避免展开后小人落到回复底部
+    PluginSurfaceSlot(id = "row/comment") {
+    PluginSurfaceSlot(id = "row/comment/player/${comment.commentId}") {
     Column(Modifier.fillMaxWidth()) {
         Box(Modifier.fillMaxWidth()) {
             Row(
@@ -1428,6 +1465,7 @@ private fun CommentRow(
                     ),
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
+                PluginSurfaceSlot(id = "component/row.comment.avatar") {
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     Box(
                         Modifier
@@ -1475,7 +1513,13 @@ private fun CommentRow(
                         )
                     }
                 }
+                }
                 Column(Modifier.weight(1f)) {
+                    PluginSurfaceSlot(
+                        id = "component/row.comment.body",
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                    Column(Modifier.fillMaxWidth()) {
                     Row(
                         Modifier.fillMaxWidth(),
                         verticalAlignment = Alignment.CenterVertically,
@@ -1577,11 +1621,14 @@ private fun CommentRow(
                                 ),
                         )
                     }
+                    }
+                    }
                     Spacer(Modifier.height(8.dp))
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(16.dp),
                     ) {
+                        PluginSurfaceSlot(id = "component/row.comment.like") {
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(4.dp),
@@ -1616,7 +1663,9 @@ private fun CommentRow(
                                 ),
                             )
                         }
+                        }
                         // 抱抱：双指捏合评论触发（对齐网易云）；图标点按也可，长按看列表
+                        PluginSurfaceSlot(id = "component/row.comment.hug") {
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(4.dp),
@@ -1649,6 +1698,8 @@ private fun CommentRow(
                                 ),
                             )
                         }
+                        }
+                        PluginSurfaceSlot(id = "component/row.comment.reply") {
                         Text(
                             text = if (replyActive) t("回复中") else t("回复"),
                             style = TextStyle(
@@ -1666,6 +1717,7 @@ private fun CommentRow(
                                 onClick = onReplyClick,
                             ),
                         )
+                        }
                         if (comment.replyCount > 0) {
                             Row(
                                 verticalAlignment = Alignment.CenterVertically,
@@ -1770,6 +1822,11 @@ private fun CommentRow(
                                 )
                             } else {
                                 hugUsers.take(30).forEach { user ->
+                                    PluginRowSlots(
+                                        templateId = "row/hug-user",
+                                        instanceId = "row/hug-user/player/${user.userId}",
+                                        modifier = Modifier.fillMaxWidth(),
+                                    ) {
                                     Row(
                                         verticalAlignment = Alignment.CenterVertically,
                                         horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -1794,6 +1851,7 @@ private fun CommentRow(
                                             maxLines = 1,
                                             overflow = TextOverflow.Ellipsis,
                                         )
+                                    }
                                     }
                                 }
                             }
@@ -1904,6 +1962,8 @@ private fun CommentRow(
             }
         }
     }
+    }
+    }
 }
 
 @Composable
@@ -1966,6 +2026,10 @@ private fun CommentReplyRow(
         }
     }
     val openUser = avatarTap.open
+    PluginRowSlots(
+        templateId = "row/comment-reply",
+        instanceId = "row/comment-reply/player/${comment.commentId}",
+    ) {
     Row(
         Modifier
             .fillMaxWidth()
@@ -2103,6 +2167,7 @@ private fun CommentReplyRow(
                 )
             }
         }
+    }
     }
 }
 

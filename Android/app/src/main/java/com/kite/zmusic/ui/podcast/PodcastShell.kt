@@ -103,6 +103,7 @@ import com.kite.zmusic.ui.home.LocalHomeStagePagerBlock
 import com.kite.zmusic.ui.home.homeStageHorizontalContent
 import com.kite.zmusic.ui.icons.ZIcons
 import com.kite.zmusic.ui.main.MainLightSystemBars
+import com.kite.zmusic.ui.plugin.PluginSurfaceSlot
 import com.kite.zmusic.ui.notice.showIslandNotice
 import com.kite.zmusic.ui.settings.SettingsAudience
 import com.kite.zmusic.ui.settings.SettingsScreen
@@ -377,8 +378,9 @@ fun PodcastShell(
         if (stageBlocked) stageGate?.requestClose()
     }
     MainLightSystemBars()
+    PluginSurfaceSlot(id = "route/podcast", modifier = modifier.fillMaxSize()) {
             Box(
-                modifier
+                Modifier
                     .fillMaxSize()
                     .background(MainPalette.Page)
                     .layerBackdrop(backdrop),
@@ -622,6 +624,7 @@ fun PodcastShell(
                     }
                 }
             }
+    }
 }
 
 @Composable
@@ -649,7 +652,7 @@ private fun PodcastTabPager(
         userScrollEnabled = pageScrollEnabled && stageBlock?.blocked != true,
     ) { page ->
         when (PodcastTab.entries[page]) {
-            PodcastTab.Discover -> PodcastHome(
+            PodcastTab.Discover -> PluginSurfaceSlot(id = "route/podcast/discover", modifier = Modifier.fillMaxSize()) { PodcastHome(
                 feed = feed,
                 loading = loading,
                 error = error,
@@ -660,16 +663,19 @@ private fun PodcastTabPager(
                 onPlayShow = onPlayShow,
                 onPlayEpisodes = onPlayEpisodes,
             )
-            PodcastTab.Category -> PodcastCategoryBoard(
+            }
+            PodcastTab.Category -> PluginSurfaceSlot(id = "route/podcast/category", modifier = Modifier.fillMaxSize()) { PodcastCategoryBoard(
                 categories = feed.categories,
                 onOpen = onOpenCategory,
             )
-            PodcastTab.Library -> PodcastLibraryBoard(
+            }
+            PodcastTab.Library -> PluginSurfaceSlot(id = "route/podcast/library", modifier = Modifier.fillMaxSize()) { PodcastLibraryBoard(
                 feed = feed,
                 liked = liked,
                 onOpenShow = onOpenShow,
                 onPlay = onPlayEpisodes,
             )
+            }
         }
     }
 }
@@ -684,6 +690,7 @@ private fun PodcastBottomNav(
     val tabs = PodcastTab.entries
     val scope = rememberCoroutineScope()
     val settle = remember { PodcastNavSettle() }
+    PluginSurfaceSlot(id = "chrome/podcast-dock") {
     Column(
         Modifier
             .navigationBarsPadding()
@@ -710,10 +717,17 @@ private fun PodcastBottomNav(
             Row(Modifier.fillMaxSize()) {
                 tabs.forEachIndexed { index, item ->
                     val on = abs(selection - index) < 0.5f
+                    val dockId = when (item) {
+                        PodcastTab.Discover -> "chrome/podcast-dock/discover"
+                        PodcastTab.Category -> "chrome/podcast-dock/category"
+                        PodcastTab.Library -> "chrome/podcast-dock/library"
+                    }
+                    PluginSurfaceSlot(
+                        id = dockId,
+                        modifier = Modifier.weight(1f).fillMaxHeight(),
+                    ) {
                     Column(
-                        Modifier
-                            .weight(1f)
-                            .fillMaxHeight(),
+                        Modifier.fillMaxSize(),
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.Center,
                     ) {
@@ -730,6 +744,7 @@ private fun PodcastBottomNav(
                             fontSize = 11.sp,
                             fontWeight = if (on) FontWeight.Medium else FontWeight.Normal,
                         )
+                    }
                     }
                 }
             }
@@ -793,6 +808,7 @@ private fun PodcastBottomNav(
             )
         }
     }
+    }
 }
 
 @Composable
@@ -803,6 +819,7 @@ private fun PodcastSideRail(
     val tabs = PodcastTab.entries
     val selection = (pagerState.currentPage + pagerState.currentPageOffsetFraction)
         .coerceIn(0f, tabs.lastIndex.toFloat())
+    PluginSurfaceSlot(id = "chrome/podcast-rail") {
     Column(
         Modifier
             .width(84.dp)
@@ -846,6 +863,7 @@ private fun PodcastSideRail(
                 )
             }
         }
+    }
     }
 }
 
@@ -1008,7 +1026,7 @@ private fun PodcastRouteBody(
     onPlay: (List<PodcastEpisode>, Int) -> Unit,
 ) {
     when (route) {
-        is PodcastRoute.Show -> PodcastShowPage(
+        is PodcastRoute.Show -> PluginSurfaceSlot(id = "route/podcast/show") { PodcastShowPage(
             client = client,
             cookie = cookie,
             showId = route.id,
@@ -1016,15 +1034,15 @@ private fun PodcastRouteBody(
             cache = cache,
             onBack = onBack,
             onPlay = onPlay,
-        )
-        PodcastRoute.Search -> PodcastSearchPage(
+        ) }
+        PodcastRoute.Search -> PluginSurfaceSlot(id = "route/podcast/search") { PodcastSearchPage(
             client = client,
             cookie = cookie,
             cache = cache,
             onBack = onBack,
             onOpenShow = onOpenShow,
-        )
-        is PodcastRoute.Category -> PodcastRemoteList(
+        ) }
+        is PodcastRoute.Category -> PluginSurfaceSlot(id = "route/podcast/category") { PodcastRemoteList(
             cacheKey = "cat:${route.id}",
             cache = cache,
             title = route.name,
@@ -1036,9 +1054,10 @@ private fun PodcastRouteBody(
             onBack = onBack,
             onOpenShow = onOpenShow,
             onPlay = onPlay,
-        )
+        ) }
         is PodcastRoute.Chart -> {
             val slice = podcastChartSlice(route.kind, feed)
+            PluginSurfaceSlot(id = "route/podcast/chart") {
             PodcastRemoteList(
             cacheKey = "chart2:${route.kind.name}",
             cache = cache,
@@ -1054,8 +1073,9 @@ private fun PodcastRouteBody(
             onOpenShow = onOpenShow,
             onPlay = onPlay,
             )
+            }
         }
-        PodcastRoute.Recent -> PodcastRemoteList(
+        PodcastRoute.Recent -> PluginSurfaceSlot(id = "route/podcast/recent") { PodcastRemoteList(
             cacheKey = "recent",
             cache = cache,
             title = t("最近播放"),
@@ -1070,8 +1090,8 @@ private fun PodcastRouteBody(
             onBack = onBack,
             onOpenShow = onOpenShow,
             onPlay = onPlay,
-        )
-        PodcastRoute.Created -> PodcastRemoteList(
+        ) }
+        PodcastRoute.Created -> PluginSurfaceSlot(id = "route/podcast/created") { PodcastRemoteList(
             cacheKey = "created",
             cache = cache,
             title = t("我创建的"),
@@ -1087,22 +1107,22 @@ private fun PodcastRouteBody(
             onBack = onBack,
             onOpenShow = onOpenShow,
             onPlay = onPlay,
-        )
-        is PodcastRoute.Comments -> PodcastCommentsPage(
+        ) }
+        is PodcastRoute.Comments -> PluginSurfaceSlot(id = "route/podcast/comments") { PodcastCommentsPage(
             client = client,
             cookie = cookie,
             programId = route.programId,
             title = route.title,
             cache = cache,
             onBack = onBack,
-        )
-        PodcastRoute.Settings -> SettingsScreen(
+        ) }
+        PodcastRoute.Settings -> PluginSurfaceSlot(id = "route/podcast/settings") { SettingsScreen(
             contentBottomInset = navBottom,
             onBack = onBack,
             onLogout = onLogout,
             audience = SettingsAudience.Podcast,
             modifier = Modifier.fillMaxSize(),
-        )
+        ) }
     }
 }
 

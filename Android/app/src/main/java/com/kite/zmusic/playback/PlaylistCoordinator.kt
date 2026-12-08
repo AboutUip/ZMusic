@@ -129,6 +129,8 @@ class PlaylistCoordinator(
 
     private val spectrumProcessor = SpectrumTapAudioProcessor { bands ->
         // 音频 hop ~6ms；UI 只需约一帧一次。量化后相等则跳过，避免掀整棵 Compose 树。
+        // Folia 的推送更稀，峰值要在丢掉这次发布之前记下。
+        FoliaSpectrumHold.note(bands)
         val now = android.os.SystemClock.elapsedRealtime()
         val quantized = bands.quantized()
         if (quantized == _spectrum.value) return@SpectrumTapAudioProcessor
@@ -759,6 +761,48 @@ class PlaylistCoordinator(
         refreshPeeksAndPrefetch()
         persistSnapshot()
         onQueueReordered?.invoke(next)
+    }
+
+    /** 从队列拿掉一首。拿掉的是正在播的那首时，改播新下标上的曲目。 */
+    fun removeQueueItem(index: Int) {
+        val ui = _ui.value
+        if (index !in ui.queue.indices) return
+        val next = ui.queue.toMutableList().also { it.removeAt(index) }
+        if (next.isEmpty()) {
+            _ui.update { it.copy(queue = emptyList(), index = -1, hasQueue = false) }
+            exoPlayer.stop()
+            persistSnapshot()
+            onQueueReordered?.invoke(emptyList())
+            return
+        }
+        val removedCurrent = index == ui.index
+        val newIndex = when {
+            index < ui.index -> ui.index - 1
+            index == ui.index -> index.coerceAtMost(next.lastIndex)
+            else -> ui.index
+        }.coerceIn(0, next.lastIndex)
+        _ui.update { it.copy(queue = next, index = newIndex, hasQueue = true) }
+        refreshPeeksAndPrefetch()
+        persistSnapshot()
+        onQueueReordered?.invoke(next)
+        if (removedCurrent) loadAndPlayIndex(newIndex, recordShuffleHistory = false)
+    }
+
+    /** 把一首插进队列。插在当前曲之前时，正在播的下标后移，不重载。 */
+    fun insertQueueItem(index: Int, track: TrackRow) {
+        val ui = _ui.value
+        val at = index.coerceIn(0, ui.queue.size)
+        val next = ui.queue.toMutableList().also { it.add(at, track) }
+        val newIndex = when {
+            !ui.hasQueue || ui.index < 0 -> 0
+            at <= ui.index -> ui.index + 1
+            else -> ui.index
+        }
+        _ui.update { it.copy(queue = next, index = newIndex, hasQueue = true) }
+        refreshPeeksAndPrefetch()
+        persistSnapshot()
+        onQueueReordered?.invoke(next)
+        if (!ui.hasQueue) loadAndPlayIndex(0, recordShuffleHistory = false)
     }
 
     /**
@@ -2016,9 +2060,10 @@ class PlaylistCoordinator(
 
     private fun buildMediaItem(track: TrackRow, url: String): MediaItem {
         val cover = track.coverUrl?.takeIf { it.isNotBlank() }
+        val injected = com.kite.zmusic.plugin.PluginHostRuntime.getData("chrome/notification") as? Map<*, *>
         val metaBuilder = MediaMetadata.Builder()
-            .setTitle(track.name)
-            .setArtist(track.artists)
+            .setTitle(injected?.get("title") as? String ?: track.name)
+            .setArtist(injected?.get("artists") as? String ?: track.artists)
             .setAlbumTitle(track.album)
         if (cover != null) {
             metaBuilder.setArtworkUri(Uri.parse(cover))

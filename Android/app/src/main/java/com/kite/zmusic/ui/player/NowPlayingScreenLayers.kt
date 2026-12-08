@@ -64,6 +64,7 @@ import com.kite.zmusic.plugin.PluginStylePresent
 import com.kite.zmusic.plugin.PluginStyleSurface
 import com.kite.zmusic.playback.PlaybackUiState
 import com.kite.zmusic.ui.common.rememberUrlImageBitmap
+import com.kite.zmusic.ui.plugin.PluginSurfaceSlot
 import com.kite.zmusic.ui.main.LocalChromeBackdrop
 import com.kite.zmusic.ui.main.LocalChromeGlassStyle
 import com.kite.zmusic.ui.notice.showIslandNotice
@@ -679,7 +680,11 @@ internal fun NowPlayingScreenLayers(
                     hazeState = settingsHazeState,
                     showTransferActions = false,
                     titleOnlyHeader = true,
-                    headerTitle = t("竖屏显示"),
+                    headerTitle = if (portraitDisplayPrefs.portraitPlayerMode == PortraitPlayerMode.Dream) {
+                        t("梦境显示")
+                    } else {
+                        t("竖屏显示")
+                    },
                     portraitContent = true,
                     enableRealtimeHaze = true,
                     panelShape = RoundedCornerShape(topStart = 22.dp, topEnd = 22.dp),
@@ -726,7 +731,7 @@ internal fun NowPlayingScreenLayers(
                     .coerceIn(maxSheetH * 0.12f, maxSheetH)
                 val sheetHDp = with(density) { sheetHPx.toDp() }
                 PortraitQueueSheet(
-                    tracks = state.queue,
+                    hostTracks = state.queue,
                     currentIndex = state.index,
                     isPlaying = state.playWhenReady,
                     revealToken = portraitScoreRevealToken,
@@ -850,6 +855,14 @@ internal fun NowPlayingScreenLayers(
                     .coerceIn(maxSheetH * (2f / 3f), maxSheetH)
                 val sheetHDp = with(density) { sheetHPx.toDp() }
                 if (listenUi.inRoom) {
+                    PluginSurfaceSlot(
+                        id = "sheet/player.listen-chat",
+                        modifier = Modifier
+                            .align(Alignment.BottomCenter)
+                            .fillMaxWidth()
+                            .height(sheetHDp)
+                            .portraitSheetSurface(portraitCommentsT, sheetHPx),
+                    ) {
                     PortraitListenChatSheet(
                         openProgress = portraitCommentsT,
                         sheetFrac = portraitCommentsSheetFrac.value,
@@ -865,12 +878,9 @@ internal fun NowPlayingScreenLayers(
                         },
                         hazeState = settingsHazeState,
                         onOpenUser = onOpenUser,
-                        modifier = Modifier
-                            .align(Alignment.BottomCenter)
-                            .fillMaxWidth()
-                            .height(sheetHDp)
-                            .portraitSheetSurface(portraitCommentsT, sheetHPx),
+                        modifier = Modifier.fillMaxSize(),
                     )
+                    }
                 } else {
                 PortraitCommentsSheet(
                     songId = track.id,
@@ -913,16 +923,21 @@ internal fun NowPlayingScreenLayers(
                 val maxSheetH = (screenH - statusTopPx).coerceAtLeast(screenH * 0.5f)
                 val sheetHPx = maxSheetH * (2f / 3f)
                 val sheetHDp = with(density) { sheetHPx.toDp() }
-                PortraitListenTogetherSheet(
-                    onNeedLogin = { requestPortraitListen() },
-                    onScanJoin = openCommunityScan,
-                    hazeState = settingsHazeState,
+                PluginSurfaceSlot(
+                    id = "sheet/player.listen-together",
                     modifier = Modifier
                         .align(Alignment.BottomCenter)
                         .fillMaxWidth()
                         .height(sheetHDp)
                         .portraitSheetSurface(portraitListenT, sheetHPx),
+                ) {
+                PortraitListenTogetherSheet(
+                    onNeedLogin = { requestPortraitListen() },
+                    onScanJoin = openCommunityScan,
+                    hazeState = settingsHazeState,
+                    modifier = Modifier.fillMaxSize(),
                 )
+                }
             }
         }
 

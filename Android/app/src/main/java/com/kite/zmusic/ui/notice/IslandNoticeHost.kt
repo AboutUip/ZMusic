@@ -8,6 +8,7 @@ import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
@@ -31,12 +32,15 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
@@ -72,6 +76,7 @@ import com.kite.zmusic.ui.plugin.PluginAlertHost
 import com.kite.zmusic.ui.plugin.PluginContextMenuHost
 import com.kite.zmusic.ui.plugin.PluginFaultHost
 import com.kite.zmusic.ui.plugin.PluginSheetHost
+import com.kite.zmusic.ui.plugin.PluginSurfaceSlot
 import com.kite.zmusic.ui.easter.MjEasterEggHost
 import com.kite.zmusic.ui.update.AppUpdateHost
 import com.kite.zmusic.ui.player.ListenMatchHost
@@ -117,6 +122,21 @@ private val CoverMorphEasing = CubicBezierEasing(0.22f, 0.08f, 0.2f, 1f)
 private val IslandCapsuleShape = RoundedCornerShape(50)
 
 /**
+ * Folia 的 WebView 在自己的 Surface 上画。岛一出现就会把整页收进
+ * [layerBackdrop] / [hazeSource]，采样层和这块 Surface 会隔帧抢画面，
+ * 左下角文字整行消失再出现。播放页挂上期间把计数加一，岛只画胶囊，不再采样。
+ */
+internal class IslandLiveCapture {
+    var holds by mutableIntStateOf(0)
+    val suspended: Boolean get() = holds > 0
+}
+
+internal val LocalIslandLiveCapture = staticCompositionLocalOf { IslandLiveCapture() }
+
+/** 不采样页面时的胶囊底。半透明，字还能读，底下的画面不用进离屏层。 */
+private val IslandPlainScrim = Color(0xC014161C)
+
+/**
  * 根层液体玻璃采样：记录整页（含全屏播放器），岛画在记录层之外。
  * 放在方向切换蒙版之下，避免挡住横竖屏过渡。
  */
@@ -127,6 +147,7 @@ fun IslandNoticeRoot(
 ) {
     val backdrop = rememberLayerBackdrop()
     val islandHaze = remember { HazeState() }
+    val liveCapture = remember { IslandLiveCapture() }
     val app = LocalContext.current.applicationContext as ZMusicApplication
     val glassStyle by app.chromeGlassStore.style.collectAsStateWithLifecycle()
     val effectiveGlass = PluginLookPresent.glass(glassStyle)
@@ -138,9 +159,12 @@ fun IslandNoticeRoot(
     val actionSheetHost = remember { GlassActionSheetHostState() }
     val shareSheetHost = remember { ShareSheetHostState() }
     var islandLive by remember { mutableStateOf(false) }
-    val captureLive =
+    val overlaysUp =
         islandLive || alertHost.visible || actionSheetHost.visible || shareSheetHost.visible
+    // WebView 在树上时不打开采样。岛、弹窗仍画在内容之上，只是不再把页面收进离屏层。
+    val captureLive = overlaysUp && !liveCapture.suspended
     CompositionLocalProvider(
+        LocalIslandLiveCapture provides liveCapture,
         LocalGlassAlertHost provides alertHost,
         LocalGlassActionSheetHost provides actionSheetHost,
         LocalShareSheetHost provides shareSheetHost,
@@ -173,6 +197,7 @@ fun IslandNoticeRoot(
                 center = app.islandNoticeCenter,
                 backdrop = backdrop,
                 landscape = landscape,
+                sampleBackdrop = captureLive,
                 onLiveChange = { islandLive = it },
                 modifier = Modifier
                     .align(Alignment.TopCenter)
@@ -213,6 +238,7 @@ private fun IslandNoticeHost(
     center: IslandNoticeCenter,
     backdrop: Backdrop,
     landscape: Boolean,
+    sampleBackdrop: Boolean,
     onLiveChange: (Boolean) -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -521,8 +547,9 @@ private fun IslandNoticeHost(
         return
     }
 
+    PluginSurfaceSlot(id = "chrome/island-notice", modifier = modifier) {
     Box(
-        modifier
+        Modifier
             .windowInsetsPadding(WindowInsets.statusBars.union(WindowInsets.displayCutout))
             .padding(top = if (landscapeState.value) 8.dp else 6.dp)
             .wrapContentSize(Alignment.TopCenter)
@@ -539,7 +566,13 @@ private fun IslandNoticeHost(
                 }
                 .width(width)
                 .height(islandH)
-                .islandLiquidGlass(backdrop, IslandCapsuleShape)
+                .then(
+                    if (sampleBackdrop) {
+                        Modifier.islandLiquidGlass(backdrop, IslandCapsuleShape)
+                    } else {
+                        Modifier.clip(IslandCapsuleShape).background(IslandPlainScrim)
+                    },
+                )
                 .clip(IslandCapsuleShape),
             contentAlignment = Alignment.CenterStart,
         ) {
@@ -567,6 +600,7 @@ private fun IslandNoticeHost(
                 }
             }
         }
+    }
     }
 }
 

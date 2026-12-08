@@ -88,6 +88,7 @@ import androidx.compose.ui.util.lerp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.kite.zmusic.R
 import com.kite.zmusic.ZMusicApplication
+import com.kite.zmusic.plugin.PluginLyricSelect
 import com.kite.zmusic.plugin.PluginSurfaces
 import com.kite.zmusic.plugin.PluginUiTarget
 import com.kite.zmusic.data.LandscapePlayerPageType
@@ -104,6 +105,7 @@ import com.kite.zmusic.playback.PlaybackMode
 import com.kite.zmusic.studio.studioLookaheadIds
 import com.kite.zmusic.playback.mergePlaylistQueue
 import com.kite.zmusic.ui.main.MainPalette
+import com.kite.zmusic.ui.plugin.PluginSurfaceSlot
 import com.kyant.backdrop.backdrops.LayerBackdrop
 import com.kyant.backdrop.backdrops.layerBackdrop
 import dev.chrisbanes.haze.HazeState
@@ -1592,6 +1594,7 @@ internal fun LandscapePlayerBody(
                 .graphicsLayer { clip = false },
         ) {
         if (studioPage) {
+            PluginSurfaceSlot(id = "stage/landscape.studio", modifier = Modifier.fillMaxSize()) {
             LandscapeStudioStage(
                 track = track,
                 lines = lines,
@@ -1614,7 +1617,9 @@ internal fun LandscapePlayerBody(
                 ),
                 modifier = Modifier.fillMaxSize(),
             )
+            }
         } else if (moviePage) {
+            PluginSurfaceSlot(id = "stage/landscape.movie", modifier = Modifier.fillMaxSize()) {
             LandscapeMovieStage(
                 track = track,
                 lines = lines,
@@ -1636,6 +1641,7 @@ internal fun LandscapePlayerBody(
                 customBgProgress = landscapeCustomBgProgress,
                 modifier = Modifier.fillMaxSize(),
             )
+            }
         } else if (cinemaPage) {
             LandscapeCinemaStage(
                 track = track,
@@ -1680,6 +1686,7 @@ internal fun LandscapePlayerBody(
                 modifier = Modifier.fillMaxSize(),
             )
         } else if (dynamicPage) {
+            PluginSurfaceSlot(id = "stage/landscape.dynamic", modifier = Modifier.fillMaxSize()) {
             LandscapeDynamicStage(
                 track = track,
                 peekNext = peekNextTrack,
@@ -1732,7 +1739,9 @@ internal fun LandscapePlayerBody(
                 customBgProgress = landscapeCustomBgProgress,
                 modifier = Modifier.fillMaxSize(),
             )
+            }
         } else {
+        PluginSurfaceSlot(id = "stage/landscape.focus", modifier = Modifier.fillMaxSize()) {
         // 黑胶 / 歌词 / 标题同一缩放层，保证对齐坐标一致
         Box(
             Modifier
@@ -1754,11 +1763,15 @@ internal fun LandscapePlayerBody(
         ) {
             // 左侧：黑胶可偏移 / 绝对垂直居中（动画过渡）
             // 左栏铺满至挖孔侧，黑胶离场/入场可画进摄像头区域
-            BoxWithConstraints(
-                Modifier
+            PluginSurfaceSlot(
+                id = "component/landscape.focus.vinyl",
+                modifier = Modifier
                     .weight(0.36f)
                     .fillMaxHeight()
                     .graphicsLayer { clip = false },
+            ) {
+            BoxWithConstraints(
+                Modifier.fillMaxSize(),
                 contentAlignment = Alignment.TopEnd,
             ) {
                 val discBudget = minOf(maxWidth, maxHeight)
@@ -1954,14 +1967,10 @@ internal fun LandscapePlayerBody(
                     }
                 }
             }
+            }
 
-            LyricRollSwap(
-                trackId = track.id,
-                lines = lines,
-                companions = lyricCompanions,
-                onTrack = lyricsOnTrack,
-                missing = lyricsMissing,
-                replayEpoch = lyricReplayEpoch,
+            PluginSurfaceSlot(
+                id = "component/landscape.focus.lyrics",
                 modifier = Modifier
                     .weight(0.64f)
                     .fillMaxHeight()
@@ -1970,6 +1979,15 @@ internal fun LandscapePlayerBody(
                         alpha = liveLyricAlpha * pickUiFade
                     }
                     .padding(start = 0.dp, end = 4.dp),
+            ) {
+            LyricRollSwap(
+                trackId = track.id,
+                lines = lines,
+                companions = lyricCompanions,
+                onTrack = lyricsOnTrack,
+                missing = lyricsMissing,
+                replayEpoch = lyricReplayEpoch,
+                modifier = Modifier.fillMaxSize(),
             ) { set, leaving, shift ->
                 if (!set.ready) return@LyricRollSwap
                 val livePositionMs = if (lyricStyleSnapshot != null) {
@@ -2030,9 +2048,16 @@ internal fun LandscapePlayerBody(
                     modifier = Modifier.fillMaxSize(),
                 )
             }
+            }
         }
 
         // 标题信息层：歌名 / 歌手；水平对齐可切换且可打断
+        PluginSurfaceSlot(
+            id = "component/landscape.focus.title",
+            modifier = Modifier
+                .fillMaxWidth()
+                .align(Alignment.TopStart),
+        ) {
         LandscapeAlignedSongMeta(
             track = track,
             onArtistClick = onArtistClick,
@@ -2051,15 +2076,21 @@ internal fun LandscapePlayerBody(
             titleMaxWidth = titleMaxWidth,
             contentAlpha = liveTitleMetaAlpha * pickUiFade,
             onMetaVisualBoundsInRoot = { songMetaVisualBoundsInRoot = it },
-            modifier = Modifier
-                .fillMaxWidth()
-                .align(Alignment.TopStart),
+            modifier = Modifier.fillMaxSize(),
         )
+        }
         } // uiScale 内容层
+        }
         } // 专注构图
         } // hazeSource：仅播放内容作磨砂源（chrome 提到叠层之上，避免被 OutsideDismiss 盖住）
 
         if (!dynamicPage && !stageTakeover && danmakuLayerActive && track.id > 0L) {
+            PluginSurfaceSlot(
+                id = "component/landscape.danmaku",
+                modifier = Modifier
+                    .fillMaxSize()
+                    .zIndex(6f),
+            ) {
             LandscapeDanmakuOverlay(
                 songId = track.id,
                 density = stagePrefs.danmakuDensity,
@@ -2076,10 +2107,9 @@ internal fun LandscapePlayerBody(
                         danmakuLayerActive = false
                     }
                 },
-                modifier = Modifier
-                    .fillMaxSize()
-                    .zIndex(6f),
+                modifier = Modifier.fillMaxSize(),
             )
+            }
         }
 
         // 设置层：命中层仅在打开意图时启用；收起过程不吞右上角设置
@@ -2360,6 +2390,23 @@ internal fun LandscapePlayerBody(
             )
         }
 
+        val lyricSelectContext = LocalContext.current
+        val lyricLinesNow by rememberUpdatedState(lines)
+        LaunchedEffect(Unit) {
+            PluginLyricSelect.action.collect { action ->
+                if (action == null) return@collect
+                when (action) {
+                    "copy" -> {
+                        copyLyricSelection(lyricSelectContext, lyricLinesNow, lyricSelectSelected.toSet())
+                        closeLyricSelect()
+                    }
+                    "clear" -> lyricSelectSelected.clear()
+                    "dismiss" -> closeLyricSelect()
+                }
+                PluginLyricSelect.consume()
+            }
+        }
+
         // 长按歌词选句：磨砂壳 + 挖孔；原歌词层位移动画填入，非另起列表
         if (lyricSelectT > 0.001f) {
             val ctx = LocalContext.current
@@ -2562,6 +2609,10 @@ internal fun LandscapePlayerBody(
                         },
                     ),
             ) {
+                PluginSurfaceSlot(
+                    id = "component/landscape.transport",
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
                 PlayerTransport(
                     isPlaying = playWhenReady,
                     buffering = loadPending,
@@ -2624,6 +2675,7 @@ internal fun LandscapePlayerBody(
                         { if (!controlsLocked) openScore() }
                     },
                 )
+                }
             }
             }
 

@@ -62,6 +62,7 @@ import com.kite.zmusic.R
 import com.kite.zmusic.ui.common.rememberPredictiveBackUi
 import com.kite.zmusic.ui.icons.ZIcons
 import com.kite.zmusic.ui.main.MainPalette
+import com.kite.zmusic.ui.plugin.PluginSurfaceSlot
 import com.kite.zmusic.ui.main.pageSheetHazeStyle
 import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.hazeEffect
@@ -219,8 +220,9 @@ internal fun PortraitShareSheet(
     hazeState: HazeState? = null,
     imageShare: Boolean = true,
 ) {
+    PluginSurfaceSlot(id = "sheet/player.share", modifier = modifier) {
     Box(
-        modifier
+        Modifier
             .fillMaxWidth()
             .wrapContentHeight()
             .clip(SharePanelShape)
@@ -315,6 +317,7 @@ internal fun PortraitShareSheet(
                 }
             }
         }
+    }
     }
 }
 

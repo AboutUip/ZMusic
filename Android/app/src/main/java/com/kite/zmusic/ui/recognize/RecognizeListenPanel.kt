@@ -17,6 +17,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import com.kite.zmusic.ui.plugin.PluginSurfaceSlot
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
@@ -44,6 +45,7 @@ internal fun RecognizeListenPanel(
     val busy = listening || matching
     val planned = center.listenSeconds.coerceIn(3, 15) * 1000
     val progress = if (planned <= 0) 0f else (center.elapsedMs / planned.toFloat()).coerceIn(0f, 1f)
+    PluginSurfaceSlot(id = "window/recognize-overlay") {
     Column(
         Modifier
             .width(300.dp)
@@ -195,6 +197,7 @@ internal fun RecognizeListenPanel(
                 onClick = { center.clearHeard() },
             )
         }
+    }
     }
 }
 

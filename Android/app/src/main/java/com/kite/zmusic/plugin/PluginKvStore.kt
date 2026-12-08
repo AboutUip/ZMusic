@@ -16,16 +16,14 @@ internal class PluginKvStore(private val dir: File) {
         }
     }
 
-    fun set(pluginId: String, key: String, value: Any?): Boolean {
-        val k = normalizeKey(key) ?: return false
-        val encoded = PluginJson.stringify(value)
-        if (encoded.toByteArray(StandardCharsets.UTF_8).size > MAX_VALUE_BYTES) return false
+    /** 成功返回 null，失败返回原因。 */
+    fun set(pluginId: String, key: String, value: Any?): String? {
+        val k = normalizeKey(key) ?: return "bad_key"
         synchronized(lock) {
             val table = load(pluginId)
             val next = LinkedHashMap(table)
             next[k] = value
-            if (next.size > MAX_KEYS) return false
-            return persist(pluginId, next)
+            return if (persist(pluginId, next)) null else "disk"
         }
     }
 
@@ -70,7 +68,6 @@ internal class PluginKvStore(private val dir: File) {
     private fun persist(pluginId: String, table: Map<String, Any?>): Boolean {
         dir.mkdirs()
         val json = PluginJson.stringify(table)
-        if (json.toByteArray(StandardCharsets.UTF_8).size > MAX_FILE_BYTES) return false
         val target = file(pluginId)
         val staging = tmp(pluginId)
         return try {
@@ -95,9 +92,6 @@ internal class PluginKvStore(private val dir: File) {
 
     companion object {
         const val MAX_KEY = 256
-        const val MAX_KEYS = 512
-        const val MAX_VALUE_BYTES = 262_144
-        const val MAX_FILE_BYTES = 2_097_152
 
         fun normalizeKey(raw: String): String? {
             val t = raw.trim()

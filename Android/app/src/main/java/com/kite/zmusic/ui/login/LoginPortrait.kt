@@ -78,6 +78,7 @@ import androidx.core.view.WindowCompat
 import com.kite.zmusic.R
 import com.kite.zmusic.data.platform.MusicPlatform
 import com.kite.zmusic.ui.common.GlassAlertDialog
+import com.kite.zmusic.ui.plugin.PluginSurfaceSlot
 import com.kite.zmusic.ui.settings.PlatformMark
 import com.kite.zmusic.ui.icons.ZIconSize
 import com.kite.zmusic.ui.icons.ZIcons
@@ -456,6 +457,7 @@ internal fun LoginSmsPane(
     onLogin: () -> Unit,
 ) {
     val phoneOk = LoginPhoneRegex.matches(vm.phone.trim())
+    PluginSurfaceSlot(id = "component/login.sms", modifier = Modifier.fillMaxSize()) {
     Column(Modifier.fillMaxSize()) {
         LoginDrillTopBar(
             title = t("手机号登录"),
@@ -557,6 +559,7 @@ internal fun LoginSmsPane(
             }
         }
     }
+    }
 }
 
 @Composable
@@ -628,6 +631,7 @@ internal fun LoginQrPane(
             TextLink(t("刷新二维码")) { refresh() }
         }
     }
+    PluginSurfaceSlot(id = "component/login.qr", modifier = Modifier.fillMaxSize()) {
     Column(Modifier.fillMaxSize()) {
         LoginDrillTopBar(title = t("扫码登录"), onBack = onBack)
         if (wide) {
@@ -656,6 +660,7 @@ internal fun LoginQrPane(
             }
         }
     }
+    }
 }
 
 @Composable
@@ -666,6 +671,7 @@ internal fun LoginPasswordPane(
     onSwitchSms: () -> Unit,
     onLogin: () -> Unit,
 ) {
+    PluginSurfaceSlot(id = "component/login.phone-password", modifier = Modifier.fillMaxSize()) {
     Column(Modifier.fillMaxSize()) {
         LoginDrillTopBar(
             title = t("密码登录"),
@@ -722,6 +728,7 @@ internal fun LoginPasswordPane(
             )
         }
     }
+    }
 }
 
 @Composable
@@ -731,6 +738,7 @@ internal fun LoginEmailPane(
     onBack: () -> Unit,
     onLogin: () -> Unit,
 ) {
+    PluginSurfaceSlot(id = "component/login.email", modifier = Modifier.fillMaxSize()) {
     Column(Modifier.fillMaxSize()) {
         LoginDrillTopBar(title = t("邮箱登录"), onBack = onBack)
         Column(
@@ -763,6 +771,7 @@ internal fun LoginEmailPane(
                 onClick = onLogin,
             )
         }
+    }
     }
 }
 
@@ -909,6 +918,7 @@ internal fun LoginAgreeFirstDialog(
     onOpenTerms: () -> Unit,
     onOpenPrivacy: () -> Unit,
 ) {
+    PluginSurfaceSlot(id = "dialog/login.agree") {
     GlassAlertDialog(
         title = t("请阅读并同意以下条款"),
         confirmLabel = t("同意并继续"),
@@ -921,6 +931,7 @@ internal fun LoginAgreeFirstDialog(
             )
         },
     )
+    }
 }
 
 @Composable

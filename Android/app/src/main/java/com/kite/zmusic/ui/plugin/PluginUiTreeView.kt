@@ -93,7 +93,7 @@ internal fun PluginUiTreeView(
                     val childMod = when {
                         flex == null -> Modifier.weight(1f, fill = false)
                         flex <= 0 -> Modifier
-                        else -> Modifier.weight(flex.coerceIn(1, 8).toFloat())
+                        else -> Modifier.weight(flex.coerceAtLeast(1).toFloat())
                     }
                     PluginUiTreeView(
                         pluginId,
@@ -119,7 +119,7 @@ internal fun PluginUiTreeView(
             }
         }
         "spacer" -> {
-            val h = node.num("height")?.toInt()?.coerceIn(1, 200) ?: 8
+            val h = node.num("height")?.toInt()?.coerceAtLeast(0) ?: 8
             Spacer(Modifier.height(h.dp))
         }
         "section" -> {
@@ -169,8 +169,8 @@ internal fun PluginUiTreeView(
             )
         }
         "image" -> {
-            val h = node.num("height")?.toInt()?.coerceIn(40, 400) ?: 160
-            val radius = node.num("radius")?.toInt()?.coerceIn(0, 48) ?: 12
+            val h = node.num("height")?.toInt()?.coerceAtLeast(0) ?: 160
+            val radius = node.num("radius")?.toInt()?.coerceAtLeast(0) ?: 12
             val scale = if (node.str("fit") == "contain") ContentScale.Fit else ContentScale.Crop
             PluginTreeImage(
                 pluginId = pluginId,
@@ -279,7 +279,7 @@ private fun PluginTreeButton(
         "destructive" -> TextTheme.Destructive
         else -> TextTheme.Body
     }.let { node.resolveColor(it) }
-    val radius = node.num("radius")?.toInt()?.coerceIn(0, 48) ?: 14
+    val radius = node.num("radius")?.toInt()?.coerceAtLeast(0) ?: 14
     val hug = node.str("width") == "hug"
     val iconName = node.str("icon")
     Box(
@@ -653,12 +653,12 @@ private fun textStyle(style: String?): TextStyle = when (style) {
 }
 
 private fun PluginUiNode.gapDp(default: Int = 10): Dp =
-    (num("gap")?.toInt()?.coerceIn(0, 48) ?: default).dp
+    (num("gap")?.toInt()?.coerceAtLeast(0) ?: default).dp
 
 private fun PluginUiNode.padModifier(): Modifier {
-    val all = num("pad")?.toInt()?.coerceIn(0, 48)
-    val h = num("padH")?.toInt()?.coerceIn(0, 48) ?: all
-    val v = num("padV")?.toInt()?.coerceIn(0, 48) ?: all
+    val all = num("pad")?.toInt()?.coerceAtLeast(0)
+    val h = num("padH")?.toInt()?.coerceAtLeast(0) ?: all
+    val v = num("padV")?.toInt()?.coerceAtLeast(0) ?: all
     if (h == null && v == null) return Modifier
     return Modifier.padding(horizontal = (h ?: 0).dp, vertical = (v ?: 0).dp)
 }
@@ -681,7 +681,7 @@ private fun PluginUiNode.textAlign(): TextAlign = when (str("align")) {
     else -> TextAlign.Start
 }
 
-private fun PluginUiNode.fontSizeSp() = num("size")?.toInt()?.coerceIn(10, 32)?.sp
+private fun PluginUiNode.fontSizeSp() = num("size")?.toInt()?.coerceAtLeast(1)?.sp
 
 private fun PluginUiNode.fontWeight(): FontWeight? = when (str("weight")) {
     "regular" -> FontWeight.Normal

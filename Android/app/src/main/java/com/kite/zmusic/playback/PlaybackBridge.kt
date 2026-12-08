@@ -304,6 +304,11 @@ class PlaybackBridge(
     /** 调整队列顺序。正在播的曲不重载。 */
     fun moveQueueItem(from: Int, to: Int) = runOnCoordinator { it.moveQueueItem(from, to) }
 
+    fun removeQueueItem(index: Int) = runOnCoordinator { it.removeQueueItem(index) }
+
+    fun insertQueueItem(index: Int, track: com.kite.zmusic.data.TrackRow) =
+        runOnCoordinator { it.insertQueueItem(index, track) }
+
     /** 一起听房间曲谱落到本机。不重载正在播的那首。 */
     fun replaceQueueOrder(tracks: List<TrackRow>) = runOnCoordinator { it.replaceQueueOrder(tracks) }
 
@@ -437,12 +442,15 @@ class PlaybackBridge(
 
     @Volatile private var reportedVolume = 1f
     @Volatile private var reportedRate = 1f
+    private val pluginMeters = MutableStateFlow(0)
+    val pluginMeterTicks: StateFlow<Int> = pluginMeters.asStateFlow()
 
     fun seekTo(ms: Long) = runOnCoordinator { it.seekTo(ms) }
 
     fun setUserVolume(level: Float) {
         val v = level.coerceIn(0f, 1f)
         reportedVolume = v
+        pluginMeters.value = pluginMeters.value + 1
         runOnCoordinator { it.setUserVolume(v) }
     }
 
@@ -451,6 +459,7 @@ class PlaybackBridge(
     fun setPluginPlaybackRate(rate: Float) {
         val v = rate.coerceIn(0.1f, 3f)
         reportedRate = v
+        pluginMeters.value = pluginMeters.value + 1
         runOnCoordinator { it.setPluginPlaybackRate(v) }
     }
 

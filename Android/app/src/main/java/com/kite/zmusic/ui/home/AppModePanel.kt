@@ -38,6 +38,7 @@ import com.kite.zmusic.ZMusicApplication
 import com.kite.zmusic.data.AppMode
 import com.kite.zmusic.i18n.t
 import com.kite.zmusic.ui.icons.ZIcons
+import com.kite.zmusic.ui.plugin.PluginSurfaceSlot
 
 @Composable
 internal fun AppModePanel(
@@ -45,8 +46,9 @@ internal fun AppModePanel(
 ) {
     val app = LocalContext.current.applicationContext as ZMusicApplication
     val mode by app.appModeStore.mode.collectAsStateWithLifecycle()
+    PluginSurfaceSlot(id = "chrome/app-mode", modifier = modifier) {
     Column(
-        modifier
+        Modifier
             .fillMaxSize()
             .statusBarsPadding()
             .navigationBarsPadding()
@@ -60,6 +62,7 @@ internal fun AppModePanel(
         )
         Spacer(Modifier.height(14.dp))
         ModeCard(
+            surfaceId = "chrome/app-mode/music",
             icon = ZIcons.MusicNote,
             title = t("音乐"),
             caption = t("歌曲、歌单和播放"),
@@ -68,6 +71,7 @@ internal fun AppModePanel(
         )
         Spacer(Modifier.height(10.dp))
         ModeCard(
+            surfaceId = "chrome/app-mode/podcast",
             icon = ZIcons.Radio,
             title = t("播客"),
             caption = t("电台、声音和订阅"),
@@ -76,6 +80,7 @@ internal fun AppModePanel(
         )
         Spacer(Modifier.height(10.dp))
         ModeCard(
+            surfaceId = "chrome/app-mode/chat",
             icon = ZIcons.Comments,
             title = t("AI 对话"),
             caption = t("和已启用的模型对话"),
@@ -83,10 +88,12 @@ internal fun AppModePanel(
             onClick = { app.appModeStore.set(AppMode.Chat) },
         )
     }
+    }
 }
 
 @Composable
 private fun ModeCard(
+    surfaceId: String,
     icon: ImageVector,
     title: String,
     caption: String,
@@ -94,6 +101,7 @@ private fun ModeCard(
     onClick: () -> Unit,
 ) {
     val shape = RoundedCornerShape(18.dp)
+    PluginSurfaceSlot(id = surfaceId, modifier = Modifier.fillMaxWidth()) {
     Row(
         Modifier
             .fillMaxWidth()
@@ -130,6 +138,7 @@ private fun ModeCard(
                 overflow = TextOverflow.Ellipsis,
             )
         }
+    }
     }
 }
 

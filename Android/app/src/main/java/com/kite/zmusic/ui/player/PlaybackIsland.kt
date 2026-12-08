@@ -54,6 +54,7 @@ import androidx.compose.ui.unit.lerp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.kite.zmusic.ZMusicApplication
+import com.kite.zmusic.ui.plugin.PluginSurfaceSlot
 import com.kite.zmusic.data.TrackRow
 import com.kite.zmusic.i18n.t
 import com.kite.zmusic.ui.common.UrlImage
@@ -211,7 +212,8 @@ internal fun PlaybackIsland(
         openWhenReady = false
     }
 
-    BoxWithConstraints(modifier) {
+    PluginSurfaceSlot(id = "chrome/island", modifier = modifier) {
+    BoxWithConstraints(Modifier) {
         val incoming = if (maxWidth.value.isFinite()) maxWidth - 24.dp else 300.dp
         val maxCapsule = minOf(incoming, if (landscape) 320.dp else 300.dp).coerceAtLeast(islandH)
         val blend = if (claim && frame.mounted) frame.expansion.coerceIn(0f, 1f) else 0f
@@ -425,6 +427,7 @@ internal fun PlaybackIsland(
                                 translationX = (1f - textIn) * 10.dp.toPx()
                             },
                     )
+                    PluginSurfaceSlot(id = "component/island.toggle") {
                     Box(
                         Modifier
                             .playerExpandAnchor(PlayerExpandSlot.MiniPlay)
@@ -460,6 +463,7 @@ internal fun PlaybackIsland(
                             modifier = Modifier.size(18.dp),
                         )
                     }
+                    }
             }
             if (noticeA > 0.02f && frame.message.isNotEmpty()) {
                 Row(
@@ -485,6 +489,7 @@ internal fun PlaybackIsland(
                 }
             }
         }
+    }
     }
 }
 

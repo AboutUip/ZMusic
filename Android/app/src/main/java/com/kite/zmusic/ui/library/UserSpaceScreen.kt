@@ -1,6 +1,7 @@
 package com.kite.zmusic.ui.library
 
 import androidx.activity.compose.BackHandler
+import com.kite.zmusic.ui.plugin.PluginSurfaceSlot
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
@@ -166,9 +167,9 @@ internal fun UserSpaceOverlay(
     BackHandler(enabled = t > 0.04f, onBack = onClose)
 
     var overlayOrigin by remember { mutableStateOf(Offset.Zero) }
+    PluginSurfaceSlot(id = "route/user-space", modifier = modifier.fillMaxSize().zIndex(80f)) {
     BoxWithConstraints(
-        modifier
-            .zIndex(80f)
+        Modifier
             .onGloballyPositioned {
                 val pos = it.positionInWindow()
                 if (overlayOrigin != pos) overlayOrigin = pos
@@ -345,6 +346,7 @@ internal fun UserSpaceOverlay(
                     },
             )
         }
+    }
     }
 }
 

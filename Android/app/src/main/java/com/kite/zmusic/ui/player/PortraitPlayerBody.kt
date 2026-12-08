@@ -84,6 +84,7 @@ import com.kite.zmusic.data.TrackArtist
 import com.kite.zmusic.data.TrackRow
 import com.kite.zmusic.playback.PlaybackMode
 import com.kite.zmusic.ui.artist.portraitArtistTokens
+import com.kite.zmusic.ui.plugin.PluginSurfaceSlot
 import com.kite.zmusic.ui.notice.showIslandNotice
 import dev.chrisbanes.haze.HazeState
 import kotlinx.coroutines.delay
@@ -334,7 +335,8 @@ internal fun PortraitPlayerBody(
         }
     }
 
-    Box(modifier.fillMaxSize()) {
+    PluginSurfaceSlot(id = "stage/portrait.classic", modifier = modifier) {
+    Box(Modifier.fillMaxSize()) {
     Box(
         Modifier
             .fillMaxSize()
@@ -454,6 +456,10 @@ internal fun PortraitPlayerBody(
                                     .offset(x = vinylOffsetX, y = vinylOffsetY)
                                     .playerExpandAnchor(PlayerExpandSlot.FullVinyl),
                             ) {
+                                PluginSurfaceSlot(
+                                    id = "component/portrait.classic.vinyl",
+                                    modifier = Modifier.fillMaxSize(),
+                                ) {
                                 VinylTransitionStage(
                                     track = track,
                                     peekNext = peekNextTrack,
@@ -478,6 +484,7 @@ internal fun PortraitPlayerBody(
                                     gestureDamping = displayPrefs.vinylGestureDamping,
                                     spinPeriodMs = displayPrefs.vinylSpinPeriodMs(),
                                 )
+                                }
                             }
                         }
                         // 叠在黑胶区底部、进度条上方：不占播放条高度，进出随封面 AnimatedContent
@@ -489,6 +496,10 @@ internal fun PortraitPlayerBody(
                                     .padding(horizontal = 8.dp)
                                     .padding(bottom = 2.dp),
                             ) {
+                                PluginSurfaceSlot(
+                                    id = "component/portrait.classic.preview-lyrics",
+                                    modifier = Modifier.fillMaxWidth(),
+                                ) {
                                 LyricRollSwap(
                                     trackId = track.id,
                                     lines = lines,
@@ -522,6 +533,7 @@ internal fun PortraitPlayerBody(
                                         rollShift = shift,
                                         modifier = Modifier.fillMaxWidth(),
                                     )
+                                }
                                 }
                             }
                         }
@@ -572,6 +584,10 @@ internal fun PortraitPlayerBody(
                                 ),
                         ) { set, leaving, shift ->
                             if (!set.ready) return@LyricRollSwap
+                            PluginSurfaceSlot(
+                                id = "stage/portrait.classic.lyrics",
+                                modifier = Modifier.fillMaxSize(),
+                            ) {
                             PortraitCinemaLyrics(
                                 lines = set.lines,
                                 companions = set.companions,
@@ -611,6 +627,7 @@ internal fun PortraitPlayerBody(
                                 rollShift = shift,
                                 modifier = Modifier.fillMaxSize(),
                             )
+                            }
                         }
                     }
                 }
@@ -630,6 +647,10 @@ internal fun PortraitPlayerBody(
                             }
                         },
                 ) {
+                    PluginSurfaceSlot(
+                        id = "component/portrait.classic.transport",
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
                     PlayerTransport(
                         isPlaying = playWhenReady,
                         buffering = buffering,
@@ -667,6 +688,7 @@ internal fun PortraitPlayerBody(
                         controlsChromeAlpha = transportClearA,
                         toolbarChromeAlpha = toolbarClearA,
                     )
+                    }
                 }
             }
         }
@@ -732,6 +754,10 @@ internal fun PortraitPlayerBody(
                         translationY = (1f - chromeT) * 28f
                     },
             ) {
+                PluginSurfaceSlot(
+                    id = "component/portrait.classic.transport",
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
                 PlayerTransport(
                     isPlaying = playWhenReady,
                     buffering = buffering,
@@ -768,6 +794,7 @@ internal fun PortraitPlayerBody(
                     controlsContainerInclude = displayPrefs.portraitTransportContainerInclude,
                     reportExpandPlay = false,
                 )
+                }
             }
 
             PortraitLyricSelectBar(
@@ -804,6 +831,7 @@ internal fun PortraitPlayerBody(
             },
         )
     }
+    }
 }
 
 @Composable
@@ -822,6 +850,10 @@ private fun PortraitPlayerTopBar(
     val rotationLocked = com.kite.zmusic.ui.orientation.SessionRotationLockStore.locked
     val systemAutoRotate =
         com.kite.zmusic.ui.orientation.rememberSystemAutoRotateEnabled()
+    PluginSurfaceSlot(
+        id = "component/portrait.classic.topbar",
+        modifier = Modifier.fillMaxWidth(),
+    ) {
     Row(
         modifier = Modifier.fillMaxWidth(),
         verticalAlignment = Alignment.CenterVertically,
@@ -856,6 +888,7 @@ private fun PortraitPlayerTopBar(
                 }
             },
         )
+    }
     }
 }
 

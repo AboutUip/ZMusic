@@ -215,6 +215,12 @@ internal class PlayerExpandState(
     var immersiveChrome by mutableStateOf(initiallyOpen)
         private set
 
+    /**
+     * 横屏且播放页是 Folia。WebView 接不上迷你条的共享元素，
+     * 底栏改为自己下沉离场，播放页按沉浸式底栏的入场滑上来。
+     */
+    var foliaHandoff by mutableStateOf(false)
+
     var shellRect by mutableStateOf(Rect.Zero)
         private set
     var shellOrigin by mutableStateOf(Offset.Zero)
@@ -495,7 +501,7 @@ internal class PlayerExpandState(
         job?.cancel()
         job = scope.launch {
             chromeRevealAnim.stop()
-            if (visualProgress < 0.02f) {
+            if (visualProgress < 0.02f && !foliaHandoff) {
                 // 冷播放要等播放页第一次布局稳住。竖屏不能在方向一到就飞，
                 // 否则终点还是 0，飞到一半才被改掉。
                 var stable = 0
@@ -519,7 +525,7 @@ internal class PlayerExpandState(
             anim.stop()
             anim.snapTo(from)
             anim.animateTo(1f, PlayerExpandOpenSpec)
-            if (my == gen) {
+            if (my == gen && !foliaHandoff) {
                 chromeRevealAnim.snapTo(0f)
             }
         }
@@ -531,8 +537,10 @@ internal class PlayerExpandState(
         val my = ++gen
         job?.cancel()
         job = scope.launch {
-            chromeRevealAnim.stop()
-            chromeRevealAnim.snapTo(0f)
+            if (!foliaHandoff) {
+                chromeRevealAnim.stop()
+                chromeRevealAnim.snapTo(0f)
+            }
             val from = visualProgress
             override = null
             anim.stop()
@@ -540,7 +548,8 @@ internal class PlayerExpandState(
             anim.animateTo(0f, PlayerExpandCloseSpec)
             if (my == gen && !targetOpen && anim.value < 0.001f) {
                 mounted = false
-                chromeRevealAnim.animateTo(1f, MiniChromeRevealSpec)
+                if (foliaHandoff) chromeRevealAnim.snapTo(1f)
+                else chromeRevealAnim.animateTo(1f, MiniChromeRevealSpec)
             }
         }
     }
@@ -876,7 +885,24 @@ internal fun Modifier.playerExpandAnchor(slot: PlayerExpandSlot): Modifier = com
 internal fun Modifier.playerExpandHideMini(): Modifier = composed {
     val expand = LocalPlayerExpand.current ?: return@composed this
     graphicsLayer {
-        alpha = if (expand.hideMiniShared) 0f else 1f
+        alpha = if (expand.foliaHandoff || !expand.hideMiniShared) 1f else 0f
+    }
+}
+
+/**
+ * 横屏 Folia 的迷你条离场，和沉浸式底栏同一组：下移 24dp、缩到 0.97、淡出。
+ * 进度跟展开动画走，回来时按同一条曲线出现。
+ */
+internal fun Modifier.playerExpandFoliaMiniExit(): Modifier = composed {
+    val expand = LocalPlayerExpand.current ?: return@composed this
+    if (!expand.foliaHandoff || !expand.mounted) return@composed this
+    graphicsLayer {
+        val p = expand.visualProgress.coerceIn(0f, 1f)
+        alpha = 1f - p
+        translationY = p * 24.dp.toPx()
+        val scale = 1f - 0.03f * p
+        scaleX = scale
+        scaleY = scale
     }
 }
 
@@ -984,6 +1010,26 @@ internal fun PlayerExpandHost(
     content: @Composable () -> Unit,
 ) {
     val p = expand.visualProgress
+    if (expand.foliaHandoff) {
+        // 不从迷你条裁出来。整页按沉浸式底栏入场：自下方 24dp、0.97 倍淡入。
+        val enter = p.coerceIn(0f, 1f)
+        // 停稳后拿掉这层，避免 WebView 一直画在缩放层里。
+        val entrance = if (enter >= 0.999f) {
+            Modifier
+        } else {
+            Modifier.graphicsLayer {
+                alpha = enter
+                translationY = (1f - enter) * 24.dp.toPx()
+                val scale = 0.97f + 0.03f * enter
+                scaleX = scale
+                scaleY = scale
+            }
+        }
+        Box(Modifier.fillMaxSize().then(entrance)) {
+            content()
+        }
+        return
+    }
     val cardColor = expandCardColor(p, stageColor)
     Box(Modifier.fillMaxSize()) {
         Box(

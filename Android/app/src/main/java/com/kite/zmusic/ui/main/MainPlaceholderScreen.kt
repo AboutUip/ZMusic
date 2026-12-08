@@ -45,6 +45,7 @@ import com.kite.zmusic.data.platform.MusicPlatform
 import com.kite.zmusic.playback.PlaybackViewModel
 import com.kite.zmusic.playback.PlaybackViewModelFactory
 import com.kite.zmusic.ui.ai.AiChatPage
+import com.kite.zmusic.ui.plugin.PluginSurfaceSlot
 import com.kite.zmusic.ui.home.AppModePanel
 import com.kite.zmusic.ui.home.HomeStageDrawer
 import com.kite.zmusic.ui.home.HomeStageGate
@@ -222,19 +223,23 @@ fun MainPlaceholderScreen(
                                         onLogout = logout,
                                         modifier = Modifier.fillMaxSize(),
                                     )
-                                    AppMode.Chat -> AiChatPage(
+                                    AppMode.Chat -> PluginSurfaceSlot(id = "route/ai", modifier = Modifier.fillMaxSize()) {
+                                        AiChatPage(
                                         memory = app.aiChatMemory,
                                         store = app.aiModelStore,
                                         client = app.aiChatClient,
                                         registry = app.aiMcpRegistry,
                                         modifier = Modifier.fillMaxSize(),
                                     )
-                                    AppMode.Music -> MainShell(
+                                    }
+                                    AppMode.Music -> PluginSurfaceSlot(id = "route/main", modifier = Modifier.fillMaxSize()) {
+                                        MainShell(
                                         sessionRepository = sessionRepository,
                                         playback = playback,
                                         onLogout = logout,
                                         modifier = Modifier.fillMaxSize(),
                                     )
+                                    }
                                 }
                             }
                             }

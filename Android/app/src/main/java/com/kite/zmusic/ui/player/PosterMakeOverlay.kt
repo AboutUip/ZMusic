@@ -1,6 +1,9 @@
 package com.kite.zmusic.ui.player
 
 import android.graphics.Bitmap
+import com.kite.zmusic.plugin.PluginPoster
+import com.kite.zmusic.ui.plugin.PluginRowSlots
+import com.kite.zmusic.ui.plugin.PluginSurfaceSlot
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.Animatable
@@ -50,6 +53,8 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -192,12 +197,53 @@ fun PosterMakeOverlay(
         selectedIndices.sorted().mapNotNull { i -> lines.getOrNull(i)?.text?.trim()?.takeIf { it.isNotEmpty() } }
     }
 
-    Box(
-        modifier
-            .fillMaxSize()
-            .zIndex(40f)
-            .graphicsLayer { alpha = t },
+    val posterAction by PluginPoster.action.collectAsState()
+    LaunchedEffect(posterAction) {
+        val (name, value) = posterAction ?: return@LaunchedEffect
+        PluginPoster.consume()
+        when (name) {
+            "cancel" -> closeAll()
+            "back" -> when (step) {
+                PosterWizardStep.PresetPick -> step = PosterWizardStep.LyricPick
+                PosterWizardStep.Edit -> step = PosterWizardStep.PresetPick
+                else -> closeAll()
+            }
+            "next" -> {
+                if (selectedIndices.isEmpty()) flash(t("请先选择歌词"))
+                else step = PosterWizardStep.PresetPick
+            }
+            "continue" -> {
+                if (presetId == null) flash(t("请先选择预设"))
+                else step = PosterWizardStep.Edit
+            }
+            "tone" -> {
+                val next = when (value.trim().lowercase()) {
+                    "light", "浅色" -> PosterCoverTone.Light
+                    "dark", "深色" -> PosterCoverTone.Dark
+                    else -> return@LaunchedEffect
+                }
+                coverTone = next
+                clearRendered()
+            }
+            "time" -> {
+                showTime = value.equals("true", true) || value == "1" || value.equals("on", true)
+                clearRendered()
+            }
+            "signature" -> {
+                if (value.length <= 40) {
+                    signature = value
+                    clearRendered()
+                }
+            }
+            "view" -> if (renderedBitmap != null) showRenderedPreview = true
+        }
+    }
+
+    PluginSurfaceSlot(
+        id = "sheet/player.poster",
+        modifier = modifier.fillMaxSize().zIndex(40f).graphicsLayer { alpha = t },
     ) {
+    Box(Modifier.fillMaxSize()) {
         // 近乎不透明底板：避免透出播放页导致「发灰/发虚」
         Box(
             Modifier
@@ -411,6 +457,7 @@ fun PosterMakeOverlay(
             )
         }
     }
+    }
 }
 
 @Composable
@@ -510,10 +557,14 @@ private fun PosterLyricPickStep(
             key = { index, line -> "${index}_${line.timeMs}" },
         ) { index, line ->
             val selected = index in selectedIndices
+            PluginRowSlots(
+                templateId = "row/poster-lyric",
+                instanceId = "row/poster-lyric/poster/${index}_${line.timeMs}",
+                modifier = Modifier.fillMaxWidth().height(rowHeight),
+            ) {
             Box(
                 Modifier
-                    .fillMaxWidth()
-                    .height(rowHeight)
+                    .fillMaxSize()
                     .background(if (selected) selectedBg else Color.Transparent)
                     .clickable(
                         interactionSource = remember { MutableInteractionSource() },
@@ -536,6 +587,7 @@ private fun PosterLyricPickStep(
                     textAlign = TextAlign.Center,
                     modifier = Modifier.fillMaxWidth(),
                 )
+            }
             }
         }
     }
@@ -561,6 +613,10 @@ private fun PosterPresetPickStep(
         ) { preset ->
             val selected = selectedId == preset.id
             val shape = RoundedCornerShape(16.dp)
+            PluginSurfaceSlot(
+                id = "component/player.poster.preset.${preset.id}",
+                modifier = Modifier.fillMaxWidth(),
+            ) {
             Column(
                 Modifier
                     .fillMaxWidth()
@@ -631,6 +687,7 @@ private fun PosterPresetPickStep(
                     )
                 }
             }
+            }
         }
     }
 }
@@ -667,6 +724,7 @@ private fun PosterEditStep(
             val byWidthH = maxCardW * 1.5f
             val cardH = if (byWidthH <= maxCardH) byWidthH else maxCardH
             val cardW = cardH * (2f / 3f)
+            PluginSurfaceSlot(id = "component/player.poster.card") {
             PosterCoverPresetCard(
                 track = track,
                 lyricLines = lyricLines,
@@ -676,6 +734,7 @@ private fun PosterEditStep(
                 timeText = timeText,
                 modifier = Modifier.size(cardW, cardH),
             )
+            }
         }
 
         Column(
@@ -685,6 +744,7 @@ private fun PosterEditStep(
                 .background(Color(0xF0141820))
                 .padding(horizontal = 14.dp, vertical = 12.dp),
         ) {
+            PluginSurfaceSlot(id = "component/player.poster.tone", modifier = Modifier.fillMaxWidth()) {
             Row(
                 Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
@@ -711,7 +771,9 @@ private fun PosterEditStep(
                     onChange = onCoverToneChange,
                 )
             }
+            }
             Spacer(Modifier.height(12.dp))
+            PluginSurfaceSlot(id = "component/player.poster.time", modifier = Modifier.fillMaxWidth()) {
             Row(
                 Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
@@ -746,7 +808,9 @@ private fun PosterEditStep(
                     ),
                 )
             }
+            }
             Spacer(Modifier.height(12.dp))
+            PluginSurfaceSlot(id = "component/player.poster.signature", modifier = Modifier.fillMaxWidth()) {
             Text(
                 text = t("个性签名（可选）"),
                 style = TextStyle(
@@ -787,8 +851,10 @@ private fun PosterEditStep(
                     }
                 },
             )
+            }
             if (renderedReady) {
                 Spacer(Modifier.height(10.dp))
+                PluginSurfaceSlot(id = "component/player.poster.rendered") {
                 Text(
                     text = t("查看渲染图"),
                     style = TextStyle(
@@ -804,6 +870,7 @@ private fun PosterEditStep(
                         )
                         .padding(vertical = 4.dp),
                 )
+                }
             }
         }
         Spacer(Modifier.height(8.dp))
@@ -829,6 +896,7 @@ private fun PosterToneSegment(
             PosterCoverTone.Light to t("浅色"),
         ).forEach { (value, label) ->
             val selected = tone == value
+            PluginSurfaceSlot(id = "component/player.poster.tone.${value.name.lowercase()}") {
             Box(
                 Modifier
                     .clip(RoundedCornerShape(8.dp))
@@ -849,6 +917,7 @@ private fun PosterToneSegment(
                         fontWeight = FontWeight.SemiBold,
                     ),
                 )
+            }
             }
         }
     }
@@ -879,79 +948,97 @@ private fun PosterWizardBottomBar(
     ) {
         when (step) {
             PosterWizardStep.LyricPick -> {
+                PluginSurfaceSlot(id = "component/player.poster.cancel", modifier = Modifier.weight(1f)) {
                 PosterActionButton(
                     text = t("取消"),
                     enabled = true,
                     primary = false,
-                    modifier = Modifier.weight(1f),
+                    modifier = Modifier.fillMaxWidth(),
                     onClick = onCancel,
                 )
+                }
+                PluginSurfaceSlot(id = "component/player.poster.next", modifier = Modifier.weight(1f)) {
                 PosterActionButton(
                     text = t("下一步"),
                     enabled = canNextFromLyrics && !busy,
                     primary = true,
-                    modifier = Modifier.weight(1f),
+                    modifier = Modifier.fillMaxWidth(),
                     onClick = onNextLyrics,
                     onDisabledClick = { onDisabledHint(t("请先选择歌词")) },
                 )
+                }
             }
             PosterWizardStep.PresetPick -> {
+                PluginSurfaceSlot(id = "component/player.poster.cancel", modifier = Modifier.weight(1f)) {
                 PosterActionButton(
                     text = t("取消"),
                     enabled = true,
                     primary = false,
-                    modifier = Modifier.weight(1f),
+                    modifier = Modifier.fillMaxWidth(),
                     onClick = onCancel,
                 )
+                }
+                PluginSurfaceSlot(id = "component/player.poster.back", modifier = Modifier.weight(1f)) {
                 PosterActionButton(
                     text = t("上一步"),
                     enabled = true,
                     primary = false,
-                    modifier = Modifier.weight(1f),
+                    modifier = Modifier.fillMaxWidth(),
                     onClick = onBack,
                 )
+                }
+                PluginSurfaceSlot(id = "component/player.poster.continue", modifier = Modifier.weight(1f)) {
                 PosterActionButton(
                     text = t("继续"),
                     enabled = canContinuePreset && !busy,
                     primary = true,
-                    modifier = Modifier.weight(1f),
+                    modifier = Modifier.fillMaxWidth(),
                     onClick = onContinuePreset,
                     onDisabledClick = { onDisabledHint(t("请先选择预设")) },
                 )
+                }
             }
             PosterWizardStep.Edit -> {
+                PluginSurfaceSlot(id = "component/player.poster.cancel", modifier = Modifier.weight(0.9f)) {
                 PosterActionButton(
                     text = t("取消"),
                     enabled = !busy,
                     primary = false,
                     compact = true,
-                    modifier = Modifier.weight(0.9f),
+                    modifier = Modifier.fillMaxWidth(),
                     onClick = onCancel,
                 )
+                }
+                PluginSurfaceSlot(id = "component/player.poster.back", modifier = Modifier.weight(0.9f)) {
                 PosterActionButton(
                     text = t("上一步"),
                     enabled = !busy,
                     primary = false,
                     compact = true,
-                    modifier = Modifier.weight(0.9f),
+                    modifier = Modifier.fillMaxWidth(),
                     onClick = onBack,
                 )
+                }
+                PluginSurfaceSlot(id = "component/player.poster.render", modifier = Modifier.weight(0.9f)) {
                 PosterActionButton(
                     text = if (busy) "…" else t("渲染"),
                     enabled = !busy,
                     primary = false,
                     compact = true,
-                    modifier = Modifier.weight(0.9f),
+                    modifier = Modifier.fillMaxWidth(),
                     onClick = onRender,
                 )
+                }
+                PluginSurfaceSlot(id = "component/player.poster.save", modifier = Modifier.weight(1.2f)) {
                 PosterActionButton(
                     text = if (busy) "…" else t("保存到相册"),
                     enabled = !busy,
                     primary = true,
                     compact = true,
-                    modifier = Modifier.weight(1.2f),
+                    modifier = Modifier.fillMaxWidth(),
                     onClick = onSave,
                 )
+                }
             }
         }
     }

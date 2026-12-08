@@ -19,12 +19,32 @@ interface PluginPlayerController {
     fun cycleMode(): Boolean
     fun playAt(index: Int): Boolean
     fun clearQueue(): Boolean
+    fun removeQueueAt(index: Int): Boolean
+    fun moveQueue(from: Int, to: Int): Boolean
+    fun insertQueueNext(track: com.kite.zmusic.data.TrackRow): Boolean
     fun openPlayer(): Boolean
     fun sleep(): Map<String, Any?>
     fun sleepStart(minutes: Int, waitForTrackEnd: Boolean): Boolean
     fun sleepCancel(): Boolean
     fun lyric(): Map<String, Any?>
     fun lyricLine(): Map<String, Any?>?
+    fun setQuality(level: String): Boolean
+    fun replaceQueue(tracks: List<com.kite.zmusic.data.TrackRow>): Boolean
+    fun playTracks(tracks: List<com.kite.zmusic.data.TrackRow>, index: Int): Boolean
+    fun startIntelligence(songId: Long, playlistId: Long): Boolean
+    fun setFmMode(mode: String, submode: String?): Boolean
+    fun selectSmartOutput(): Boolean
+    fun selectOutput(id: Int): Boolean
+    fun logout(): Boolean
+    fun toggleLyricOverlay(): Boolean
+    fun unlockLyricOverlay(): Boolean
+    fun download(track: com.kite.zmusic.data.TrackRow, level: String?): Boolean
+    fun saveToCloud(track: com.kite.zmusic.data.TrackRow): Boolean
+    fun share(track: com.kite.zmusic.data.TrackRow, target: String): Boolean
+    fun listenInvite(): Boolean
+    fun listenSend(text: String): Boolean
+    fun listenLeave(): Boolean
+    fun recognize(kind: String): Boolean
 
     companion object {
         val Noop: PluginPlayerController = object : PluginPlayerController {
@@ -43,6 +63,9 @@ interface PluginPlayerController {
             override fun cycleMode(): Boolean = false
             override fun playAt(index: Int): Boolean = false
             override fun clearQueue(): Boolean = false
+            override fun removeQueueAt(index: Int): Boolean = false
+            override fun moveQueue(from: Int, to: Int): Boolean = false
+            override fun insertQueueNext(track: com.kite.zmusic.data.TrackRow): Boolean = false
             override fun openPlayer(): Boolean = false
             override fun sleep(): Map<String, Any?> = mapOf(
                 "active" to false,
@@ -61,6 +84,23 @@ interface PluginPlayerController {
                 "translations" to emptyList<Any>(),
             )
             override fun lyricLine(): Map<String, Any?>? = null
+            override fun setQuality(level: String): Boolean = false
+            override fun replaceQueue(tracks: List<com.kite.zmusic.data.TrackRow>): Boolean = false
+            override fun playTracks(tracks: List<com.kite.zmusic.data.TrackRow>, index: Int): Boolean = false
+            override fun startIntelligence(songId: Long, playlistId: Long): Boolean = false
+            override fun setFmMode(mode: String, submode: String?): Boolean = false
+            override fun selectSmartOutput(): Boolean = false
+            override fun selectOutput(id: Int): Boolean = false
+            override fun logout(): Boolean = false
+            override fun toggleLyricOverlay(): Boolean = false
+            override fun unlockLyricOverlay(): Boolean = false
+            override fun download(track: com.kite.zmusic.data.TrackRow, level: String?): Boolean = false
+            override fun saveToCloud(track: com.kite.zmusic.data.TrackRow): Boolean = false
+            override fun share(track: com.kite.zmusic.data.TrackRow, target: String): Boolean = false
+            override fun listenInvite(): Boolean = false
+            override fun listenSend(text: String): Boolean = false
+            override fun listenLeave(): Boolean = false
+            override fun recognize(kind: String): Boolean = false
         }
     }
 }

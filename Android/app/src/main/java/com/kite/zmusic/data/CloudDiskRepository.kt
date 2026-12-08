@@ -56,6 +56,7 @@ class CloudDiskRepository(
         val cookie = cookieOrNull() ?: return@withContext Result.failure(IllegalStateException(t("请先登录")))
         runCatching {
             val json = userClient.userCloud(cookie, limit = limit, offset = offset)
+            LibraryRawHold.notePage("cloud", json, reset = offset <= 0)
             if (NcmJson.apiCode(json) != 200) {
                 error(NcmCloudParse.apiMessage(json, t("暂时无法打开云盘")))
             }

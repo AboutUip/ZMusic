@@ -1,6 +1,7 @@
 package com.kite.zmusic.ui.player
 
 import android.graphics.Color as AndroidColor
+import com.kite.zmusic.ui.plugin.PluginSurfaceSlot
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.FastOutSlowInEasing
@@ -224,7 +225,8 @@ fun TitleStyleEditorOverlay(
     val previewW = titleStylePreviewWidth(previewWidthDp)
     val panelContentW = titleStylePanelContentWidth(previewWidthDp)
 
-    Box(modifier.fillMaxSize()) {
+    PluginSurfaceSlot(id = "sheet/player.title-style", modifier = modifier.fillMaxSize()) {
+    Box(Modifier.fillMaxSize()) {
         Box(
             Modifier
                 .fillMaxSize()
@@ -284,10 +286,12 @@ fun TitleStyleEditorOverlay(
                         .border(width = 1.dp, color = EditorBorder, shape = PanelShape),
                 )
 
+                PluginSurfaceSlot(
+                    id = "component/player.title.back",
+                    modifier = Modifier.align(Alignment.TopStart).padding(start = 10.dp, top = 10.dp),
+                ) {
                 Box(
                     Modifier
-                        .align(Alignment.TopStart)
-                        .padding(start = 10.dp, top = 10.dp)
                         .size(36.dp)
                         .clip(RoundedCornerShape(10.dp))
                         .clickable(
@@ -317,6 +321,7 @@ fun TitleStyleEditorOverlay(
                             cap = StrokeCap.Round,
                         )
                     }
+                }
                 }
 
                 Row(
@@ -379,10 +384,13 @@ fun TitleStyleEditorOverlay(
                         )
                     }
 
+                    PluginSurfaceSlot(
+                        id = "component/player.title.preview",
+                        modifier = Modifier.width(previewW).fillMaxHeight(),
+                    ) {
                     Box(
                         Modifier
-                            .width(previewW)
-                            .fillMaxHeight()
+                            .fillMaxSize()
                             .clip(PreviewSlotShape)
                             .background(Color(0x66070B12))
                             .border(
@@ -391,9 +399,11 @@ fun TitleStyleEditorOverlay(
                                 shape = PreviewSlotShape,
                             ),
                     )
+                    }
                 }
             }
         }
+    }
     }
 }
 
@@ -517,6 +527,8 @@ private fun TitleLineStyleSection(
         activeTickColor = Color.Transparent,
         inactiveTickColor = Color.Transparent,
     )
+    val stem = "component/player.title.${line.name.lowercase()}"
+    PluginSurfaceSlot(id = stem, modifier = Modifier.fillMaxWidth()) {
     Column(
         Modifier
             .fillMaxWidth()
@@ -558,6 +570,7 @@ private fun TitleLineStyleSection(
                 ),
             )
         }
+        PluginSurfaceSlot(id = "$stem.size", modifier = Modifier.fillMaxWidth()) {
         Slider(
             value = fontScale,
             onValueChange = { next ->
@@ -571,6 +584,7 @@ private fun TitleLineStyleSection(
             colors = sliderColors,
             modifier = Modifier.fillMaxWidth(),
         )
+        }
         Text(
             text = t("字体颜色"),
             style = TextStyle(
@@ -614,10 +628,12 @@ private fun TitleLineStyleSection(
             ),
         ) {
             TitleSingleColorEditor(
+                surfacePrefix = stem,
                 argb = style.presetArgb(presetIndex),
                 onColorChange = { onChange(style.withPresetArgb(presetIndex, it)) },
             )
         }
+    }
     }
 }
 
@@ -644,10 +660,18 @@ private fun TitleColorSlotRow(
         slots.forEach { (slot, color) ->
             val selected = style.colorSlot == slot
             val locked = slot == TitleColorSlot.DEFAULT
+            val which = when (slot) {
+                TitleColorSlot.DEFAULT -> "default"
+                TitleColorSlot.PRESET_0 -> "preset0"
+                TitleColorSlot.PRESET_1 -> "preset1"
+            }
+            PluginSurfaceSlot(
+                id = "component/player.title.${line.name.lowercase()}.color.$which",
+                modifier = Modifier.weight(1f).height(40.dp),
+            ) {
             Box(
                 Modifier
-                    .weight(1f)
-                    .height(40.dp)
+                    .fillMaxSize()
                     .clip(RoundedCornerShape(12.dp))
                     .background(
                         if (selected) EditorAccent.copy(alpha = 0.22f) else Color.Black.copy(alpha = 0.28f),
@@ -686,12 +710,14 @@ private fun TitleColorSlotRow(
                     )
                 }
             }
+            }
         }
     }
 }
 
 @Composable
 private fun TitleSingleColorEditor(
+    surfacePrefix: String,
     argb: Int,
     onColorChange: (Int) -> Unit,
 ) {
@@ -727,6 +753,7 @@ private fun TitleSingleColorEditor(
     }
 
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        PluginSurfaceSlot(id = "$surfacePrefix.plane", modifier = Modifier.fillMaxWidth()) {
         Box(
             Modifier
                 .fillMaxWidth()
@@ -772,6 +799,7 @@ private fun TitleSingleColorEditor(
                 )
             }
         }
+        }
         Text(
             text = t("色相"),
             style = TextStyle(
@@ -780,6 +808,7 @@ private fun TitleSingleColorEditor(
                 fontFamily = FontFamily.Monospace,
             ),
         )
+        PluginSurfaceSlot(id = "$surfacePrefix.hue", modifier = Modifier.fillMaxWidth()) {
         Box(
             Modifier
                 .fillMaxWidth()
@@ -811,6 +840,7 @@ private fun TitleSingleColorEditor(
                     style = Stroke(width = 2.5f),
                 )
             }
+        }
         }
     }
 }

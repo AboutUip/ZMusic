@@ -17,8 +17,6 @@ internal fun playbackModeFromPlugin(name: String): PlaybackMode? = when (name) {
 }
 
 internal object PluginLyricMaps {
-    const val LINE_CAP = 800
-    private const val WORD_CAP = 60
 
     fun indexAt(lines: List<LrcLine>, positionMs: Long): Int {
         var idx = -1
@@ -55,16 +53,18 @@ internal object PluginLyricMaps {
             "index" to (now?.get("index") ?: -1),
             "text" to now?.get("text"),
             "translation" to now?.get("translation"),
-            "truncated" to (original.size > LINE_CAP || translated.size > LINE_CAP),
-            "lines" to original.take(LINE_CAP).map { lineMap(it) },
-            "translations" to translated.take(LINE_CAP).map { lineMap(it) },
+            "truncated" to false,
+            "lines" to original.map { lineMap(it) },
+            "translations" to translated.map { lineMap(it) },
         )
     }
+
+    fun lines(list: List<LrcLine>): List<Map<String, Any?>> = list.map { lineMap(it) }
 
     private fun lineMap(line: LrcLine): Map<String, Any?> = mapOf(
         "timeMs" to line.timeMs,
         "text" to line.text,
-        "words" to line.words.take(WORD_CAP).map { word ->
+        "words" to line.words.map { word ->
             mapOf(
                 "timeMs" to word.timeMs,
                 "durationMs" to word.durationMs,

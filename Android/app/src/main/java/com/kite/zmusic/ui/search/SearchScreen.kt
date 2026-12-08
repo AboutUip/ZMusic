@@ -102,6 +102,9 @@ import com.kite.zmusic.ui.main.MainPalette
 import com.kite.zmusic.ui.notice.showIslandNotice
 import com.kite.zmusic.plugin.PluginSurfaces
 import com.kite.zmusic.plugin.PluginUiTarget
+import com.kite.zmusic.ui.plugin.PluginRowSlots
+import com.kite.zmusic.ui.plugin.PluginSurfaceSlot
+import com.kite.zmusic.ui.plugin.withPluginSearchHistory
 import com.kite.zmusic.ui.plugin.pluginSurface
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -164,8 +167,12 @@ fun SearchScreen(
         onDispose { dismissIme() }
     }
 
+    PluginSurfaceSlot(
+        id = "route/search",
+        modifier = modifier.fillMaxSize(),
+    ) {
     Column(
-        modifier
+        Modifier
             .fillMaxSize()
             .chromePage()
             .statusBarsPadding()
@@ -208,22 +215,26 @@ fun SearchScreen(
                 modifier = Modifier.padding(start = 4.dp),
             )
         }
-        SearchField(
-            value = ui.query,
-            phase = ui.phase,
-            onValueChange = vm::onQueryChange,
-            onSearch = {
-                dismissIme()
-                vm.submitSearch()
-            },
-            onClear = {
-                dismissIme()
-                vm.resetToIdle()
-            },
-            focusRequester = searchFocus,
-            canFocus = isTop,
+        PluginSurfaceSlot(
+            id = "component/search.field",
             modifier = Modifier.padding(horizontal = 20.dp),
-        )
+        ) {
+            SearchField(
+                value = ui.query,
+                phase = ui.phase,
+                onValueChange = vm::onQueryChange,
+                onSearch = {
+                    dismissIme()
+                    vm.submitSearch()
+                },
+                onClear = {
+                    dismissIme()
+                    vm.resetToIdle()
+                },
+                focusRequester = searchFocus,
+                canFocus = isTop,
+            )
+        }
         Spacer(Modifier.height(16.dp))
         when (ui.phase) {
             SearchPhase.Idle -> {
@@ -235,7 +246,7 @@ fun SearchScreen(
                         .padding(bottom = contentBottomInset + 12.dp),
                 ) {
                     HistoryBlock(
-                        history = ui.history,
+                        history = ui.history.withPluginSearchHistory(),
                         onWord = {
                             dismissIme()
                             vm.applyHistory(it)
@@ -280,6 +291,7 @@ fun SearchScreen(
                 )
             }
         }
+    }
     }
 }
 
@@ -656,13 +668,18 @@ private fun SearchResults(
         onKind(kinds[pager.settledPage])
     }
     Column(Modifier.fillMaxSize()) {
-        SearchKindTabs(
-            selected = kinds[pager.currentPage],
-            position = pager.currentPage + pager.currentPageOffsetFraction,
-            onKind = { kind ->
-                scope.launch { pager.animateLiquidTabTo(kind.ordinal) }
-            },
-        )
+        PluginSurfaceSlot(
+            id = "component/search.tabs",
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            SearchKindTabs(
+                selected = kinds[pager.currentPage],
+                position = pager.currentPage + pager.currentPageOffsetFraction,
+                onKind = { kind ->
+                    scope.launch { pager.animateLiquidTabTo(kind.ordinal) }
+                },
+            )
+        }
         HorizontalPager(
             state = pager,
             beyondViewportPageCount = 1,
@@ -724,11 +741,23 @@ private fun SearchKindPage(
     var confirmUnsub by remember { mutableStateOf<PlaylistSummary?>(null) }
     val selfUid by app.playlistCollectionRepository.selfUserId.collectAsStateWithLifecycle()
     val collectionPlaylists by app.playlistCollectionRepository.playlists.collectAsStateWithLifecycle()
+    val surfaceId = when (kind) {
+        SearchKind.Song -> "component/search.song"
+        SearchKind.Playlist -> "component/search.playlist"
+        SearchKind.Album -> "component/search.album"
+        SearchKind.Mv -> "component/search.mv"
+        SearchKind.Artist -> "component/search.artist"
+        SearchKind.User -> "component/search.user"
+    }
     LaunchedEffect(nearEnd, itemCount, ui.hasMore(kind), kind) {
         if (nearEnd && ui.hasMore(kind) && itemCount > 0 && !loading) {
             onLoadMore()
         }
     }
+    PluginSurfaceSlot(
+        id = surfaceId,
+        modifier = Modifier.fillMaxSize(),
+    ) {
     when {
         loading && empty -> {
             Box(
@@ -839,6 +868,7 @@ private fun SearchKindPage(
             }
         }
     }
+    }
     TrackOverflowMenu(
         track = moreTrack,
         canRemove = false,
@@ -935,6 +965,8 @@ private fun SearchSongRow(
     onClick: () -> Unit,
     onMore: () -> Unit,
 ) {
+    PluginSurfaceSlot(id = "row/search-song", modifier = Modifier.fillMaxWidth()) {
+    PluginSurfaceSlot(id = "row/search-song/search/${track.id}", modifier = Modifier.fillMaxWidth()) {
     Row(
         Modifier
             .fillMaxWidth()
@@ -997,6 +1029,8 @@ private fun SearchSongRow(
             )
         }
     }
+    }
+    }
 }
 
 @Composable
@@ -1010,6 +1044,11 @@ private fun SearchPlaylistRow(
         if (hit.playCount > 0L) add(t("%s次播放", NcmHomeParse.formatPlayCount(hit.playCount)))
         hit.creator?.let { add(it) }
     }.joinToString(" · ")
+    PluginRowSlots(
+        templateId = "row/search-playlist",
+        instanceId = "row/search-playlist/search/${hit.id}",
+        modifier = Modifier.fillMaxWidth(),
+    ) {
     Row(
         Modifier
             .fillMaxWidth()
@@ -1079,6 +1118,7 @@ private fun SearchPlaylistRow(
             }
         }
     }
+    }
 }
 
 @Composable
@@ -1091,6 +1131,11 @@ private fun SearchAlbumRow(
         val line = album.metaLine()
         if (line.isNotEmpty()) add(line)
     }.joinToString(" · ")
+    PluginRowSlots(
+        templateId = "row/search-album",
+        instanceId = "row/search-album/search/${album.id}",
+        modifier = Modifier.fillMaxWidth(),
+    ) {
     Row(
         Modifier
             .fillMaxWidth()
@@ -1139,6 +1184,7 @@ private fun SearchAlbumRow(
             }
         }
     }
+    }
 }
 
 @Composable
@@ -1146,6 +1192,11 @@ private fun SearchMvRow(
     mv: RecommendMvCard,
     onClick: () -> Unit,
 ) {
+    PluginRowSlots(
+        templateId = "row/search-mv",
+        instanceId = "row/search-mv/search/${mv.id}",
+        modifier = Modifier.fillMaxWidth(),
+    ) {
     Row(
         Modifier
             .fillMaxWidth()
@@ -1194,6 +1245,7 @@ private fun SearchMvRow(
             }
         }
     }
+    }
 }
 
 @Composable
@@ -1201,6 +1253,11 @@ private fun SearchArtistRow(
     hit: SearchArtistHit,
     onClick: () -> Unit,
 ) {
+    PluginRowSlots(
+        templateId = "row/search-artist",
+        instanceId = "row/search-artist/search/${hit.id}",
+        modifier = Modifier.fillMaxWidth(),
+    ) {
     Row(
         Modifier
             .fillMaxWidth()
@@ -1234,6 +1291,7 @@ private fun SearchArtistRow(
             ),
         )
     }
+    }
 }
 
 @Composable
@@ -1241,6 +1299,11 @@ private fun SearchUserRow(
     hit: SearchUserHit,
     onClick: () -> Unit,
 ) {
+    PluginRowSlots(
+        templateId = "row/search-user",
+        instanceId = "row/search-user/search/${hit.id}",
+        modifier = Modifier.fillMaxWidth(),
+    ) {
     Row(
         Modifier
             .fillMaxWidth()
@@ -1283,6 +1346,7 @@ private fun SearchUserRow(
                 )
             }
         }
+    }
     }
 }
 

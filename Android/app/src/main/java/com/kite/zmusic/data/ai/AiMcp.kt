@@ -1,5 +1,6 @@
 package com.kite.zmusic.data.ai
 
+import org.json.JSONArray
 import org.json.JSONObject
 import java.util.concurrent.ConcurrentHashMap
 
@@ -271,3 +272,60 @@ private fun JSONObject.optIntOrNull(name: String): Int? =
     if (!has(name) || isNull(name)) null else optInt(name)
 
 private fun String.cap(): String = if (length <= 16_000) this else take(16_000) + "\n…已截断"
+
+fun installAppMcp(
+    registry: AiMcpRegistry,
+    read: (String) -> String,
+    write: (String, Any?) -> String,
+    act: (String, Map<String, Any?>) -> String,
+) {
+    registry.register(
+        AiMcpTool(
+            name = "app_get",
+            summary = "读取用户当前的值",
+            description = "按路径读取设置、外观、播放页、播放状态。例如 settings.landscape、appearance.theme、appearance.player.dream、playback.volume。",
+            parameters = obj("path" to str("数据路径")),
+        ) { args -> read(args.optString("path")) },
+    )
+    registry.register(
+        AiMcpTool(
+            name = "app_set",
+            summary = "修改用户能改的值",
+            description = "写入一条用户能在界面里改的值。路径以 settings、appearance、playback、session、queue 开头。value 可以是布尔、数字、字符串或对象。例如把横屏开关写成 true，或把梦境歌词字号写成 1.2。",
+            parameters = obj(
+                "path" to str("数据路径"),
+                "value" to JSONObject().put("description", "新的值"),
+            ),
+        ) { args ->
+            if (!args.has("value")) return@AiMcpTool "缺少 value"
+            write(args.optString("path"), jsonKotlin(args.get("value")))
+        },
+    )
+    registry.register(
+        AiMcpTool(
+            name = "app_do",
+            summary = "执行用户能做的动作",
+            description = "执行播放、队列、导航、喜欢、歌单、评论、关注、下载、分享、一起听、识曲这些动作。name 如 playback.toggle、queue.remove、nav.open、playlist.addTracks、comment.post。arguments 是这个动作的参数。",
+            parameters = obj(
+                "name" to str("动作名"),
+                "arguments" to obj(),
+            ),
+        ) { args ->
+            val name = args.optString("name")
+            if (name.isBlank()) return@AiMcpTool "缺少动作名"
+            val raw = jsonKotlin(if (args.has("arguments")) args.get("arguments") else JSONObject())
+            val payload = when (raw) {
+                is Map<*, *> -> raw.entries.associate { (key, item) -> key.toString() to item }
+                else -> emptyMap()
+            }
+            act(name, payload)
+        },
+    )
+}
+
+private fun jsonKotlin(raw: Any?): Any? = when (raw) {
+    null, JSONObject.NULL -> null
+    is JSONObject -> raw.keys().asSequence().associateWith { key -> jsonKotlin(raw.get(key)) }
+    is JSONArray -> List(raw.length()) { index -> jsonKotlin(raw.get(index)) }
+    else -> raw
+}

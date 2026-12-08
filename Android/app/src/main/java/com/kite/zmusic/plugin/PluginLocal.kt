@@ -18,6 +18,127 @@ import com.kite.zmusic.i18n.I18n
 import com.kite.zmusic.workshop.WorkshopAuthStore
 import java.lang.ref.WeakReference
 import java.util.concurrent.atomic.AtomicReference
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+
+/** 二楼关闭。聊天页消费后清掉。 */
+object PluginLoft {
+    private val pending = MutableStateFlow<String?>(null)
+    val action: StateFlow<String?> = pending.asStateFlow()
+
+    fun request(name: String) {
+        pending.value = name
+    }
+
+    fun consume(): String? {
+        val current = pending.value
+        pending.value = null
+        return current
+    }
+}
+
+/** 横屏选句弹层上的复制、清空、退出。播放页消费后清掉。 */
+object PluginLyricSelect {
+    private val pending = MutableStateFlow<String?>(null)
+    val action: StateFlow<String?> = pending.asStateFlow()
+
+    fun request(name: String) {
+        pending.value = name
+    }
+
+    fun consume(): String? {
+        val current = pending.value
+        pending.value = null
+        return current
+    }
+}
+
+/** 黑胶选歌上的返回、聚焦和确认。选歌层消费后清掉。 */
+object PluginVinylPick {
+    private val pending = MutableStateFlow<Map<String, Any?>?>(null)
+    val action: StateFlow<Map<String, Any?>?> = pending.asStateFlow()
+
+    fun request(fields: Map<String, Any?>) {
+        pending.value = fields
+    }
+
+    fun consume() {
+        pending.value = null
+    }
+}
+
+/** 曲谱上的展开、点播和换序。曲谱层消费后清掉。 */
+object PluginScore {
+    private val pending = MutableStateFlow<Map<String, Any?>?>(null)
+    val action: StateFlow<Map<String, Any?>?> = pending.asStateFlow()
+
+    fun request(fields: Map<String, Any?>) {
+        pending.value = fields
+    }
+
+    fun consume() {
+        pending.value = null
+    }
+}
+
+/** 歌曲百科上的打开和关闭。百科层消费后清掉。 */
+object PluginWiki {
+    private val pending = MutableStateFlow<Map<String, Any?>?>(null)
+    val action: StateFlow<Map<String, Any?>?> = pending.asStateFlow()
+
+    fun request(fields: Map<String, Any?>) {
+        pending.value = fields
+    }
+
+    fun consume() {
+        pending.value = null
+    }
+}
+
+/** 海报向导上的步骤和编辑。海报层消费后清掉。 */
+object PluginPoster {
+    private val pending = MutableStateFlow<Pair<String, String>?>(null)
+    val action: StateFlow<Pair<String, String>?> = pending.asStateFlow()
+
+    fun request(name: String, value: String = "") {
+        pending.value = name to value
+    }
+
+    fun consume() {
+        pending.value = null
+    }
+}
+
+/** 评论表上的排序和继续加载。评论层消费后清掉。 */
+object PluginCommentSheet {
+    private val pending = MutableStateFlow<Pair<String, String>?>(null)
+    val action: StateFlow<Pair<String, String>?> = pending.asStateFlow()
+
+    fun request(name: String, sort: String = "") {
+        pending.value = name to sort
+    }
+
+    fun consume() {
+        pending.value = null
+    }
+}
+
+/** 插件命令打开设置页时，设置界面消费这个 key。 */
+object PluginSettingsNav {
+    private val pending = MutableStateFlow<String?>(null)
+    val page: StateFlow<String?> = pending.asStateFlow()
+
+    fun request(key: String) {
+        val trimmed = key.trim()
+        if (trimmed.isEmpty()) return
+        pending.value = trimmed
+    }
+
+    fun consume() {
+        pending.value = null
+    }
+}
 
 data class PluginNavRequest(
     val name: String,
@@ -27,14 +148,22 @@ data class PluginNavRequest(
 
 class PluginNavBus {
     private val handler = AtomicReference<((PluginNavRequest) -> Boolean)?>(null)
+    private val queued = AtomicReference<PluginNavRequest?>(null)
     private val main = Handler(Looper.getMainLooper())
 
     fun set(next: ((PluginNavRequest) -> Boolean)?) {
         handler.set(next)
+        val pending = queued.getAndSet(null) ?: return
+        if (next == null) return
+        if (Looper.myLooper() == Looper.getMainLooper()) next(pending) else main.post { next(pending) }
     }
 
     fun open(request: PluginNavRequest): Boolean {
-        val current = handler.get() ?: return false
+        val current = handler.get()
+        if (current == null) {
+            queued.set(request)
+            return true
+        }
         if (Looper.myLooper() == Looper.getMainLooper()) return current(request)
         main.post { current(request) }
         return true

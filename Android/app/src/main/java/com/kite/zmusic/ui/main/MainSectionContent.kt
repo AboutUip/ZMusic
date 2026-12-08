@@ -22,6 +22,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.kite.zmusic.ZMusicApplication
+import com.kite.zmusic.ui.plugin.PluginSurfaceSlot
 import com.kite.zmusic.data.NetworkPhase
 import com.kite.zmusic.data.SessionRepository
 import com.kite.zmusic.data.TrackRow
@@ -68,6 +69,7 @@ fun MainSectionContent(
     }
     when (destination) {
         MainDestination.Home -> {
+            PluginSurfaceSlot(id = "route/home", modifier = Modifier.fillMaxSize()) {
             HomeScreen(
                 contentBottomInset = contentBottomInset,
                 onOpenOverlay = onOpenOverlay,
@@ -77,8 +79,10 @@ fun MainSectionContent(
                 // 竖屏舞台要铺到状态栏后面，横屏仍把内容让开状态栏。
                 modifier = if (isLandscape) pageMod else modifier.fillMaxSize(),
             )
+            }
         }
         MainDestination.Features -> {
+            PluginSurfaceSlot(id = "route/features", modifier = Modifier.fillMaxSize()) {
             FeaturesScreen(
                 contentBottomInset = contentBottomInset,
                 onOpenOverlay = onOpenOverlay,
@@ -87,8 +91,10 @@ fun MainSectionContent(
                 offline = offline,
                 modifier = pageMod,
             )
+            }
         }
         MainDestination.Profile -> {
+            PluginSurfaceSlot(id = "route/profile", modifier = Modifier.fillMaxSize()) {
             LibraryScreen(
                 sessionRepository = sessionRepository,
                 isLandscape = isLandscape,
@@ -97,6 +103,7 @@ fun MainSectionContent(
                 onUserSpaceProgress = onUserSpaceProgress,
                 modifier = modifier.fillMaxSize(),
             )
+            }
         }
     }
 }

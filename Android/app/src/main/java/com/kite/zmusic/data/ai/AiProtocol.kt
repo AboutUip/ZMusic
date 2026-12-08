@@ -158,7 +158,7 @@ const val AI_BUILTIN_SYSTEM_PROMPT =
 const val AI_PROBE_USER_TEXT = "hi"
 
 const val AI_MCP_HINT =
-    "需要查界面或知识库时，只用 mcp_list、mcp_search、mcp_schema、mcp_call。先列出或搜索，再用 mcp_call 调用具体能力。不要编造按钮位置。"
+    "只用 mcp_list、mcp_search、mcp_schema、mcp_call。先列出或搜索，再用 mcp_call 调用。不要编造按钮位置。读当前值调用 app_get，改用户能改的值调用 app_set，路径以 settings、appearance、playback、session、queue 开头。做用户能做的动作调用 app_do，例如播放、队列、导航、歌单、评论、喜欢。"
 
 const val AI_REMOTE_UNREACHABLE = "连接失败"
 

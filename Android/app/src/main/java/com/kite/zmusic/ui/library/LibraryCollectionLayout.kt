@@ -30,6 +30,8 @@ import com.kite.zmusic.plugin.CollectionItemKind
 import com.kite.zmusic.plugin.CollectionPresentSpec
 import com.kite.zmusic.plugin.PluginCollectionPresent
 import com.kite.zmusic.ui.icons.ZIcons
+import com.kite.zmusic.ui.plugin.PluginRowSlots
+import com.kite.zmusic.ui.plugin.PluginSurfaceSlot
 import com.kite.zmusic.ui.main.MainPalette
 import com.kite.zmusic.ui.main.wallpaperItemChrome
 import com.kite.zmusic.i18n.t
@@ -40,6 +42,7 @@ internal data class LibraryCollectionEntry(
     val coverUrl: String?,
     val onOpen: () -> Unit,
     val onMore: (() -> Unit)? = null,
+    val instanceId: String? = null,
 )
 
 @Composable
@@ -47,6 +50,7 @@ internal fun LibraryCollectionItems(
     region: String,
     entries: List<LibraryCollectionEntry>,
     modifier: Modifier = Modifier,
+    surfaceId: String? = null,
 ) {
     val spec = PluginCollectionPresent.of(region)
     val gap = spec.gap.dp
@@ -65,11 +69,17 @@ internal fun LibraryCollectionItems(
                     repeat(cols) { col ->
                         val i = row * cols + col
                         if (i < entries.size) {
+                            CollectionSurface(
+                                surfaceId = surfaceId,
+                                instanceId = entries[i].instanceId,
+                                modifier = Modifier.weight(1f),
+                            ) {
                             CollectionItem(
                                 entry = entries[i],
                                 spec = spec,
-                                modifier = Modifier.weight(1f),
+                                modifier = Modifier.fillMaxWidth(),
                             )
+                            }
                         } else {
                             Spacer(Modifier.weight(1f))
                         }
@@ -83,14 +93,43 @@ internal fun LibraryCollectionItems(
             verticalArrangement = Arrangement.spacedBy(gap),
         ) {
             entries.forEach { entry ->
+                CollectionSurface(
+                    surfaceId = surfaceId,
+                    instanceId = entry.instanceId,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
                 CollectionItem(
                     entry = entry,
                     spec = spec,
                     modifier = Modifier.fillMaxWidth(),
                 )
+                }
             }
         }
     }
+}
+
+@Composable
+private fun CollectionSurface(
+    surfaceId: String?,
+    modifier: Modifier,
+    instanceId: String? = null,
+    content: @Composable () -> Unit,
+) {
+    if (surfaceId == null) {
+        Box(modifier) { content() }
+        return
+    }
+    if (instanceId == null) {
+        PluginSurfaceSlot(id = surfaceId, modifier = modifier) { content() }
+        return
+    }
+    PluginRowSlots(
+        templateId = surfaceId,
+        instanceId = instanceId,
+        modifier = modifier,
+        content = content,
+    )
 }
 
 @Composable

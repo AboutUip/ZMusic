@@ -50,7 +50,7 @@ Gradle 分成三步：
 2. `buildFoliaPlayer`：以 `FOLIA_ZMUSIC_PLAYER=1` 跑 `vite build`（只打播放器入口，相对路径）。源码没变则跳过。
 3. `stageFoliaAssets`：把 `Android/folia/dist` 同步到 `app/build/generated/foliaAssets/folia/`。`preBuild` 和 `merge*Assets` 会等它。
 
-WebView 打开的地址是 `https://appassets.androidplatform.net/assets/folia/zmusic-player.html`。页面资源由 `FoliaLandscapePlayer.assetResponse` 从 assets 读出。http 封面由 `coverResponse` 代拉，否则 WebView 会拦混合内容。
+WebView 打开的地址是 `https://appassets.androidplatform.net/assets/folia/zmusic-player.html`。页面资源由 `FoliaLandscapePlayer.assetResponse` 从 assets 读出。http 和 https 封面都由 `coverResponse` 代拉，并带上跨域头，页面才能取色。结果会按地址缓存，超过 6MB 的仍完整交给页面，只是不进缓存。`content://` 封面只放行当前队列里出现过的地址。
 
 ---
 
@@ -70,6 +70,8 @@ WebView 打开的地址是 `https://appassets.androidplatform.net/assets/folia/z
 | `loop` | 单曲循环和顺序对调。正在随机时点循环，退出随机并进入单曲循环 |
 | `cycle` | 旧的三态轮转：顺序 → 单曲循环 → 随机 → 顺序。播放页按钮不再发这条 |
 | `dismiss` | 关掉全屏播放页 |
+| `immersiveBlocked` | 沉浸期间下滑退出。不收播放页，灵动岛提示先手动退出沉浸式 |
+| `immersive` | 宿主推给页面。`payload.open` 为真时收起底栏和右下角按钮 |
 
 时钟消息里和控件有关的字段：
 

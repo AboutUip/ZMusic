@@ -1,6 +1,9 @@
 package com.kite.zmusic.ui.player
 
 import androidx.compose.animation.core.Animatable
+import com.kite.zmusic.plugin.PluginVinylPick
+import com.kite.zmusic.ui.plugin.PluginRowSlots
+import com.kite.zmusic.ui.plugin.PluginSurfaceSlot
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
@@ -30,6 +33,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
@@ -140,6 +144,21 @@ fun VinylSongPickOverlay(
     val t = progress.coerceIn(0f, 1f)
     if (t <= 0.001f) return
 
+    val pickAction by PluginVinylPick.action.collectAsState()
+    LaunchedEffect(pickAction) {
+        val fields = pickAction ?: return@LaunchedEffect
+        PluginVinylPick.consume()
+        when (fields["name"]) {
+            "back" -> onBack()
+            "confirm" -> onConfirmFocused()
+            "focus" -> {
+                val index = (fields["index"] as? Number)?.toInt() ?: return@LaunchedEffect
+                if (index in queue.indices) onFocusedIndexChange(index)
+            }
+        }
+    }
+
+    PluginSurfaceSlot(id = "sheet/player.vinyl-pick", modifier = modifier.fillMaxSize()) {
     key(sessionKey) {
         VinylSongPickOverlaySession(
             phase = phase,
@@ -166,8 +185,9 @@ fun VinylSongPickOverlay(
             onStackingFinished = onStackingFinished,
             onFanOutFinished = onFanOutFinished,
             onApproachEnd = onApproachEnd,
-            modifier = modifier,
+            modifier = Modifier.fillMaxSize(),
         )
+    }
     }
 }
 
@@ -468,6 +488,7 @@ private fun VinylSongPickOverlaySession(
                 .graphicsLayer { clip = false },
         ) {
             if (showStackOrFan && sessionQueue.isNotEmpty() && stackContentAlpha > 0.01f) {
+                PluginSurfaceSlot(id = "component/player.vinyl-pick.stack", modifier = Modifier.fillMaxSize()) {
                 VinylSongPickStackAndFan(
                     fanPrevTracks = fanPrevTracks,
                     current = sessionQueue[safeIndex],
@@ -484,6 +505,7 @@ private fun VinylSongPickOverlaySession(
                     outerScale = outerScale,
                     showOuterPlate = showOuterPlate,
                 )
+                }
             }
 
             // FanOut 起即挂载（可 alpha=0）以便布局对齐，避免可滑瞬间才首次测量闪一下
@@ -618,6 +640,7 @@ private fun VinylSongPickOverlaySession(
                     .graphicsLayer { alpha = chromeAlpha },
                 verticalAlignment = Alignment.CenterVertically,
             ) {
+                PluginSurfaceSlot(id = "component/player.vinyl-pick.back") {
                 Box(
                     Modifier
                         .size(40.dp)
@@ -650,6 +673,7 @@ private fun VinylSongPickOverlaySession(
                         )
                     }
                 }
+                }
                 val title = focusedTrack?.name.orEmpty()
                 if (title.isNotBlank()) {
                     val scale = uiScale.coerceIn(
@@ -657,11 +681,13 @@ private fun VinylSongPickOverlaySession(
                         PlayerDisplayPrefs.UI_MAX,
                     )
                     val nameSp = titleNameStyle.resolvedFontSizeSp(TitleStyleLine.Name) * scale
+                    PluginSurfaceSlot(
+                        id = "component/player.vinyl-pick.title",
+                        modifier = Modifier.weight(1f).padding(start = 10.dp),
+                    ) {
                     Text(
                         text = title,
-                        modifier = Modifier
-                            .weight(1f)
-                            .padding(start = 10.dp),
+                        modifier = Modifier.fillMaxWidth(),
                         style = TextStyle(
                             color = titleNameStyle.resolvedColorFor(TitleStyleLine.Name),
                             fontFamily = FontFamily.SansSerif,
@@ -672,6 +698,7 @@ private fun VinylSongPickOverlaySession(
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
+                    }
                 }
             }
         }
@@ -879,10 +906,13 @@ private fun VinylSongPickBrowseRow(
 
         // 描边仅在可滑动浏览后由 ringAlpha 动画描入
         if (ringAlpha > 0.01f) {
+            PluginSurfaceSlot(
+                id = "component/player.vinyl-pick.ring",
+                modifier = Modifier.offset(x = startPad, y = rowTop).size(discSize),
+            ) {
             Box(
                 Modifier
-                    .offset(x = startPad, y = rowTop)
-                    .size(discSize)
+                    .fillMaxSize()
                     .graphicsLayer {
                         alpha = ringAlpha * (1f - exitProgress).coerceIn(0f, 1f) * 0.95f
                     }
@@ -892,6 +922,7 @@ private fun VinylSongPickBrowseRow(
                         shape = CircleShape,
                     ),
             )
+            }
         }
 
         // 滑动过程中也更新焦点（歌名跟滑）；绝不因此反向驱动滚动
@@ -942,6 +973,14 @@ private fun VinylSongPickBrowseRow(
             }
         }
 
+        PluginSurfaceSlot(
+            id = "component/player.vinyl-pick.row",
+            modifier = Modifier
+                .fillMaxWidth()
+                .align(Alignment.TopStart)
+                .offset(y = rowTop)
+                .height(discSize),
+        ) {
         LazyRow(
             state = listState,
             flingBehavior = snapFling,
@@ -949,16 +988,14 @@ private fun VinylSongPickBrowseRow(
             contentPadding = PaddingValues(start = startPad, end = endPad),
             horizontalArrangement = Arrangement.spacedBy(BrowseGap),
             verticalAlignment = Alignment.CenterVertically,
-            modifier = Modifier
-                .fillMaxWidth()
-                .align(Alignment.TopStart)
-                .offset(y = rowTop)
-                .height(discSize),
+            modifier = Modifier.fillMaxSize(),
         ) {
             itemsIndexed(tracks, key = { _, t -> t.id }) { index, track ->
                 val isFocused = index == focusedLocal
-                Box(
-                    Modifier
+                PluginRowSlots(
+                    templateId = "row/vinyl-pick",
+                    instanceId = "row/vinyl-pick/player/${track.id}",
+                    modifier = Modifier
                         .size(discSize)
                         .graphicsLayer {
                             val ep = exitProgress
@@ -986,6 +1023,7 @@ private fun VinylSongPickBrowseRow(
                                 Modifier
                             },
                         ),
+                    instanceModifier = Modifier.fillMaxSize(),
                 ) {
                     PickVinylDisc(
                         track = track,
@@ -1000,6 +1038,7 @@ private fun VinylSongPickBrowseRow(
                     )
                 }
             }
+        }
         }
     }
 }

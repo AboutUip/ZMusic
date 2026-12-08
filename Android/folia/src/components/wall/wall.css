@@ -100,6 +100,12 @@
    The one thing the hint did buy is that sub-pixel camera motion never re-rasters the wall. Without it
    that now comes from formatWorldTransform (wallView.ts) snapping the translation to device pixels;
    the two belong together, so do not drop the snapping either. */
+.lattice-camera {
+    position: absolute;
+    inset: 0;
+    transform-origin: 0 0;
+}
+
 .lattice-world {
     position: absolute;
     inset: 0;
@@ -154,6 +160,12 @@
 .lattice-poster:hover {
     z-index: 3;
     filter: saturate(1.08) brightness(1.05);
+}
+
+/* 拖动和捏合时手指下的 :hover 会让每张经过的封面单独跑滤镜。这段关掉，松手后的悬停提亮还在。 */
+.lattice-field.is-panning .lattice-poster {
+    filter: none;
+    transition: box-shadow 600ms ease;
 }
 
 /* Keyboard focus. The ring is drawn with box-shadow rather than outline so it follows the

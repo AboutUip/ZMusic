@@ -30,10 +30,12 @@ import com.kite.zmusic.ZMusicApplication
 import com.kite.zmusic.data.LandscapePlayerPageType
 import com.kite.zmusic.data.PlayerDisplayPrefs
 import com.kite.zmusic.data.PlayerDisplayPrefsStore
+import com.kite.zmusic.data.PortraitPlayerMode
 import com.kite.zmusic.data.PlaylistTrackLoader
 import com.kite.zmusic.data.TrackArtist
 import com.kite.zmusic.i18n.t
 import com.kite.zmusic.playback.PlaybackUiState
+import com.kite.zmusic.plugin.PluginHostRuntime
 import com.kite.zmusic.plugin.PluginLookPresent
 import com.kite.zmusic.ui.common.dismissSoftwareImeIfAwake
 import com.kite.zmusic.ui.common.hideSoftwareIme
@@ -131,10 +133,22 @@ fun NowPlayingScreen(
             flushPortraitDisplayPrefs()
         }
     }
-    val keepScreenOn = if (isLandscape) {
-        displayPrefs.keepScreenOn
-    } else {
-        portraitDisplayPrefs.keepScreenOn
+    LaunchedEffect(Unit) {
+        var first = true
+        com.kite.zmusic.data.PlayerDisplayPrefsStore.saved.collect {
+            if (first) {
+                first = false
+                return@collect
+            }
+            displayPrefs = displayPrefsStore.load()
+            portraitDisplayPrefs = portraitDisplayPrefsStore.load()
+        }
+    }
+    val keepScreenOn = when {
+        isLandscape -> displayPrefs.keepScreenOn
+        portraitDisplayPrefs.portraitPlayerMode == PortraitPlayerMode.Dream ->
+            portraitDisplayPrefs.dreamKeepScreenOn
+        else -> portraitDisplayPrefs.keepScreenOn
     }
     val playerView = LocalView.current
     val activity = LocalActivity.current
@@ -346,7 +360,15 @@ fun NowPlayingScreen(
         workshopAuth = workshopAuth,
         listenUi = listenUi,
         communityQr = communityQr,
-        trackLiked = trackLiked,
+        trackLiked = run {
+            PluginHostRuntime.revision()
+            when (val raw = PluginHostRuntime.override("playback.liked")) {
+                is Boolean -> raw
+                is Number -> raw.toInt() != 0
+                is String -> raw.equals("true", true) || raw == "1"
+                else -> trackLiked
+            }
+        },
         toggleTrackLike = ::toggleTrackLike,
         needQueueThrough = ::needQueueThrough,
         lyricLines = lyricLines,

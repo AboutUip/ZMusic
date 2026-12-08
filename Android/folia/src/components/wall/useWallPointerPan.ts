@@ -36,6 +36,13 @@ type WallPointerPanOptions = {
     /** 捏合开始 / 结束。墙只在这段给变换层加 will-change，松手后按最终倍数重画一次。 */
     onPinchActive?: (active: boolean) => void;
     /**
+     * 松手后由墙自己等新封面档解码完，再拿掉 will-change 并重画。
+     * 没有这个回调时，松手立刻重画。
+     */
+    onPinchRelease?: () => void;
+    /** 单指已经拖动，或双指捏合进行中。用来关掉手指下的封面 hover 滤镜。 */
+    onPanActive?: (active: boolean) => void;
+    /**
      * 拖动越过阈值、捏合开始时各一次。调用方把剔除范围一次铺开。
      * 手势进行中不再为了这个回调重新订阅监听：重新订阅会清掉正在按住的手指。
      */
@@ -50,18 +57,18 @@ type WallPointerPanOptions = {
 export const useWallPointerPan = ({
     applyCamera, animationRef, stopPan, containerRef, reducedMotion, overscan,
     bounds, cameraRef, getWorldBounds, viewportRef, onUserScale, onPinchActive,
-    onGestureReserve, deferCullWhileDragging = false,
+    onPinchRelease, onPanActive, onGestureReserve, deferCullWhileDragging = false,
 }: WallPointerPanOptions) => {
     const boundsRef = useRef(bounds);
     boundsRef.current = bounds;
     // 渲染期写入。监听 effect 只挂一次，手势回调一律读这里，避免每次渲染重挂监听并把手指清掉。
     const latestRef = useRef({
         applyCamera, stopPan, reducedMotion, overscan, getWorldBounds,
-        onUserScale, onPinchActive, onGestureReserve, deferCullWhileDragging,
+        onUserScale, onPinchActive, onPinchRelease, onPanActive, onGestureReserve, deferCullWhileDragging,
     });
     latestRef.current = {
         applyCamera, stopPan, reducedMotion, overscan, getWorldBounds,
-        onUserScale, onPinchActive, onGestureReserve, deferCullWhileDragging,
+        onUserScale, onPinchActive, onPinchRelease, onPanActive, onGestureReserve, deferCullWhileDragging,
     };
     // 手指还按着、并且已经过了拖动阈值。这段里推迟剔除。
     const fingerDragRef = useRef(false);
@@ -137,6 +144,7 @@ export const useWallPointerPan = ({
         const latest = latestRef.current;
         latest.onUserScale?.();
         latest.onPinchActive?.(true);
+        latest.onPanActive?.(true);
         latest.onGestureReserve?.('pinch');
         for (const [id] of points) {
             try { container.setPointerCapture(id); } catch { /* 指针可能已经结束 */ }
@@ -202,6 +210,7 @@ export const useWallPointerPan = ({
             pointer.dragged = true;
             didDragRef.current = true;
             fingerDragRef.current = true;
+            latestRef.current.onPanActive?.(true);
             if (latestRef.current.deferCullWhileDragging) latestRef.current.onGestureReserve?.('pan');
             try { event.currentTarget.setPointerCapture(event.pointerId); } catch { /* 指针可能已经结束 */ }
         }
@@ -220,8 +229,15 @@ export const useWallPointerPan = ({
         pinchRef.current = null;
         fingerDragRef.current = false;
         const latest = latestRef.current;
+        if (latest.onPinchRelease) {
+            // 捏合自己加过拖动标记。先清掉，松手后的重画才不会被当成“手指还按着”。
+            latest.onPanActive?.(false);
+            latest.onPinchRelease();
+            return;
+        }
         // 先放下 will-change 的标记，再按最终倍数裁一次、换封面清晰度。
         latest.onPinchActive?.(false);
+        latest.onPanActive?.(false);
         latest.applyCamera(cameraRef.current, true);
     }, [cameraRef]);
 
@@ -238,6 +254,7 @@ export const useWallPointerPan = ({
         pointerRef.current = null;
         const wasDragging = fingerDragRef.current;
         fingerDragRef.current = false;
+        if (wasDragging) latestRef.current.onPanActive?.(false);
         const reduced = latestRef.current.reducedMotion;
         const coast = pointer.dragged && !reduced && event.timeStamp - pointer.last.time <= WALL_PAN_INERTIA.staleReleaseMs
             && Math.hypot(pointer.vx, pointer.vy) >= WALL_PAN_INERTIA.minSpeed;
@@ -268,6 +285,7 @@ export const useWallPointerPan = ({
         pointerRef.current = null;
         const wasDragging = fingerDragRef.current;
         fingerDragRef.current = false;
+        if (wasDragging) latestRef.current.onPanActive?.(false);
         interrupt();
         if (wasDragging) publishDeferredCull();
     }, [beginPinch, endPinch, interrupt, publishDeferredCull]);
@@ -442,6 +460,7 @@ export const useWallPointerPan = ({
             pointerRef.current = null;
             pointersRef.current.clear();
             fingerDragRef.current = false;
+            latestRef.current.onPanActive?.(false);
             if (pinchRef.current) {
                 pinchRef.current = null;
                 latestRef.current.onPinchActive?.(false);

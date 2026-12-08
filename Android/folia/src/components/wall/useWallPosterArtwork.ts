@@ -102,10 +102,16 @@ const pickDisplay = (cover: string, targetStep: number, keepOriginal: boolean): 
 
 /** Fetches the variant a box of `sizePx` will need, off the path of the interaction that opens it. */
 export const prewarmWallPosterArtwork = (cover: string | undefined, sizePx: number): void => {
-    if (!cover) return;
+    void warmWallPosterArtwork(cover, sizePx);
+};
+
+/** Same fetch as the prewarm, but the caller can wait until the bitmap is decoded. */
+export const warmWallPosterArtwork = (cover: string | undefined, sizePx: number): Promise<boolean> => {
+    if (!cover) return Promise.resolve(false);
     const url = variantUrl(cover, resolveCoverSizeStep(sizePx));
-    if (!url || decodedVariants.has(url) || failedVariants.has(url)) return;
-    void decodeVariant(url);
+    if (!url || failedVariants.has(url)) return Promise.resolve(false);
+    if (decodedVariants.has(url)) return Promise.resolve(true);
+    return decodeVariant(url);
 };
 
 /**

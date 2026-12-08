@@ -20,6 +20,7 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
+import com.kite.zmusic.ui.plugin.PluginSurfaceSlot
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -257,7 +258,8 @@ fun LyricStyleEditorOverlay(
     val previewW = lyricStylePreviewWidth(previewWidthDp)
     val panelContentW = lyricStylePanelContentWidth(previewWidthDp)
 
-    Box(modifier.fillMaxSize()) {
+    PluginSurfaceSlot(id = "sheet/player.lyric-style", modifier = modifier.fillMaxSize()) {
+    Box(Modifier.fillMaxSize()) {
         Box(
             Modifier
                 .fillMaxSize()
@@ -317,10 +319,12 @@ fun LyricStyleEditorOverlay(
                         .border(width = 1.dp, color = EditorBorder, shape = PanelShape),
                 )
 
+                PluginSurfaceSlot(
+                    id = "component/player.lyric.back",
+                    modifier = Modifier.align(Alignment.TopStart).padding(start = 10.dp, top = 10.dp),
+                ) {
                 Box(
                     Modifier
-                        .align(Alignment.TopStart)
-                        .padding(start = 10.dp, top = 10.dp)
                         .size(36.dp)
                         .clip(RoundedCornerShape(10.dp))
                         .clickable(
@@ -350,6 +354,7 @@ fun LyricStyleEditorOverlay(
                             cap = StrokeCap.Round,
                         )
                     }
+                }
                 }
 
                 Row(
@@ -425,10 +430,13 @@ fun LyricStyleEditorOverlay(
                     }
 
                     // 右侧预览槽：仅框架；克隆用静止几何 morph，不在此上报动画 bounds
+                    PluginSurfaceSlot(
+                        id = "component/player.lyric.preview",
+                        modifier = Modifier.width(previewW).fillMaxHeight(),
+                    ) {
                     Box(
                         Modifier
-                            .width(previewW)
-                            .fillMaxHeight()
+                            .fillMaxSize()
                             .clip(PreviewSlotShape)
                             .background(
                                 if (inlinePreview != null) Color(0xF7F4F1EA) else Color(0x66070B12),
@@ -467,9 +475,11 @@ fun LyricStyleEditorOverlay(
                             )
                         }
                     }
+                    }
                 }
             }
         }
+    }
     }
 }
 
@@ -583,6 +593,8 @@ internal fun LyricRoleStyleSection(
         activeTickColor = Color.Transparent,
         inactiveTickColor = Color.Transparent,
     )
+    val stem = "component/player.lyric.${role.name.lowercase()}"
+    PluginSurfaceSlot(id = stem, modifier = Modifier.fillMaxWidth()) {
     Column(
         Modifier
             .fillMaxWidth()
@@ -624,6 +636,7 @@ internal fun LyricRoleStyleSection(
                 ),
             )
         }
+        PluginSurfaceSlot(id = "$stem.size", modifier = Modifier.fillMaxWidth()) {
         Slider(
             value = fontScale,
             onValueChange = { next ->
@@ -637,6 +650,8 @@ internal fun LyricRoleStyleSection(
             colors = sliderColors,
             modifier = Modifier.fillMaxWidth(),
         )
+        }
+        PluginSurfaceSlot(id = "$stem.italic", modifier = Modifier.fillMaxWidth()) {
         Row(
             Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
@@ -652,6 +667,8 @@ internal fun LyricRoleStyleSection(
                 colors = switchColors,
             )
         }
+        }
+        PluginSurfaceSlot(id = "$stem.bold", modifier = Modifier.fillMaxWidth()) {
         Row(
             Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
@@ -666,6 +683,7 @@ internal fun LyricRoleStyleSection(
                 onCheckedChange = { onChange(style.copy(bold = it)) },
                 colors = switchColors,
             )
+        }
         }
 
         Text(
@@ -713,10 +731,12 @@ internal fun LyricRoleStyleSection(
             ),
         ) {
             LyricSingleColorEditor(
+                surfacePrefix = stem,
                 argb = style.presetArgb(presetIndex),
                 onColorChange = { onChange(style.withPresetArgb(presetIndex, it)) },
             )
         }
+    }
     }
 }
 
@@ -745,10 +765,19 @@ private fun LyricColorSlotRow(
         slots.forEach { (slot, color) ->
             val selected = style.colorSlot == slot
             val locked = slot == LyricColorSlot.DEFAULT
+            val which = when (slot) {
+                LyricColorSlot.DEFAULT -> "default"
+                LyricColorSlot.PRESET_0 -> "preset0"
+                LyricColorSlot.PRESET_1 -> "preset1"
+                LyricColorSlot.PRESET_2 -> "preset2"
+            }
+            PluginSurfaceSlot(
+                id = "component/player.lyric.${role.name.lowercase()}.color.$which",
+                modifier = Modifier.weight(1f).height(40.dp),
+            ) {
             Box(
                 Modifier
-                    .weight(1f)
-                    .height(40.dp)
+                    .fillMaxSize()
                     .clip(RoundedCornerShape(12.dp))
                     .background(
                         if (selected) EditorAccent.copy(alpha = 0.22f) else Color.Black.copy(alpha = 0.28f),
@@ -787,12 +816,14 @@ private fun LyricColorSlotRow(
                     )
                 }
             }
+            }
         }
     }
 }
 
 @Composable
 private fun LyricSingleColorEditor(
+    surfacePrefix: String,
     argb: Int,
     onColorChange: (Int) -> Unit,
 ) {
@@ -827,6 +858,7 @@ private fun LyricSingleColorEditor(
     }
 
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        PluginSurfaceSlot(id = "$surfacePrefix.plane", modifier = Modifier.fillMaxWidth()) {
         Box(
             Modifier
                 .fillMaxWidth()
@@ -872,6 +904,7 @@ private fun LyricSingleColorEditor(
                 )
             }
         }
+        }
         Text(
             text = t("色相"),
             style = TextStyle(
@@ -880,6 +913,7 @@ private fun LyricSingleColorEditor(
                 fontFamily = FontFamily.Monospace,
             ),
         )
+        PluginSurfaceSlot(id = "$surfacePrefix.hue", modifier = Modifier.fillMaxWidth()) {
         Box(
             Modifier
                 .fillMaxWidth()
@@ -911,6 +945,7 @@ private fun LyricSingleColorEditor(
                     style = Stroke(width = 2.5f),
                 )
             }
+        }
         }
     }
 }

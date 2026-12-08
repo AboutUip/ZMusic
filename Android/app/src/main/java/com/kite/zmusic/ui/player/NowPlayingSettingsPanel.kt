@@ -12,10 +12,12 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -28,6 +30,8 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.BoxWithConstraintsScope
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
+import com.kite.zmusic.ui.plugin.PluginSurfaceSlot
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
@@ -91,6 +95,7 @@ import com.kite.zmusic.data.DanmakuRegion
 import com.kite.zmusic.data.LandscapePlayerPageType
 import com.kite.zmusic.data.PlayerDisplayPrefs
 import com.kite.zmusic.data.PortraitArtistPlacement
+import com.kite.zmusic.data.PortraitPlayerMode
 import com.kite.zmusic.data.PreviewLyricAlign
 import com.kite.zmusic.data.TitleAlignMode
 import com.kite.zmusic.data.VinylColorStyle
@@ -216,6 +221,56 @@ private fun ChromeIconShell(
         contentAlignment = Alignment.Center,
         content = { content() },
     )
+}
+
+/**
+ * 沉浸开关。未进入时四角贴边，进入后四角收拢。
+ * 放在旋转按钮左侧；沉浸期间旋转按钮让开，只留这一枚。
+ */
+@Composable
+fun NowPlayingImmersiveIconButton(
+    active: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    tint: Color = IconTint,
+) {
+    val insetFrac by animateFloatAsState(
+        targetValue = if (active) 0.30f else 0.10f,
+        animationSpec = tween(280, easing = FastOutSlowInEasing),
+        label = "immersiveInset",
+    )
+    val icon: @Composable () -> Unit = {
+        Canvas(Modifier.size(22.dp)) {
+            val stroke = Stroke(
+                width = size.minDimension * 0.085f,
+                cap = StrokeCap.Round,
+                join = StrokeJoin.Round,
+            )
+            drawImmersiveCorners(insetFrac = insetFrac, color = tint, stroke = stroke)
+        }
+    }
+    ChromeIconShell(onClick = onClick, modifier = modifier, content = icon)
+}
+
+private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawImmersiveCorners(
+    insetFrac: Float,
+    color: Color,
+    stroke: Stroke,
+) {
+    val inset = size.minDimension * insetFrac
+    val arm = size.minDimension * 0.24f
+    val left = inset
+    val top = inset
+    val right = size.width - inset
+    val bottom = size.height - inset
+    drawLine(color, Offset(left, top + arm), Offset(left, top), stroke.width, StrokeCap.Round)
+    drawLine(color, Offset(left, top), Offset(left + arm, top), stroke.width, StrokeCap.Round)
+    drawLine(color, Offset(right - arm, top), Offset(right, top), stroke.width, StrokeCap.Round)
+    drawLine(color, Offset(right, top), Offset(right, top + arm), stroke.width, StrokeCap.Round)
+    drawLine(color, Offset(left, bottom - arm), Offset(left, bottom), stroke.width, StrokeCap.Round)
+    drawLine(color, Offset(left, bottom), Offset(left + arm, bottom), stroke.width, StrokeCap.Round)
+    drawLine(color, Offset(right - arm, bottom), Offset(right, bottom), stroke.width, StrokeCap.Round)
+    drawLine(color, Offset(right, bottom), Offset(right, bottom - arm), stroke.width, StrokeCap.Round)
 }
 
 /**
@@ -692,6 +747,100 @@ private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawRotationArrowHe
     drawLine(color, tip, Offset(bx - px * spread, by - py * spread), sizePx * 0.4f, StrokeCap.Round)
 }
 
+@Composable
+private fun ColumnScope.PortraitDreamSettings(
+    prefs: PlayerDisplayPrefs,
+    onPrefsChange: (PlayerDisplayPrefs) -> Unit,
+    dim: Float,
+    switchColors: androidx.compose.material3.SwitchColors,
+    scrollState: ScrollState,
+    scrollEnabled: Boolean,
+) {
+    Column(
+        Modifier
+            .weight(1f)
+            .fillMaxWidth()
+            .verticalScroll(scrollState, enabled = scrollEnabled),
+        verticalArrangement = Arrangement.spacedBy(18.dp),
+    ) {
+        SettingsCategory(title = t("歌词"), titleAlpha = dim, surfaceId = "component/player.settings.dream-lyric") {
+            SettingsAlpha(dim) {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    SettingsSliderRow(
+                        surfaceId = "component/player.settings.dream.lyric-scale",
+                        title = t("歌词字号"),
+                        valueLabel = String.format("%.0f%%", prefs.dreamLyricScale * 100f),
+                        value = prefs.dreamLyricScale,
+                        valueRange = PlayerDisplayPrefs.FONT_MIN..PlayerDisplayPrefs.FONT_MAX,
+                        onValueChange = { onPrefsChange(prefs.copy(dreamLyricScale = it)) },
+                    )
+                    SettingsSwitchRow(
+                        surfaceId = "component/player.settings.dream.translation",
+                        title = t("显示译文"),
+                        subtitle = t("有译文时，其余行也显示在原文下方"),
+                        checked = prefs.dreamShowTranslation,
+                        colors = switchColors,
+                        onCheckedChange = { onPrefsChange(prefs.copy(dreamShowTranslation = it)) },
+                    )
+                    SettingsSwitchRow(
+                        surfaceId = "component/player.settings.dream.tap-play",
+                        title = t("点选后自动播放"),
+                        subtitle = t("点选歌词跳转后自动开始播放；播放中切歌始终播放"),
+                        checked = prefs.dreamLyricTapAutoPlay,
+                        colors = switchColors,
+                        onCheckedChange = { onPrefsChange(prefs.copy(dreamLyricTapAutoPlay = it)) },
+                    )
+                }
+            }
+        }
+        SettingsCategory(title = t("歌名"), titleAlpha = dim, surfaceId = "component/player.settings.dream-text") {
+            SettingsAlpha(dim) {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    SettingsSwitchRow(
+                        surfaceId = "component/player.settings.dream.artist",
+                        title = t("显示歌手"),
+                        subtitle = t("封面态歌名下方显示歌手，点击进入对应歌手页"),
+                        checked = prefs.dreamArtistVisible,
+                        colors = switchColors,
+                        onCheckedChange = { onPrefsChange(prefs.copy(dreamArtistVisible = it)) },
+                    )
+                    SettingsSliderRow(
+                        surfaceId = "component/player.settings.dream.title-scale",
+                        title = t("歌名字号"),
+                        valueLabel = String.format("%.0f%%", prefs.dreamTitleScale * 100f),
+                        value = prefs.dreamTitleScale,
+                        valueRange = PlayerDisplayPrefs.DREAM_TEXT_SCALE_MIN..
+                            PlayerDisplayPrefs.DREAM_TEXT_SCALE_MAX,
+                        onValueChange = { onPrefsChange(prefs.copy(dreamTitleScale = it)) },
+                    )
+                    SettingsSliderRow(
+                        surfaceId = "component/player.settings.dream.artist-scale",
+                        title = t("歌手字号"),
+                        valueLabel = String.format("%.0f%%", prefs.dreamArtistScale * 100f),
+                        value = prefs.dreamArtistScale,
+                        valueRange = PlayerDisplayPrefs.DREAM_TEXT_SCALE_MIN..
+                            PlayerDisplayPrefs.DREAM_TEXT_SCALE_MAX,
+                        enabled = prefs.dreamArtistVisible,
+                        onValueChange = { onPrefsChange(prefs.copy(dreamArtistScale = it)) },
+                    )
+                }
+            }
+        }
+        SettingsCategory(title = t("播放页"), titleAlpha = dim, surfaceId = "component/player.settings.dream-page") {
+            SettingsAlpha(dim) {
+                SettingsSwitchRow(
+                    surfaceId = "component/player.settings.dream.keep-screen",
+                    title = t("播放页屏幕常亮"),
+                    subtitle = t("仅梦境播放页生效，停留时屏幕不自动熄灭"),
+                    checked = prefs.dreamKeepScreenOn,
+                    colors = switchColors,
+                    onCheckedChange = { onPrefsChange(prefs.copy(dreamKeepScreenOn = it)) },
+                )
+            }
+        }
+    }
+}
+
 /**
  * 播放设置面板：与「更多」同一套磨砂壳 + 卡片行色。
  * 拖动歌词字体 / 行距 / 水平位置时，其余面板淡出以便预览。
@@ -802,10 +951,13 @@ fun NowPlayingSettingsSheet(
 
     // hazeNonce：仅重挂磨砂层，保留滚动与控件状态
     CompositionLocalProvider(LocalSettingsChrome provides chrome) {
+    PluginSurfaceSlot(
+        id = "sheet/player.settings",
+        modifier = modifier.fillMaxHeight().fillMaxWidth(),
+    ) {
     Box(
-        modifier
-            .fillMaxHeight()
-            .fillMaxWidth()
+        Modifier
+            .fillMaxSize()
             .clip(panelShape)
             .clickable(
                 interactionSource = remember { MutableInteractionSource() },
@@ -915,7 +1067,16 @@ fun NowPlayingSettingsSheet(
             }
             Spacer(Modifier.height(if (portraitContent) 12.dp else 14.dp))
 
-            if (portraitContent) {
+            if (portraitContent && prefs.portraitPlayerMode == PortraitPlayerMode.Dream) {
+                PortraitDreamSettings(
+                    prefs = prefs,
+                    onPrefsChange = onPrefsChange,
+                    dim = dim,
+                    switchColors = switchColors,
+                    scrollState = scrollState,
+                    scrollEnabled = previewKey == null,
+                )
+            } else if (portraitContent) {
                 // 竖屏专用项（与横屏设置隔离）；预览淡出与横屏同一套 chromeAlpha / focusAlpha
                 Column(
                     Modifier
@@ -924,10 +1085,11 @@ fun NowPlayingSettingsSheet(
                         .verticalScroll(scrollState, enabled = previewKey == null),
                     verticalArrangement = Arrangement.spacedBy(18.dp),
                 ) {
-                    SettingsCategory(title = t("歌手"), titleAlpha = dim) {
+                    SettingsCategory(title = t("歌手"), titleAlpha = dim, surfaceId = "component/player.settings.artist") {
                         SettingsAlpha(dim) {
                             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                 SettingsSwitchRow(
+                                    surfaceId = "component/player.settings.switch.eb5277f4",
                                     title = t("竖屏显示歌手"),
                                     subtitle = t("在竖屏播放页显示当前歌手，点击进入对应歌手页"),
                                     checked = prefs.portraitArtistVisible,
@@ -936,6 +1098,7 @@ fun NowPlayingSettingsSheet(
                                         onPrefsChange(prefs.copy(portraitArtistVisible = it))
                                     },
                                 )
+                                PluginSurfaceSlot(id = "component/player.settings.artist-place.f0c01ee6", modifier = Modifier.fillMaxWidth()) {
                                 SettingsPortraitArtistPlaceRow(
                                     selected = prefs.portraitArtistPlacement,
                                     enabled = prefs.portraitArtistVisible,
@@ -943,13 +1106,15 @@ fun NowPlayingSettingsSheet(
                                         onPrefsChange(prefs.copy(portraitArtistPlacement = it))
                                     },
                                 )
+                                }
                             }
                         }
                     }
-                    SettingsCategory(title = t("氛围"), titleAlpha = dim) {
+                    SettingsCategory(title = t("氛围"), titleAlpha = dim, surfaceId = "component/player.settings.portrait-mood") {
                         SettingsAlpha(dim) {
                             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                 SettingsSwitchRow(
+                                    surfaceId = "component/player.settings.switch.8518e8fa",
                                     title = t("自定义背景"),
                                     subtitle = t("开启后可配置并启用全屏沉浸背景"),
                                     checked = prefs.customBackgroundEnabled,
@@ -958,6 +1123,7 @@ fun NowPlayingSettingsSheet(
                                         onPrefsChange(prefs.copy(customBackgroundEnabled = it))
                                     },
                                 )
+                                PluginSurfaceSlot(id = "component/player.settings.action.f853b4ca", modifier = Modifier.fillMaxWidth()) {
                                 SettingsActionRow(
                                     title = t("背景调控"),
                                     subtitle = if (prefs.customBackgroundEnabled) {
@@ -969,13 +1135,17 @@ fun NowPlayingSettingsSheet(
                                     enabled = prefs.customBackgroundEnabled,
                                     onClick = onOpenCustomBackgroundEditor,
                                 )
+                                }
+                                PluginSurfaceSlot(id = "component/player.settings.action.827dc563", modifier = Modifier.fillMaxWidth()) {
                                 SettingsActionRow(
                                     title = t("歌词样式"),
                                     subtitle = t("字号 / 斜体 / 粗体 / 颜色 · 条数与间距"),
                                     actionLabel = t("编辑"),
                                     onClick = onOpenLyricStyleEditor,
                                 )
+                                }
                                 SettingsSwitchRow(
+                                    surfaceId = "component/player.settings.switch.a04bd54b",
                                     title = t("自动播放"),
                                     subtitle = t("点选歌词跳转后自动开始播放；播放中切歌始终播放"),
                                     checked = prefs.lyricTapAutoPlay,
@@ -985,6 +1155,7 @@ fun NowPlayingSettingsSheet(
                                     },
                                 )
                                 SettingsSwitchRow(
+                                    surfaceId = "component/player.settings.switch.81f8e146",
                                     title = t("启用预览歌词"),
                                     subtitle = t("封面态进度条上方显示当前与待播歌词"),
                                     checked = prefs.portraitPreviewLyricEnabled,
@@ -994,6 +1165,7 @@ fun NowPlayingSettingsSheet(
                                     },
                                 )
                                 SettingsSwitchRow(
+                                    surfaceId = "component/player.settings.switch.721e3185",
                                     title = t("播放页屏幕常亮"),
                                     subtitle = t("仅竖屏播放页生效，停留时屏幕不自动熄灭"),
                                     checked = prefs.keepScreenOn,
@@ -1008,6 +1180,7 @@ fun NowPlayingSettingsSheet(
                         SettingsAlpha(rowAlpha(SettingsPreviewKey.PreviewLyric)) {
                             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                 SettingsSliderRow(
+                                    surfaceId = "component/player.settings.slider.6ed6bbd5",
                                     title = t("预览歌词数"),
                                     valueLabel = prefs.portraitPreviewLyricCount.toString(),
                                     value = prefs.portraitPreviewLyricCount.toFloat(),
@@ -1032,6 +1205,7 @@ fun NowPlayingSettingsSheet(
                                     },
                                 )
                                 SettingsSliderRow(
+                                    surfaceId = "component/player.settings.slider.e7cca4a8",
                                     title = t("播放中字号"),
                                     valueLabel = String.format(
                                         "%.0f",
@@ -1051,6 +1225,7 @@ fun NowPlayingSettingsSheet(
                                     },
                                 )
                                 SettingsSliderRow(
+                                    surfaceId = "component/player.settings.slider.6428d2e3",
                                     title = t("待播放字号"),
                                     valueLabel = String.format(
                                         "%.0f",
@@ -1069,7 +1244,9 @@ fun NowPlayingSettingsSheet(
                                         onPreviewDrag(SettingsPreviewKey.PreviewLyric, it)
                                     },
                                 )
+                                PluginSurfaceSlot(id = "component/player.settings.preview-color.07b02ec5", modifier = Modifier.fillMaxWidth()) {
                                 SettingsPreviewColorRow(
+                                    surfaceKey = "playing",
                                     title = t("播放中颜色"),
                                     argb = prefs.portraitPreviewLyricPlayingArgb,
                                     enabled = previewOn,
@@ -1079,7 +1256,10 @@ fun NowPlayingSettingsSheet(
                                         )
                                     },
                                 )
+                                }
+                                PluginSurfaceSlot(id = "component/player.settings.preview-color.24ae88b2", modifier = Modifier.fillMaxWidth()) {
                                 SettingsPreviewColorRow(
+                                    surfaceKey = "upcoming",
                                     title = t("待播放歌词颜色"),
                                     argb = prefs.portraitPreviewLyricUpcomingArgb,
                                     enabled = previewOn,
@@ -1089,7 +1269,9 @@ fun NowPlayingSettingsSheet(
                                         )
                                     },
                                 )
+                                }
                                 SettingsSwitchRow(
+                                    surfaceId = "component/player.settings.switch.e7b0636d",
                                     title = t("精美动画"),
                                     subtitle = t("开启后切句动画与歌词页一致，并尊重逐字渲染"),
                                     checked = prefs.portraitPreviewLyricFancy,
@@ -1101,6 +1283,7 @@ fun NowPlayingSettingsSheet(
                                         )
                                     },
                                 )
+                                PluginSurfaceSlot(id = "component/player.settings.preview-align.04bb6daa", modifier = Modifier.fillMaxWidth()) {
                                 SettingsPreviewAlignRow(
                                     selected = prefs.portraitPreviewLyricAlign,
                                     enabled = previewOn,
@@ -1113,7 +1296,9 @@ fun NowPlayingSettingsSheet(
                                         onPreviewDrag(SettingsPreviewKey.PreviewLyric, it)
                                     },
                                 )
+                                }
                                 SettingsSliderRow(
+                                    surfaceId = "component/player.settings.slider.c6fd1ea4",
                                     title = t("预览歌词垂直位置"),
                                     valueLabel = String.format(
                                         "%+.0f",
@@ -1133,6 +1318,7 @@ fun NowPlayingSettingsSheet(
                                     },
                                 )
                                 SettingsSliderRow(
+                                    surfaceId = "component/player.settings.slider.555a6d2e",
                                     title = t("预览歌词行间距"),
                                     valueLabel = String.format(
                                         "%.0f",
@@ -1155,6 +1341,7 @@ fun NowPlayingSettingsSheet(
                         }
                         SettingsAlpha(rowAlpha(SettingsPreviewKey.LyricOffsetY)) {
                             SettingsSliderRow(
+                                surfaceId = "component/player.settings.slider.4c0b474f",
                                 title = t("歌词垂直位置"),
                                 valueLabel = String.format("%+.0f", prefs.lyricOffsetYDp),
                                 value = prefs.lyricOffsetYDp,
@@ -1170,6 +1357,7 @@ fun NowPlayingSettingsSheet(
                         }
                         SettingsAlpha(rowAlpha(SettingsPreviewKey.LyricBackgroundTransparency)) {
                             SettingsSliderRow(
+                                surfaceId = "component/player.settings.slider.0e7494bb",
                                 title = t("歌词页背景透明度"),
                                 valueLabel = String.format(
                                     "%.0f%%",
@@ -1189,6 +1377,7 @@ fun NowPlayingSettingsSheet(
                         SettingsAlpha(dim) {
                             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                 SettingsSwitchRow(
+                                    surfaceId = "component/player.settings.switch.41f21aa4",
                                     title = t("活跃光晕"),
                                     subtitle = if (prefs.customBackgroundEnabled) {
                                         t("自定义背景开启时不可用")
@@ -1205,10 +1394,11 @@ fun NowPlayingSettingsSheet(
                             }
                         }
                     }
-                    SettingsCategory(title = t("个性化"), titleAlpha = dim) {
+                    SettingsCategory(title = t("个性化"), titleAlpha = dim, surfaceId = "component/player.settings.personal") {
                         SettingsAlpha(dim) {
                             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                 SettingsSwitchRow(
+                                    surfaceId = "component/player.settings.switch.f1b08993",
                                     title = t("歌词页自动清屏"),
                                     subtitle = t("无操作后隐藏所选区域；清屏时歌词会在整屏垂直居中"),
                                     checked = prefs.portraitLyricAutoClear,
@@ -1218,6 +1408,7 @@ fun NowPlayingSettingsSheet(
                                     },
                                 )
                                 SettingsSliderRow(
+                                    surfaceId = "component/player.settings.slider.5bcd9685",
                                     title = t("清屏时间"),
                                     valueLabel = t("%s 秒", prefs.portraitLyricAutoClearSeconds),
                                     value = prefs.portraitLyricAutoClearSeconds.toFloat(),
@@ -1234,6 +1425,7 @@ fun NowPlayingSettingsSheet(
                                         )
                                     },
                                 )
+                                PluginSurfaceSlot(id = "component/player.settings.auto-clear.ce4a03d3", modifier = Modifier.fillMaxWidth()) {
                                 SettingsAutoClearTargetsRow(
                                     top = prefs.portraitLyricAutoClearTop,
                                     transport = prefs.portraitLyricAutoClearTransport,
@@ -1249,14 +1441,16 @@ fun NowPlayingSettingsSheet(
                                         )
                                     },
                                 )
+                                }
                             }
                         }
                     }
-                    SettingsCategory(title = t("黑胶"), titleAlpha = dim) {
+                    SettingsCategory(title = t("黑胶"), titleAlpha = dim, surfaceId = "component/player.settings.vinyl") {
                         SettingsAlpha(dim) {
                             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                 val outerOn = prefs.vinylOuterEnabled
                                 SettingsSwitchRow(
+                                    surfaceId = "component/player.settings.switch.e373ad46",
                                     title = t("黑胶外层"),
                                     subtitle = t("显示封面周围的黑胶盘面"),
                                     checked = outerOn,
@@ -1266,6 +1460,7 @@ fun NowPlayingSettingsSheet(
                                     },
                                 )
                                 SettingsSwitchRow(
+                                    surfaceId = "component/player.settings.switch.6511f91e",
                                     title = t("完整封面"),
                                     subtitle = if (outerOn) {
                                         t("封面铺满中心，隐藏轴心镂空")
@@ -1280,6 +1475,7 @@ fun NowPlayingSettingsSheet(
                                     },
                                 )
                                 SettingsSliderRow(
+                                    surfaceId = "component/player.settings.slider.a91fc6fb",
                                     title = t("黑胶转速"),
                                     valueLabel = String.format("%.1f×", prefs.vinylSpinSpeed),
                                     value = prefs.vinylSpinSpeed,
@@ -1293,6 +1489,7 @@ fun NowPlayingSettingsSheet(
                         }
                         SettingsAlpha(rowAlpha(SettingsPreviewKey.VinylSize)) {
                             SettingsSliderRow(
+                                surfaceId = "component/player.settings.slider.4d133167",
                                 title = t("黑胶大小（整体）"),
                                 valueLabel = String.format("%.0f%%", prefs.vinylSizeScale * 100f),
                                 value = prefs.vinylSizeScale,
@@ -1308,6 +1505,7 @@ fun NowPlayingSettingsSheet(
                         }
                         SettingsAlpha(rowAlpha(SettingsPreviewKey.VinylOffsetY)) {
                             SettingsSliderRow(
+                                surfaceId = "component/player.settings.slider.e639fb9b",
                                 title = t("黑胶垂直位置"),
                                 valueLabel = String.format("%+.0f", prefs.vinylOffsetYDp),
                                 value = prefs.vinylOffsetYDp,
@@ -1322,9 +1520,10 @@ fun NowPlayingSettingsSheet(
                             )
                         }
                     }
-                    SettingsCategory(title = t("布局"), titleAlpha = dim) {
+                    SettingsCategory(title = t("布局"), titleAlpha = dim, surfaceId = "component/player.settings.portrait-layout") {
                         SettingsAlpha(rowAlpha(SettingsPreviewKey.UiScale)) {
                             SettingsSliderRow(
+                                surfaceId = "component/player.settings.slider.f7e8daa8",
                                 title = t("整体 UI 缩放"),
                                 valueLabel = String.format("%.0f%%", prefs.uiScale * 100f),
                                 value = prefs.uiScale,
@@ -1339,6 +1538,7 @@ fun NowPlayingSettingsSheet(
                         }
                         SettingsAlpha(rowAlpha(SettingsPreviewKey.TransportOffsetY)) {
                             SettingsSliderRow(
+                                surfaceId = "component/player.settings.slider.32e8919a",
                                 title = t("播放控件垂直位置"),
                                 valueLabel = String.format("%+.0f", prefs.portraitTransportOffsetYDp),
                                 value = prefs.portraitTransportOffsetYDp,
@@ -1354,6 +1554,7 @@ fun NowPlayingSettingsSheet(
                         }
                         SettingsAlpha(dim) {
                             SettingsSwitchRow(
+                                surfaceId = "component/player.settings.switch.d38ebd68",
                                 title = t("容器包含"),
                                 subtitle = t("半透明底包裹控件；留边与内边距，避免贴边"),
                                 checked = prefs.portraitTransportContainerInclude,
@@ -1376,14 +1577,17 @@ fun NowPlayingSettingsSheet(
                         .verticalScroll(scrollState, enabled = previewKey == null),
                 verticalArrangement = Arrangement.spacedBy(18.dp),
             ) {
-                SettingsCategory(title = t("播放页"), titleAlpha = dim) {
+                SettingsCategory(title = t("播放页"), titleAlpha = dim, surfaceId = "component/player.settings.page") {
                     SettingsAlpha(dim) {
                         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            PluginSurfaceSlot(id = "component/player.settings.page-type.bfd3ef92", modifier = Modifier.fillMaxWidth()) {
                             SettingsLandscapePageTypeRow(
                                 selected = prefs.landscapePageType.displayed(),
                                 onSelect = { onPrefsChange(prefs.copy(landscapePageType = it)) },
                             )
+                            }
                             SettingsSwitchRow(
+                                surfaceId = "component/player.settings.switch.e58acfdb",
                                 title = t("播放页屏幕常亮"),
                                 subtitle = t("仅横屏播放页生效，停留时屏幕不自动熄灭"),
                                 checked = prefs.keepScreenOn,
@@ -1395,10 +1599,11 @@ fun NowPlayingSettingsSheet(
                 }
 
                 if (prefs.landscapePageType.displayed() == LandscapePlayerPageType.Focus) {
-                SettingsCategory(title = t("氛围"), titleAlpha = dim) {
+                SettingsCategory(title = t("氛围"), titleAlpha = dim, surfaceId = "component/player.settings.focus-mood") {
                     SettingsAlpha(dim) {
                         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             SettingsSwitchRow(
+                                surfaceId = "component/player.settings.switch.01f9ff59",
                                 title = t("自定义背景"),
                                 subtitle = t("开启后可配置并启用全屏沉浸背景"),
                                 checked = prefs.customBackgroundEnabled,
@@ -1407,6 +1612,7 @@ fun NowPlayingSettingsSheet(
                                     onPrefsChange(prefs.copy(customBackgroundEnabled = it))
                                 },
                             )
+                            PluginSurfaceSlot(id = "component/player.settings.action.528a9394", modifier = Modifier.fillMaxWidth()) {
                             SettingsActionRow(
                                 title = t("背景调控"),
                                 subtitle = if (prefs.customBackgroundEnabled) {
@@ -1418,7 +1624,9 @@ fun NowPlayingSettingsSheet(
                                 enabled = prefs.customBackgroundEnabled,
                                 onClick = onOpenCustomBackgroundEditor,
                             )
+                            }
                             SettingsSwitchRow(
+                                surfaceId = "component/player.settings.switch.cf254f93",
                                 title = t("雨夜效果"),
                                 subtitle = t("斜雨磨砂玻璃氛围"),
                                 checked = prefs.rainNightEnabled,
@@ -1426,6 +1634,7 @@ fun NowPlayingSettingsSheet(
                                 onCheckedChange = { onPrefsChange(prefs.copy(rainNightEnabled = it)) },
                             )
                             SettingsSwitchRow(
+                                surfaceId = "component/player.settings.switch.f57cbf7a",
                                 title = t("活跃光晕"),
                                 subtitle = if (prefs.customBackgroundEnabled) {
                                     t("自定义背景开启时不可用")
@@ -1443,10 +1652,11 @@ fun NowPlayingSettingsSheet(
                     }
                 }
 
-                SettingsCategory(title = t("弹幕"), titleAlpha = dim) {
+                SettingsCategory(title = t("弹幕"), titleAlpha = dim, surfaceId = "component/player.settings.danmaku") {
                     SettingsAlpha(dim) {
                         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             SettingsSwitchRow(
+                                surfaceId = "component/player.settings.switch.bbaf3c20",
                                 title = t("弹幕陪伴"),
                                 subtitle = t("用高赞评论做单向弹幕，关时仍可看当前参数"),
                                 checked = prefs.danmakuCompanionEnabled,
@@ -1456,6 +1666,7 @@ fun NowPlayingSettingsSheet(
                                 },
                             )
                             SettingsSliderRow(
+                                surfaceId = "component/player.settings.slider.3eccf01b",
                                 title = t("弹幕密度"),
                                 valueLabel = prefs.danmakuDensity.toString(),
                                 value = prefs.danmakuDensity.toFloat(),
@@ -1475,12 +1686,15 @@ fun NowPlayingSettingsSheet(
                                     )
                                 },
                             )
+                            PluginSurfaceSlot(id = "component/player.settings.danmaku-region.8a0d6864", modifier = Modifier.fillMaxWidth()) {
                             SettingsDanmakuRegionRow(
                                 selected = prefs.danmakuRegion,
                                 enabled = prefs.danmakuCompanionEnabled,
                                 onSelect = { onPrefsChange(prefs.copy(danmakuRegion = it)) },
                             )
+                            }
                             SettingsSliderRow(
+                                surfaceId = "component/player.settings.slider.089574ef",
                                 title = t("流速"),
                                 valueLabel = String.format("%.1f×", prefs.danmakuSpeed),
                                 value = prefs.danmakuSpeed,
@@ -1492,6 +1706,7 @@ fun NowPlayingSettingsSheet(
                                 },
                             )
                             SettingsSliderRow(
+                                surfaceId = "component/player.settings.slider.3e908bb0",
                                 title = t("弹幕大小"),
                                 valueLabel = String.format("%.0f%%", prefs.danmakuScale * 100f),
                                 value = prefs.danmakuScale,
@@ -1506,10 +1721,11 @@ fun NowPlayingSettingsSheet(
                     }
                 }
 
-                SettingsCategory(title = t("文字"), titleAlpha = dim) {
+                SettingsCategory(title = t("文字"), titleAlpha = dim, surfaceId = "component/player.settings.focus-text") {
                     SettingsAlpha(dim) {
                         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             SettingsSwitchRow(
+                                surfaceId = "component/player.settings.switch.bd93085a",
                                 title = t("动态歌词"),
                                 subtitle = t("宽度避开黑胶，左右对称保持中心"),
                                 checked = prefs.dynamicLyrics,
@@ -1517,29 +1733,37 @@ fun NowPlayingSettingsSheet(
                                 onCheckedChange = { onPrefsChange(prefs.copy(dynamicLyrics = it)) },
                             )
                             SettingsSwitchRow(
+                                surfaceId = "component/player.settings.switch.44c82446",
                                 title = t("自动播放"),
                                 subtitle = t("点选歌词跳转后自动开始播放；播放中切歌始终播放"),
                                 checked = prefs.lyricTapAutoPlay,
                                 colors = switchColors,
                                 onCheckedChange = { onPrefsChange(prefs.copy(lyricTapAutoPlay = it)) },
                             )
+                            PluginSurfaceSlot(id = "component/player.settings.action.c4fcafca", modifier = Modifier.fillMaxWidth()) {
                             SettingsActionRow(
                                 title = t("歌词样式"),
                                 subtitle = t("斜体 / 粗体 / 颜色 / 字号"),
                                 actionLabel = t("编辑"),
                                 onClick = onOpenLyricStyleEditor,
                             )
+                            }
+                            PluginSurfaceSlot(id = "component/player.settings.action.c412f33a", modifier = Modifier.fillMaxWidth()) {
                             SettingsActionRow(
                                 title = t("标题样式"),
                                 subtitle = t("歌名 / 歌手 · 颜色与字号"),
                                 actionLabel = t("编辑"),
                                 onClick = onOpenTitleStyleEditor,
                             )
+                            }
+                            PluginSurfaceSlot(id = "component/player.settings.title-align.4447d6d2", modifier = Modifier.fillMaxWidth()) {
                             SettingsTitleAlignRow(
                                 selected = prefs.titleAlign,
                                 onSelect = { onPrefsChange(prefs.copy(titleAlign = it)) },
                             )
+                            }
                             SettingsSliderRow(
+                                surfaceId = "component/player.settings.slider.3b03ad54",
                                 title = t("标题垂直位置"),
                                 valueLabel = String.format("%+.0f", prefs.titleOffsetYDp),
                                 value = prefs.titleOffsetYDp,
@@ -1551,6 +1775,7 @@ fun NowPlayingSettingsSheet(
                     }
                     SettingsAlpha(rowAlpha(SettingsPreviewKey.LineSpacing)) {
                         SettingsSliderRow(
+                            surfaceId = "component/player.settings.slider.0cde824a",
                             title = t("歌词行间距"),
                             valueLabel = String.format("%.0f", prefs.lyricLineSpacingDp),
                             value = prefs.lyricLineSpacingDp,
@@ -1564,6 +1789,7 @@ fun NowPlayingSettingsSheet(
                     SettingsAlpha(dim) {
                         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             SettingsSliderRow(
+                                surfaceId = "component/player.settings.slider.22e687c5",
                                 title = t("已播放歌词数"),
                                 valueLabel = prefs.lyricPlayedCount.toString(),
                                 value = prefs.lyricPlayedCount.toFloat(),
@@ -1583,6 +1809,7 @@ fun NowPlayingSettingsSheet(
                                 },
                             )
                             SettingsSliderRow(
+                                surfaceId = "component/player.settings.slider.a49b98ad",
                                 title = t("待播放歌词数"),
                                 valueLabel = prefs.lyricUpcomingCount.toString(),
                                 value = prefs.lyricUpcomingCount.toFloat(),
@@ -1605,6 +1832,7 @@ fun NowPlayingSettingsSheet(
                     }
                     SettingsAlpha(rowAlpha(SettingsPreviewKey.OffsetX)) {
                         SettingsSliderRow(
+                            surfaceId = "component/player.settings.slider.e5b16722",
                             title = t("歌词水平位置"),
                             valueLabel = String.format("%+.0f", prefs.lyricOffsetXDp),
                             value = prefs.lyricOffsetXDp,
@@ -1618,9 +1846,10 @@ fun NowPlayingSettingsSheet(
                     }
                 }
 
-                SettingsCategory(title = t("布局"), titleAlpha = dim) {
+                SettingsCategory(title = t("布局"), titleAlpha = dim, surfaceId = "component/player.settings.focus-layout") {
                     SettingsAlpha(rowAlpha(SettingsPreviewKey.UiScale)) {
                         SettingsSliderRow(
+                            surfaceId = "component/player.settings.slider.f3494d66",
                             title = t("整体 UI 缩放"),
                             valueLabel = String.format("%.0f%%", prefs.uiScale * 100f),
                             value = prefs.uiScale,
@@ -1634,6 +1863,7 @@ fun NowPlayingSettingsSheet(
                     SettingsAlpha(dim) {
                         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             SettingsSwitchRow(
+                                surfaceId = "component/player.settings.switch.0f8af277",
                                 title = t("播放组件常显"),
                                 subtitle = t("底部控件保持展开"),
                                 checked = prefs.transportAlwaysVisible,
@@ -1643,6 +1873,7 @@ fun NowPlayingSettingsSheet(
                                 },
                             )
                             SettingsSwitchRow(
+                                surfaceId = "component/player.settings.switch.a9ed8332",
                                 title = t("吸附式播放组件"),
                                 subtitle = t("贴底吸附；关闭后悬浮并四角圆角"),
                                 checked = prefs.transportDocked,
@@ -1652,6 +1883,7 @@ fun NowPlayingSettingsSheet(
                                 },
                             )
                             SettingsSliderRow(
+                                surfaceId = "component/player.settings.slider.7fbfb415",
                                 title = t("播放组件离底距离"),
                                 valueLabel = String.format("%.0f", prefs.transportBottomInsetDp),
                                 value = prefs.transportBottomInsetDp,
@@ -1664,6 +1896,7 @@ fun NowPlayingSettingsSheet(
                             )
                             val vinylShown = prefs.landscapeVinylVisible
                             SettingsSwitchRow(
+                                surfaceId = "component/player.settings.switch.3344b583",
                                 title = t("显示黑胶"),
                                 subtitle = t("关闭后只隐藏黑胶和相关动画，布局不变"),
                                 checked = vinylShown,
@@ -1673,6 +1906,7 @@ fun NowPlayingSettingsSheet(
                                 },
                             )
                             SettingsSwitchRow(
+                                surfaceId = "component/player.settings.switch.953b613f",
                                 title = t("黑胶选歌"),
                                 subtitle = t("横屏长按黑胶进入扑克牌式选歌"),
                                 checked = prefs.vinylSongPickEnabled,
@@ -1683,6 +1917,7 @@ fun NowPlayingSettingsSheet(
                                 },
                             )
                             SettingsSwitchRow(
+                                surfaceId = "component/player.settings.switch.beaa8d34",
                                 title = t("黑胶绝对居中"),
                                 subtitle = t("垂直对齐屏幕中心，忽略垂直偏移"),
                                 checked = prefs.vinylAbsoluteCenter,
@@ -1694,6 +1929,7 @@ fun NowPlayingSettingsSheet(
                             )
                             val outerOn = prefs.vinylOuterEnabled
                             SettingsSwitchRow(
+                                surfaceId = "component/player.settings.switch.abe852b8",
                                 title = t("黑胶外层"),
                                 subtitle = t("显示封面周围的黑胶盘面"),
                                 checked = outerOn,
@@ -1704,6 +1940,7 @@ fun NowPlayingSettingsSheet(
                                 },
                             )
                             SettingsSwitchRow(
+                                surfaceId = "component/player.settings.switch.fd505aa5",
                                 title = t("完整封面"),
                                 subtitle = if (outerOn) {
                                     t("封面铺满中心，隐藏轴心镂空")
@@ -1718,6 +1955,7 @@ fun NowPlayingSettingsSheet(
                                 },
                             )
                             SettingsSliderRow(
+                                surfaceId = "component/player.settings.slider.073e101d",
                                 title = t("黑胶转速"),
                                 valueLabel = String.format("%.1f×", prefs.vinylSpinSpeed),
                                 value = prefs.vinylSpinSpeed,
@@ -1729,6 +1967,7 @@ fun NowPlayingSettingsSheet(
                                 },
                             )
                             SettingsSliderRow(
+                                surfaceId = "component/player.settings.slider.9ce41f97",
                                 title = t("黑胶大小（整体）"),
                                 valueLabel = String.format("%.0f%%", prefs.vinylSizeScale * 100f),
                                 value = prefs.vinylSizeScale,
@@ -1738,6 +1977,7 @@ fun NowPlayingSettingsSheet(
                                 onValueChange = { onPrefsChange(prefs.copy(vinylSizeScale = it)) },
                             )
                             SettingsSliderRow(
+                                surfaceId = "component/player.settings.slider.5626a588",
                                 title = t("外圈黑胶半径"),
                                 valueLabel = String.format("%.0f%%", prefs.vinylOuterScale * 100f),
                                 value = prefs.vinylOuterScale,
@@ -1747,6 +1987,7 @@ fun NowPlayingSettingsSheet(
                                 onValueChange = { onPrefsChange(prefs.copy(vinylOuterScale = it)) },
                             )
                             SettingsSliderRow(
+                                surfaceId = "component/player.settings.slider.06763b9f",
                                 title = t("中心黑胶半径"),
                                 valueLabel = String.format(
                                     t("基准 %.0f%%"),
@@ -1760,13 +2001,16 @@ fun NowPlayingSettingsSheet(
                                     onPrefsChange(prefs.copy(vinylCenterRadiusFrac = it))
                                 },
                             )
+                            PluginSurfaceSlot(id = "component/player.settings.vinyl-color.fe24987c", modifier = Modifier.fillMaxWidth()) {
                             SettingsVinylColorRow(
                                 prefs = prefs,
                                 enabled = vinylShown && outerOn,
                                 onPrefsChange = onPrefsChange,
                                 onOpenCustomEditor = onOpenVinylColorEditor,
                             )
+                            }
                             SettingsSliderRow(
+                                surfaceId = "component/player.settings.slider.54f2c435",
                                 title = t("黑胶阻尼"),
                                 valueLabel = String.format("%.2f", prefs.vinylGestureDamping),
                                 value = prefs.vinylGestureDamping,
@@ -1778,6 +2022,7 @@ fun NowPlayingSettingsSheet(
                                 },
                             )
                             SettingsSliderRow(
+                                surfaceId = "component/player.settings.slider.1b458400",
                                 title = t("黑胶水平位置"),
                                 valueLabel = String.format("%+.0f", prefs.vinylOffsetXDp),
                                 value = prefs.vinylOffsetXDp,
@@ -1787,6 +2032,7 @@ fun NowPlayingSettingsSheet(
                                 onValueChange = { onPrefsChange(prefs.copy(vinylOffsetXDp = it)) },
                             )
                             SettingsSliderRow(
+                                surfaceId = "component/player.settings.slider.e14dbf9d",
                                 title = t("黑胶垂直位置"),
                                 valueLabel = String.format("%+.0f", prefs.vinylOffsetYDp),
                                 value = prefs.vinylOffsetYDp,
@@ -1799,10 +2045,11 @@ fun NowPlayingSettingsSheet(
                     }
                 }
                 } else if (prefs.landscapePageType.displayed() == LandscapePlayerPageType.Dynamic) {
-                    SettingsCategory(title = t("氛围"), titleAlpha = dim) {
+                    SettingsCategory(title = t("氛围"), titleAlpha = dim, surfaceId = "component/player.settings.dynamic-mood") {
                         SettingsAlpha(dim) {
                             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                 SettingsSwitchRow(
+                                    surfaceId = "component/player.settings.switch.6dfc055c",
                                     title = t("自定义背景"),
                                     subtitle = t("开启后可配置并启用全屏沉浸背景"),
                                     checked = prefs.dynamicCustomBackgroundEnabled,
@@ -1813,6 +2060,7 @@ fun NowPlayingSettingsSheet(
                                         )
                                     },
                                 )
+                                PluginSurfaceSlot(id = "component/player.settings.action.e37b039e", modifier = Modifier.fillMaxWidth()) {
                                 SettingsActionRow(
                                     title = t("背景调控"),
                                     subtitle = if (prefs.dynamicCustomBackgroundEnabled) {
@@ -1824,10 +2072,12 @@ fun NowPlayingSettingsSheet(
                                     enabled = prefs.dynamicCustomBackgroundEnabled,
                                     onClick = onOpenCustomBackgroundEditor,
                                 )
+                                }
                             }
                         }
                         SettingsAlpha(rowAlpha(SettingsPreviewKey.DynamicCoverGlass)) {
                             SettingsSliderRow(
+                                surfaceId = "component/player.settings.slider.3eaded63",
                                 title = t("封面外层磨砂"),
                                 valueLabel = String.format("%.0f%%", prefs.dynamicCoverGlass * 100f),
                                 value = prefs.dynamicCoverGlass,
@@ -1842,17 +2092,20 @@ fun NowPlayingSettingsSheet(
                             )
                         }
                     }
-                    SettingsCategory(title = t("文字"), titleAlpha = dim) {
+                    SettingsCategory(title = t("文字"), titleAlpha = dim, surfaceId = "component/player.settings.dynamic-text") {
                         SettingsAlpha(dim) {
+                            PluginSurfaceSlot(id = "component/player.settings.action.9bf980c8", modifier = Modifier.fillMaxWidth()) {
                             SettingsActionRow(
                                 title = t("歌词样式"),
                                 subtitle = t("播放中 / 已播放 / 未播放"),
                                 actionLabel = t("编辑"),
                                 onClick = onOpenLyricStyleEditor,
                             )
+                            }
                         }
                         SettingsAlpha(rowAlpha(SettingsPreviewKey.DynamicLyricOffsetX)) {
                             SettingsSliderRow(
+                                surfaceId = "component/player.settings.slider.b4531b7d",
                                 title = t("歌词水平位置"),
                                 valueLabel = String.format("%+.0f", prefs.dynamicLyricOffsetXDp),
                                 value = prefs.dynamicLyricOffsetXDp,
@@ -1867,9 +2120,10 @@ fun NowPlayingSettingsSheet(
                             )
                         }
                     }
-                    SettingsCategory(title = t("布局"), titleAlpha = dim) {
+                    SettingsCategory(title = t("布局"), titleAlpha = dim, surfaceId = "component/player.settings.dynamic-layout") {
                         SettingsAlpha(rowAlpha(SettingsPreviewKey.DynamicCoverOffsetX)) {
                             SettingsSliderRow(
+                                surfaceId = "component/player.settings.slider.75b745cb",
                                 title = t("封面信息水平位置"),
                                 valueLabel = String.format("%+.0f", prefs.dynamicCoverOffsetXDp),
                                 value = prefs.dynamicCoverOffsetXDp,
@@ -1885,10 +2139,11 @@ fun NowPlayingSettingsSheet(
                         }
                     }
                 } else if (prefs.landscapePageType.displayed() == LandscapePlayerPageType.Movie) {
-                    SettingsCategory(title = t("电影"), titleAlpha = dim) {
+                    SettingsCategory(title = t("电影"), titleAlpha = dim, surfaceId = "component/player.settings.movie") {
                         SettingsAlpha(dim) {
                             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                 SettingsSwitchRow(
+                                    surfaceId = "component/player.settings.switch.bbf0ae71",
                                     title = t("自定义背景"),
                                     subtitle = t("开启后可配置并启用全屏沉浸背景"),
                                     checked = prefs.customBackgroundEnabled,
@@ -1897,6 +2152,7 @@ fun NowPlayingSettingsSheet(
                                         onPrefsChange(prefs.copy(customBackgroundEnabled = it))
                                     },
                                 )
+                                PluginSurfaceSlot(id = "component/player.settings.action.df4abc23", modifier = Modifier.fillMaxWidth()) {
                                 SettingsActionRow(
                                     title = t("背景调控"),
                                     subtitle = if (prefs.customBackgroundEnabled) {
@@ -1908,7 +2164,9 @@ fun NowPlayingSettingsSheet(
                                     enabled = prefs.customBackgroundEnabled,
                                     onClick = onOpenCustomBackgroundEditor,
                                 )
+                                }
                                 SettingsSwitchRow(
+                                    surfaceId = "component/player.settings.switch.717dea80",
                                     title = t("3D 点阵"),
                                     subtitle = t("点阵立方体、圆柱和棱锥散落在镜头前后，随运镜产生纵深"),
                                     checked = prefs.movieDotShapes,
@@ -1918,6 +2176,7 @@ fun NowPlayingSettingsSheet(
                                     },
                                 )
                                 SettingsSwitchRow(
+                                    surfaceId = "component/player.settings.switch.0c92f174",
                                     title = t("随节拍律动"),
                                     subtitle = t("背景、点阵和高亮字跟随低频与高频轻轻呼吸"),
                                     checked = prefs.movieSpectrumPulse,
@@ -1927,6 +2186,7 @@ fun NowPlayingSettingsSheet(
                                     },
                                 )
                                 SettingsSwitchRow(
+                                    surfaceId = "component/player.settings.switch.e16cc3fc",
                                     title = t("底部预告歌词"),
                                     subtitle = t("画面底部用小字预告接下来两句"),
                                     checked = prefs.movieUpcomingLines,
@@ -1949,10 +2209,11 @@ fun NowPlayingSettingsSheet(
                     }
                 } else {
                     // 影院临时丢弃。displayed() 为专注或动态时走不到这里。
-                    SettingsCategory(title = t("影院"), titleAlpha = dim) {
+                    SettingsCategory(title = t("影院"), titleAlpha = dim, surfaceId = "component/player.settings.studio") {
                         SettingsAlpha(dim) {
                             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                 SettingsSliderRow(
+                                    surfaceId = "component/player.settings.slider.cfbe8db6",
                                     title = t("运镜强度"),
                                     valueLabel = String.format(
                                         "%.0f%%",
@@ -1966,6 +2227,7 @@ fun NowPlayingSettingsSheet(
                                     },
                                 )
                                 SettingsSwitchRow(
+                                    surfaceId = "component/player.settings.switch.399c6c61",
                                     title = t("歌词景深"),
                                     subtitle = t("近处更大更亮，远处收到地平线；关闭后句子大小接近"),
                                     checked = prefs.cinemaLyricDepth,
@@ -1975,6 +2237,7 @@ fun NowPlayingSettingsSheet(
                                     },
                                 )
                                 SettingsSwitchRow(
+                                    surfaceId = "component/player.settings.switch.bf958f95",
                                     title = t("频谱灯光"),
                                     subtitle = t("地平线高光跟随低频和高频轻轻呼吸"),
                                     checked = prefs.cinemaSpectrumLighting,
@@ -2012,6 +2275,7 @@ fun NowPlayingSettingsSheet(
         if (showTransferActions) {
             transferHost.Overlay()
         }
+    }
     }
     }
 }
@@ -2209,10 +2473,13 @@ private fun SettingsVinylColorRow(
             Row(Modifier.fillMaxSize()) {
                 styles.forEachIndexed { index, style ->
                     val active = selected == style
+                    PluginSurfaceSlot(
+                        id = "component/player.settings.vinyl-swatch.${style.name.lowercase()}",
+                        modifier = Modifier.weight(1f).fillMaxHeight(),
+                    ) {
                     Box(
                         Modifier
-                            .weight(1f)
-                            .fillMaxHeight()
+                            .fillMaxSize()
                             .clickable(
                                 interactionSource = remember { MutableInteractionSource() },
                                 indication = null,
@@ -2235,6 +2502,7 @@ private fun SettingsVinylColorRow(
                                 textAlign = TextAlign.Center,
                             ),
                         )
+                    }
                     }
                 }
             }
@@ -2379,10 +2647,13 @@ private fun SettingsLandscapePageTypeRow(
             Row(Modifier.fillMaxSize()) {
                 modes.forEachIndexed { index, mode ->
                     val active = selected == mode
+                    PluginSurfaceSlot(
+                        id = "component/player.settings.page-type.${mode.name.lowercase()}",
+                        modifier = Modifier.weight(1f).fillMaxHeight(),
+                    ) {
                     Box(
                         Modifier
-                            .weight(1f)
-                            .fillMaxHeight()
+                            .fillMaxSize()
                             .clickable(
                                 interactionSource = remember { MutableInteractionSource() },
                                 indication = null,
@@ -2402,6 +2673,7 @@ private fun SettingsLandscapePageTypeRow(
                                 textAlign = TextAlign.Center,
                             ),
                         )
+                    }
                     }
                 }
             }
@@ -2536,10 +2808,13 @@ private fun SettingsTitleAlignRow(
             Row(Modifier.fillMaxSize()) {
                 modes.forEachIndexed { index, mode ->
                     val active = selected == mode
+                    PluginSurfaceSlot(
+                        id = "component/player.settings.title-align.${mode.name.lowercase()}",
+                        modifier = Modifier.weight(1f).fillMaxHeight(),
+                    ) {
                     Box(
                         Modifier
-                            .weight(1f)
-                            .fillMaxHeight()
+                            .fillMaxSize()
                             .clickable(
                                 interactionSource = remember { MutableInteractionSource() },
                                 indication = null,
@@ -2559,6 +2834,7 @@ private fun SettingsTitleAlignRow(
                             ),
                         )
                     }
+                    }
                 }
             }
         }
@@ -2569,9 +2845,11 @@ private fun SettingsTitleAlignRow(
 private fun SettingsCategory(
     title: String,
     titleAlpha: Float = 1f,
+    surfaceId: String,
     content: @Composable () -> Unit,
 ) {
     val chrome = LocalSettingsChrome.current
+    PluginSurfaceSlot(id = surfaceId, modifier = Modifier.fillMaxWidth()) {
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text(
             text = if (chrome.light) title else title.uppercase(),
@@ -2596,6 +2874,7 @@ private fun SettingsCategory(
             },
         )
         content()
+    }
     }
 }
 
@@ -2818,6 +3097,7 @@ private fun SettingsDanmakuRegionRow(
         ) {
             modes.forEachIndexed { index, mode ->
                 val on = mode == selected
+                PluginSurfaceSlot(id = "component/player.settings.danmaku-region.${mode.name.lowercase()}") {
                 Box(
                     Modifier
                         .clip(RoundedCornerShape(10.dp))
@@ -2841,6 +3121,7 @@ private fun SettingsDanmakuRegionRow(
                             fontSize = 13.sp,
                         ),
                     )
+                }
                 }
             }
         }
@@ -2892,10 +3173,13 @@ private fun SettingsPreviewAlignRow(
         ) {
             modes.forEachIndexed { index, mode ->
                 val on = mode == selected
+                PluginSurfaceSlot(
+                    id = "component/player.settings.preview-align.${mode.name.lowercase()}",
+                    modifier = Modifier.weight(1f).fillMaxHeight(),
+                ) {
                 Box(
                     Modifier
-                        .weight(1f)
-                        .fillMaxHeight()
+                        .fillMaxSize()
                         .clip(RoundedCornerShape(10.dp))
                         .background(if (on) chrome.accent.copy(alpha = 0.22f) else Color.Transparent)
                         .clickable(
@@ -2923,6 +3207,7 @@ private fun SettingsPreviewAlignRow(
                         ),
                     )
                 }
+                }
             }
         }
     }
@@ -2933,6 +3218,7 @@ private fun SettingsPreviewColorRow(
     title: String,
     argb: Int,
     onArgbChange: (Int) -> Unit,
+    surfaceKey: String,
     enabled: Boolean = true,
 ) {
     val chrome = LocalSettingsChrome.current
@@ -2995,13 +3281,18 @@ private fun SettingsPreviewColorRow(
                 ),
                 modifier = Modifier.weight(1f),
             )
+            PluginSurfaceSlot(
+                id = "component/player.settings.color.$surfaceKey.swatch",
+                modifier = Modifier.size(28.dp),
+            ) {
             Box(
                 Modifier
-                    .size(28.dp)
+                    .fillMaxSize()
                     .clip(CircleShape)
                     .background(Color(local))
                     .border(1.dp, Color.White.copy(alpha = 0.35f), CircleShape),
             )
+            }
         }
         AnimatedVisibility(
             visible = expanded && enabled,
@@ -3012,6 +3303,10 @@ private fun SettingsPreviewColorRow(
                 Modifier.padding(top = 10.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
+                PluginSurfaceSlot(
+                    id = "component/player.settings.color.$surfaceKey.hue",
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
                 SettingsPreviewHueBar(
                     hue = hue,
                     onHueChange = {
@@ -3019,6 +3314,11 @@ private fun SettingsPreviewColorRow(
                         publish(it, sat, value)
                     },
                 )
+                }
+                PluginSurfaceSlot(
+                    id = "component/player.settings.color.$surfaceKey.saturation",
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
                 MainSlider(
                     value = sat,
                     onValueChange = {
@@ -3029,6 +3329,11 @@ private fun SettingsPreviewColorRow(
                     enabled = enabled,
                     modifier = Modifier.fillMaxWidth(),
                 )
+                }
+                PluginSurfaceSlot(
+                    id = "component/player.settings.color.$surfaceKey.value",
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
                 MainSlider(
                     value = value,
                     onValueChange = {
@@ -3039,6 +3344,7 @@ private fun SettingsPreviewColorRow(
                     enabled = enabled,
                     modifier = Modifier.fillMaxWidth(),
                 )
+                }
             }
         }
     }
@@ -3153,10 +3459,13 @@ private fun SettingsPortraitArtistPlaceRow(
                 horizontalArrangement = Arrangement.spacedBy(gap),
             ) {
                 options.forEach { (mode, _) ->
+                    PluginSurfaceSlot(
+                        id = "component/player.settings.artist-place.${mode.name.lowercase()}",
+                        modifier = Modifier.weight(1f).fillMaxHeight(),
+                    ) {
                     Box(
                         Modifier
-                            .weight(1f)
-                            .fillMaxHeight()
+                            .fillMaxSize()
                             .clip(RoundedCornerShape(10.dp))
                             .background(MainPalette.TrackOff)
                             .clickable(
@@ -3166,6 +3475,7 @@ private fun SettingsPortraitArtistPlaceRow(
                                 onClick = { onSelect(mode) },
                             ),
                     )
+                    }
                 }
             }
             Box(
@@ -3235,6 +3545,7 @@ private fun SettingsSwitchRow(
     colors: androidx.compose.material3.SwitchColors,
     onCheckedChange: (Boolean) -> Unit,
     enabled: Boolean = true,
+    surfaceId: String? = null,
 ) {
     val chrome = LocalSettingsChrome.current
     val enT by androidx.compose.animation.core.animateFloatAsState(
@@ -3242,6 +3553,7 @@ private fun SettingsSwitchRow(
         animationSpec = tween(280, easing = FastOutSlowInEasing),
         label = "settingsSwitchEn",
     )
+    val row: @Composable () -> Unit = {
     Row(
         Modifier
             .fillMaxWidth()
@@ -3282,6 +3594,8 @@ private fun SettingsSwitchRow(
             colors = colors,
         )
     }
+    }
+    if (surfaceId == null) row() else PluginSurfaceSlot(id = surfaceId, modifier = Modifier.fillMaxWidth()) { row() }
 }
 
 @Composable
@@ -3295,6 +3609,7 @@ private fun SettingsSliderRow(
     steps: Int = 0,
     /** 非空时：交互期间通知预览态（松手 / 点选结束） */
     onPreviewDragActiveChange: ((Boolean) -> Unit)? = null,
+    surfaceId: String? = null,
 ) {
     val chrome = LocalSettingsChrome.current
     val titleColor = if (enabled) chrome.label else chrome.label.copy(alpha = 0.38f)
@@ -3308,6 +3623,7 @@ private fun SettingsSliderRow(
     var previewArmed by remember { mutableStateOf(false) }
     val onPreviewUpdated by rememberUpdatedState(onPreviewDragActiveChange)
 
+    val row: @Composable () -> Unit = {
     Column(
         Modifier
             .fillMaxWidth()
@@ -3374,6 +3690,8 @@ private fun SettingsSliderRow(
                 .height(28.dp),
         )
     }
+    }
+    if (surfaceId == null) row() else PluginSurfaceSlot(id = surfaceId, modifier = Modifier.fillMaxWidth()) { row() }
 }
 
 /**

@@ -40,6 +40,8 @@ import com.kite.zmusic.ui.chrome.chromePage
 import com.kite.zmusic.ui.main.MainPalette
 import com.kite.zmusic.plugin.PluginSurfaces
 import com.kite.zmusic.plugin.PluginUiTarget
+import com.kite.zmusic.ui.plugin.PluginRowSlots
+import com.kite.zmusic.ui.plugin.PluginSurfaceSlot
 import com.kite.zmusic.ui.plugin.pluginSurface
 import com.kite.zmusic.i18n.t
 
@@ -51,6 +53,7 @@ internal fun ChartsScreen(
     onOpen: (ChartSummary) -> Unit,
     onRetry: () -> Unit,
 ) {
+    PluginSurfaceSlot(id = "route/charts", modifier = Modifier.fillMaxSize()) {
     Column(
         Modifier
             .fillMaxSize()
@@ -117,6 +120,7 @@ internal fun ChartsScreen(
             }
         }
     }
+    }
 }
 
 @Composable
@@ -125,8 +129,13 @@ private fun ChartTile(
     onOpen: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    PluginRowSlots(
+        templateId = "row/chart",
+        instanceId = "row/chart/charts/${chart.id}",
+        modifier = modifier,
+    ) {
     Column(
-        modifier.clickable(
+        Modifier.clickable(
             interactionSource = remember { MutableInteractionSource() },
             indication = null,
             onClick = onOpen,
@@ -157,6 +166,7 @@ private fun ChartTile(
         chart.updateFrequency?.let {
             Text(it, color = MainPalette.Secondary, fontSize = 10.sp, maxLines = 1)
         }
+    }
     }
 }
 

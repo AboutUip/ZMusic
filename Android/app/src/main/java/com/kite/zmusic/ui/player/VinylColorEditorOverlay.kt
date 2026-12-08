@@ -13,6 +13,7 @@ import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import com.kite.zmusic.ui.plugin.PluginSurfaceSlot
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -217,7 +218,8 @@ fun VinylColorEditorOverlay(
     val t = progress.coerceIn(0f, 1f)
     val scale = 0.94f + 0.06f * t
 
-    Box(modifier.fillMaxSize()) {
+    PluginSurfaceSlot(id = "sheet/player.vinyl-color", modifier = modifier.fillMaxSize()) {
+    Box(Modifier.fillMaxSize()) {
         // 外部点击 → 回播放页
         Box(
             Modifier
@@ -388,6 +390,7 @@ fun VinylColorEditorOverlay(
             }
         }
     }
+    }
 }
 
 @Composable
@@ -446,12 +449,16 @@ private fun VinylLiveColorEditor(
 
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            listOf(t("盘面"), t("纹理")).forEachIndexed { i, label ->
+            listOf(
+                "component/player.settings.color.base" to t("盘面"),
+                "component/player.settings.color.groove" to t("纹理"),
+            ).forEachIndexed { i, (surfaceId, label) ->
                 val on = target == i
                 val swatch = if (i == 0) base else groove
+                PluginSurfaceSlot(id = surfaceId, modifier = Modifier.weight(1f)) {
                 Box(
                     Modifier
-                        .weight(1f)
+                        .fillMaxWidth()
                         .clip(RoundedCornerShape(10.dp))
                         .background(
                             if (on) EditorAccent.copy(alpha = 0.28f) else Color.Black.copy(alpha = 0.35f),
@@ -490,14 +497,18 @@ private fun VinylLiveColorEditor(
                         )
                     }
                 }
+                }
             }
         }
 
         // HSV 平面：渐变叠加，禁止逐像素绘制（大弹窗会卡死主线程）
+        PluginSurfaceSlot(
+            id = "component/player.settings.color.plane",
+            modifier = Modifier.fillMaxWidth().height(132.dp),
+        ) {
         Box(
             Modifier
-                .fillMaxWidth()
-                .height(132.dp)
+                .fillMaxSize()
                 .clip(RoundedCornerShape(12.dp))
                 .background(hueColor)
                 .background(
@@ -547,6 +558,7 @@ private fun VinylLiveColorEditor(
                 )
             }
         }
+        }
 
         Text(
             text = t("色相"),
@@ -556,6 +568,7 @@ private fun VinylLiveColorEditor(
                 fontFamily = FontFamily.Monospace,
             ),
         )
+        PluginSurfaceSlot(id = "component/player.settings.color.hue", modifier = Modifier.fillMaxWidth()) {
         Box(
             Modifier
                 .fillMaxWidth()
@@ -587,6 +600,7 @@ private fun VinylLiveColorEditor(
                     style = Stroke(width = 2.5f),
                 )
             }
+        }
         }
     }
 }

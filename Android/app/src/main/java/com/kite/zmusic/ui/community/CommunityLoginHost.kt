@@ -64,6 +64,7 @@ import com.kite.zmusic.data.ZMusicProgramLink
 import com.kite.zmusic.data.ZMusicSongLink
 import com.kite.zmusic.data.toTrackRow
 import com.kite.zmusic.ui.common.GlassAlertDialog
+import com.kite.zmusic.ui.plugin.PluginSurfaceSlot
 import com.kite.zmusic.ui.common.QrScannerOverlay
 import com.kite.zmusic.ui.common.UrlImage
 import com.kite.zmusic.ui.icons.ZIcons
@@ -301,6 +302,7 @@ fun rememberCommunityLoginOpener(
     }
 
     if (phase is CommunityLoginPhase.Scanner) {
+        PluginSurfaceSlot(id = "component/community.scanner", modifier = Modifier.fillMaxSize()) {
         Dialog(
             onDismissRequest = { hideScannerWindow() },
             properties = DialogProperties(
@@ -325,6 +327,7 @@ fun rememberCommunityLoginOpener(
                 },
                 onClose = { closeScanner() },
             )
+        }
         }
     }
 
@@ -577,6 +580,7 @@ private fun CommunityAuthorizeLayer(
         ) {
             when (phase) {
                 is CommunityLoginPhase.Loading -> {
+                    PluginSurfaceSlot(id = "component/community.loading", modifier = Modifier.fillMaxWidth()) {
                     CircularProgressIndicator(
                         color = MainPalette.Accent,
                         strokeWidth = 2.dp,
@@ -587,8 +591,10 @@ private fun CommunityAuthorizeLayer(
                         text = t("正在读取账号…"),
                         style = TextStyle(color = MainPalette.Secondary, fontSize = 14.sp),
                     )
+                    }
                 }
                 is CommunityLoginPhase.Authorize -> {
+                    PluginSurfaceSlot(id = "component/community.authorize", modifier = Modifier.fillMaxWidth()) {
                     Text(
                         text = CommunityLoginConfig.DISPLAY_NAME,
                         style = TextStyle(
@@ -657,6 +663,7 @@ private fun CommunityAuthorizeLayer(
                             modifier = Modifier.weight(1f),
                         )
                     }
+                }
                 }
                 else -> Unit
             }

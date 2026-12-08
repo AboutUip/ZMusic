@@ -72,6 +72,8 @@ import com.kite.zmusic.ui.common.UrlImageCache
 import com.kite.zmusic.ui.common.ZPullRefresh
 import com.kite.zmusic.ui.chrome.chromePage
 import com.kite.zmusic.ui.icons.ZIcons
+import com.kite.zmusic.ui.plugin.PluginSurfaceSlot
+import com.kite.zmusic.ui.plugin.withPluginArtists
 import com.kite.zmusic.ui.main.MainPalette
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -100,8 +102,9 @@ fun LikedArtistsScreen(
     var moreArtist by remember { mutableStateOf<LikedArtist?>(null) }
     var confirmUnfollow by remember { mutableStateOf<LikedArtist?>(null) }
 
+    PluginSurfaceSlot(id = "route/liked-artists", modifier = modifier) {
     Column(
-        modifier
+        Modifier
             .fillMaxSize()
             .chromePage()
             .statusBarsPadding()
@@ -163,6 +166,7 @@ fun LikedArtistsScreen(
         },
         onDismissConfirm = { confirmUnfollow = null },
     )
+    }
 }
 
 private fun followTabs() = listOf(t("歌手"), t("用户"))
@@ -243,6 +247,7 @@ private fun FollowArtistsPane(
     onMore: (LikedArtist) -> Unit,
 ) {
     val listState = rememberLazyListState()
+    val artists = ui.artists.withPluginArtists()
     val nearEnd by remember {
         derivedStateOf {
             val last = listState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0
@@ -261,12 +266,12 @@ private fun FollowArtistsPane(
         modifier = Modifier.fillMaxSize(),
     ) {
         when {
-            ui.loading && ui.artists.isEmpty() -> FollowLoading()
-            ui.error != null && ui.artists.isEmpty() -> FollowMessage(
+            ui.loading && artists.isEmpty() -> FollowLoading()
+            ui.error != null && artists.isEmpty() -> FollowMessage(
                 text = ui.error ?: t("加载失败"),
                 onClick = onRetry,
             )
-            ui.artists.isEmpty() -> FollowMessage(text = t("还没有喜欢的歌手"))
+            artists.isEmpty() -> FollowMessage(text = t("还没有喜欢的歌手"))
             else -> {
                 LazyColumn(
                     state = listState,
@@ -278,7 +283,7 @@ private fun FollowArtistsPane(
                         bottom = contentBottomInset + 16.dp,
                     ),
                 ) {
-                    items(ui.artists, key = { it.id }) { artist ->
+                    items(artists, key = { it.id }) { artist ->
                         val sub = buildList {
                             if (artist.musicSize > 0) add(t("%s 首", artist.musicSize))
                             if (artist.albumSize > 0) add(t("%s 张专辑", artist.albumSize))
@@ -287,6 +292,7 @@ private fun FollowArtistsPane(
                             name = artist.name,
                             coverUrl = artist.coverUrl,
                             subtitle = sub,
+                            surfaceId = "row/artist",
                             onClick = { onOpenArtist(artist.id, artist.name, artist.coverUrl) },
                             onMore = { onMore(artist) },
                         )
@@ -350,6 +356,7 @@ private fun FollowUsersPane(
                             name = user.name,
                             coverUrl = user.avatarUrl,
                             subtitle = user.signature.orEmpty(),
+                            surfaceId = "row/user",
                             onClick = { onOpenUser(user) },
                         )
                     }
@@ -465,8 +472,14 @@ fun LikedArtistsSearchScreen(
     val loadError = if (searchUsers) ui.usersError else ui.error
     val emptySource = if (searchUsers) ui.users.isEmpty() else ui.artists.isEmpty()
 
+    val routeId = if (searchUsers) {
+        "route/liked-artists-search-users"
+    } else {
+        "route/liked-artists-search"
+    }
+    PluginSurfaceSlot(id = routeId, modifier = modifier.fillMaxSize()) {
     Column(
-        modifier
+        Modifier
             .fillMaxSize()
             .chromePage()
             .statusBarsPadding()
@@ -578,6 +591,7 @@ fun LikedArtistsSearchScreen(
                                 name = user.name,
                                 coverUrl = user.avatarUrl,
                                 subtitle = user.signature.orEmpty(),
+                                surfaceId = "row/user",
                                 onClick = {
                                     onOpenUser(user.id, user.name, user.avatarUrl)
                                 },
@@ -593,6 +607,7 @@ fun LikedArtistsSearchScreen(
                                 name = artist.name,
                                 coverUrl = artist.coverUrl,
                                 subtitle = sub,
+                                surfaceId = "row/artist",
                                 onClick = { onOpenArtist(artist.id, artist.name, artist.coverUrl) },
                                 onMore = { moreArtist = artist },
                             )
@@ -617,6 +632,7 @@ fun LikedArtistsSearchScreen(
                 }
             }
         }
+    }
     }
 
     if (!searchUsers) {
@@ -770,7 +786,9 @@ private fun FollowPersonRow(
     subtitle: String,
     onClick: () -> Unit,
     onMore: (() -> Unit)? = null,
+    surfaceId: String = "row/user",
 ) {
+    PluginSurfaceSlot(id = surfaceId, modifier = Modifier.fillMaxWidth()) {
     Row(
         Modifier
             .fillMaxWidth()
@@ -842,5 +860,6 @@ private fun FollowPersonRow(
                 )
             }
         }
+    }
     }
 }

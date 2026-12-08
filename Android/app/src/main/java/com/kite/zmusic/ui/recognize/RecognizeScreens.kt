@@ -52,6 +52,8 @@ import com.kite.zmusic.recognize.RecognizePhase
 import com.kite.zmusic.recognize.SongRecognizeCenter
 import com.kite.zmusic.ui.common.rememberUrlImageBitmap
 import com.kite.zmusic.ui.icons.ZIcons
+import com.kite.zmusic.ui.plugin.PluginRowSlots
+import com.kite.zmusic.ui.plugin.PluginSurfaceSlot
 import com.kite.zmusic.ui.theme.MainPalette
 
 @Composable
@@ -66,6 +68,7 @@ internal fun HumRecognizeScreen(
             if (center.origin == RecognizeOrigin.Hum && center.busy) center.cancel()
         }
     }
+    PluginSurfaceSlot(id = "route/hum-recognize", modifier = Modifier.fillMaxSize()) {
     Column(
         Modifier
             .fillMaxSize()
@@ -163,6 +166,7 @@ internal fun HumRecognizeScreen(
             )
         }
     }
+    }
 }
 
 @Composable
@@ -173,6 +177,7 @@ internal fun RecognizeResultsScreen(
 ) {
     val app = LocalContext.current.applicationContext as ZMusicApplication
     val tracks = app.songRecognize.tracks
+    PluginSurfaceSlot(id = "route/recognize-results", modifier = Modifier.fillMaxSize()) {
     Column(
         Modifier
             .fillMaxSize()
@@ -224,11 +229,17 @@ internal fun RecognizeResultsScreen(
             Spacer(Modifier.height(12.dp))
         }
     }
+    }
 }
 
 @Composable
 private fun RecognizeHitRow(track: TrackRow, onClick: () -> Unit) {
     val cover = rememberUrlImageBitmap(track.coverUrl, maxPx = 128)
+    PluginRowSlots(
+        templateId = "row/recognize-hit",
+        instanceId = "row/recognize-hit/recognize/${track.id}",
+        modifier = Modifier.fillMaxWidth(),
+    ) {
     Row(
         Modifier
             .fillMaxWidth()
@@ -274,5 +285,6 @@ private fun RecognizeHitRow(track: TrackRow, onClick: () -> Unit) {
                 style = TextStyle(color = MainPalette.Secondary, fontSize = 13.sp),
             )
         }
+    }
     }
 }

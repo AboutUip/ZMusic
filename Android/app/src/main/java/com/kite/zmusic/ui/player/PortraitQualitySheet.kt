@@ -29,6 +29,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.kite.zmusic.data.AudioQuality
 import com.kite.zmusic.ui.main.MainPalette
+import com.kite.zmusic.ui.plugin.PluginSurfaceSlot
 import com.kite.zmusic.ui.main.pageSheetHazeStyle
 import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.hazeEffect
@@ -48,8 +49,9 @@ fun PortraitQualitySheet(
     onDragHandleVertical: ((dragAmountPx: Float) -> Unit)? = null,
     onDragHandleEnd: (() -> Unit)? = null,
 ) {
+    PluginSurfaceSlot(id = "sheet/player.quality", modifier = modifier) {
     Box(
-        modifier
+        Modifier
             .fillMaxHeight()
             .fillMaxWidth()
             .clip(QualityPanelShape)
@@ -136,5 +138,6 @@ fun PortraitQualitySheet(
                 )
             }
         }
+    }
     }
 }

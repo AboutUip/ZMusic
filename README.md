@@ -9,7 +9,7 @@
 一张封面 · 一行歌词 · 一整段属于你的时间
 
 ![License](https://img.shields.io/badge/%E8%AE%B8%E5%8F%AF%E8%AF%81-AGPL--3.0-4A90D9?style=flat-square)
-![Android](https://img.shields.io/badge/Android-1.5.1-3DDC84?style=flat-square&logo=android&logoColor=white)
+![Android](https://img.shields.io/badge/Android-1.5.2-3DDC84?style=flat-square&logo=android&logoColor=white)
 ![Windows](https://img.shields.io/badge/Windows-.NET%209%20%C2%B7%20WPF-00A4EF?style=flat-square&logo=windows&logoColor=white)
 ![Linux](https://img.shields.io/badge/Linux-Compose%20Desktop%200.1-FCC624?style=flat-square&logo=linux&logoColor=black)
 ![i18n](https://img.shields.io/badge/i18n-15%20%E7%A7%8D%E8%AF%AD%E8%A8%80-8A2BE2?style=flat-square)
@@ -52,7 +52,7 @@ ZMusic 只想把一件事做好——
 - **系统级播控** —— Media3 MediaSessionService 独占通知与前台服务，锁屏 / 通知栏可控
 - **歌词可塑** —— 逐字歌词、歌词样式与动效编辑器、影院歌词、歌词悬浮窗
 - **顺滑起播** —— 图片磁盘缓存、歌单 / 专辑 / 评论 / 百科缓存、相邻曲目播放地址预取
-- **插件引擎与创意工坊** —— `.zpp` 包 + Xuan API，引擎 0.2.0；社区插件与本机模块，见 [`docs/plugin-engine/`](./docs/plugin-engine)
+- **插件引擎与创意工坊** —— `.zpp` 包 + Xuan API，引擎 0.3.0；社区插件与本机模块，见 [`docs/plugin-engine/`](./docs/plugin-engine)
 - **AI** —— 设置里配置 AI 模型，应用内 AI 对话
 - **多语言** —— 15 种界面语言
 - **登录** —— 扫码 / 手机号验证码，会话与凭证走 EncryptedSharedPreferences
@@ -61,7 +61,7 @@ ZMusic 只想把一件事做好——
 
 | 平台 | 状态 | 说明 |
 |:---|:---|:---|
-| [Android](./Android) | ✅ 主力 | 1.5.1：点播、歌单、歌词、灵动岛、系统通知、播客 / MV / 识曲 / 一起听 / 插件引擎 |
+| [Android](./Android) | ✅ 主力 | 1.5.2：点播、歌单、歌词、灵动岛、系统通知、播客 / MV / 识曲 / 一起听 / 插件引擎 |
 | [Windows](./Windows) | 🚧 推进中 | Splash、扫码登录、喜欢歌单、迷你条、播放浮层与歌词已接入主窗口；推荐等页面仍在完善 |
 | [Linux](./Linux) | 🚧 推进中 | 横屏 Compose Desktop：rail、登录、播放、设置、迷你条、灵动岛；`ZMusic-Linux-0.1.deb` |
 

@@ -124,6 +124,7 @@ import com.kite.zmusic.data.karaokeWords
 import com.kite.zmusic.i18n.t
 import com.kite.zmusic.playback.PlaybackMode
 import com.kite.zmusic.ui.artist.portraitArtistTokens
+import com.kite.zmusic.ui.plugin.PluginSurfaceSlot
 import com.kite.zmusic.ui.icons.ZIcons
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -535,8 +536,9 @@ internal fun PortraitDreamBody(
         islandGestures -> onDismiss
         else -> sheets.onOpenWiki
     }
+    PluginSurfaceSlot(id = "stage/portrait.dream", modifier = modifier) {
     BoxWithConstraints(
-        modifier
+        Modifier
             .fillMaxSize()
             .nowPlayingBlankGestures(
                 dismissThresholdPx = dismissSwipeThresholdPx,
@@ -558,16 +560,21 @@ internal fun PortraitDreamBody(
         val lyricA = ((flipT - 0.55f) / 0.45f).coerceIn(0f, 1f)
         val cx = geo.w / 2f
 
+        PluginSurfaceSlot(
+            id = "component/portrait.dream.cover",
+            modifier = Modifier
+                .fillMaxSize()
+                .playerExpandHideExtra(),
+        ) {
         DreamCover(
             cover = cover,
             rect = lerpRect(geo.coverRect, geo.thumb, flipT),
             corner = 7f * geo.u * flipT,
             fade = 1f - flipT,
             placeholder = inks.placeholder,
-            modifier = Modifier
-                .fillMaxSize()
-                .playerExpandHideExtra(),
+            modifier = Modifier.fillMaxSize(),
         )
+        }
         if (flipT < 0.5f) {
             Box(
                 Modifier
@@ -593,20 +600,8 @@ internal fun PortraitDreamBody(
         }
 
         if (flipT > 0.001f || lyricsExpanded) {
-            DreamLyricsPane(
-                lines = if (lyricsOnTrack) lines else emptyList(),
-                companions = if (lyricsOnTrack) lyricCompanions else emptyList(),
-                othersShowCompanion = displayPrefs.portraitLyricOthersShowTranslation,
-                positionMs = positionMs,
-                durationMs = durationMs,
-                tracking = isPlaying && !sliderDragging,
-                inks = inks,
-                geo = geo,
-                fontScale = displayPrefs.fontScale,
-                onSeekLine = { ms ->
-                    onSeek(ms)
-                    if (displayPrefs.lyricTapAutoPlay && !playWhenReady) onTogglePlay()
-                },
+            PluginSurfaceSlot(
+                id = "component/portrait.dream.lyrics",
                 modifier = Modifier
                     .dreamPlace(Rect(0f, geo.lyricTop, geo.w, geo.lyricBottom))
                     .graphicsLayer {
@@ -614,13 +609,33 @@ internal fun PortraitDreamBody(
                         translationY = (1f - lyricA) * 28f * geo.u
                     }
                     .playerExpandHideExtra(),
+            ) {
+            DreamLyricsPane(
+                lines = if (lyricsOnTrack) lines else emptyList(),
+                companions = if (lyricsOnTrack) lyricCompanions else emptyList(),
+                othersShowCompanion = displayPrefs.dreamShowTranslation,
+                positionMs = positionMs,
+                durationMs = durationMs,
+                tracking = isPlaying && !sliderDragging,
+                inks = inks,
+                geo = geo,
+                fontScale = displayPrefs.dreamLyricScale,
+                onSeekLine = { ms ->
+                    onSeek(ms)
+                    if (displayPrefs.dreamLyricTapAutoPlay && !playWhenReady) onTogglePlay()
+                },
+                modifier = Modifier.fillMaxSize(),
             )
+            }
         }
 
-        val titleLine = with(density) { (DreamTitleSp * 1.25f).sp.toPx() }
-        val artistLine = with(density) { (DreamArtistSp * 1.3f).sp.toPx() }
-        val blockGap = 3f * geo.u
-        val blockH = titleLine + blockGap + artistLine
+        val showArtist = displayPrefs.dreamArtistVisible
+        val titleSp = DreamTitleSp * displayPrefs.dreamTitleScale
+        val artistSp = DreamArtistSp * displayPrefs.dreamArtistScale
+        val titleLine = with(density) { (titleSp * 1.25f).sp.toPx() }
+        val artistLine = with(density) { (artistSp * 1.3f).sp.toPx() }
+        val blockGap = if (showArtist) 3f * geo.u else 0f
+        val blockH = titleLine + blockGap + if (showArtist) artistLine else 0f
         val blockLeft = lerp(geo.side, geo.titleLeftL, flipT)
         val blockTop = lerp(geo.blockC, geo.blockL, flipT) - blockH / 2f
         Column(
@@ -632,8 +647,8 @@ internal fun PortraitDreamBody(
                 text = track.name.ifBlank { t("未知歌曲") },
                 style = TextStyle(
                     color = inks.title,
-                    fontSize = DreamTitleSp.sp,
-                    lineHeight = (DreamTitleSp * 1.25f).sp,
+                    fontSize = titleSp.sp,
+                    lineHeight = (titleSp * 1.25f).sp,
                     fontWeight = FontWeight.Medium,
                 ),
                 maxLines = 1,
@@ -642,13 +657,14 @@ internal fun PortraitDreamBody(
                     .playerExpandAnchor(PlayerExpandSlot.FullTitle)
                     .playerExpandHideFull(),
             )
+            if (showArtist) {
             Spacer(Modifier.height(with(density) { blockGap.toDp() }))
             Text(
                 text = track.artists,
                 style = TextStyle(
                     color = inks.artist,
-                    fontSize = DreamArtistSp.sp,
-                    lineHeight = (DreamArtistSp * 1.3f).sp,
+                    fontSize = artistSp.sp,
+                    lineHeight = (artistSp * 1.3f).sp,
                 ),
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
@@ -665,6 +681,7 @@ internal fun PortraitDreamBody(
                         },
                     ),
             )
+            }
         }
 
         if (chipA > 0.001f) {
@@ -722,6 +739,12 @@ internal fun PortraitDreamBody(
 
         val barY = lerp(geo.progressC, geo.progressL, flipT)
         val touchH = 30f * geo.u
+        PluginSurfaceSlot(
+            id = "component/portrait.dream.progress",
+            modifier = Modifier
+                .dreamPlace(Rect(geo.side, barY - touchH / 2f, geo.w - geo.side, barY + touchH / 2f))
+                .playerExpandHideFull(),
+        ) {
         DreamProgress(
             fraction = fraction,
             dragging = sliderDragging,
@@ -733,10 +756,9 @@ internal fun PortraitDreamBody(
             onDrag = onSliderChange,
             onDragEnd = onSliderDragEnd,
             onTapSeek = onSeek,
-            modifier = Modifier
-                .dreamPlace(Rect(geo.side, barY - touchH / 2f, geo.w - geo.side, barY + touchH / 2f))
-                .playerExpandHideFull(),
+            modifier = Modifier.fillMaxSize(),
         )
+        }
         val timesY = lerp(geo.timesC, geo.timesL, flipT)
         val timeH = with(density) { 14.sp.toPx() }
         val timeStyle = TextStyle(
@@ -883,6 +905,7 @@ internal fun PortraitDreamBody(
                 .padding(top = 6.dp, end = 16.dp)
                 .zIndex(6f),
         )
+    }
     }
 }
 

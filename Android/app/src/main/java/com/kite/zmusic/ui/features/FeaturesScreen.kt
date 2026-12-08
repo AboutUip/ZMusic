@@ -61,6 +61,7 @@ import com.kite.zmusic.ui.main.MainPalette
 import com.kite.zmusic.ui.main.mainContentPadH
 import com.kite.zmusic.ui.main.wallpaperItemChrome
 import com.kite.zmusic.ui.notice.showIslandNotice
+import com.kite.zmusic.ui.plugin.PluginSurfaceSlot
 import com.kite.zmusic.ui.plugin.pluginUiIcon
 import com.kite.zmusic.ui.theme.parseThemeColor
 import com.kite.zmusic.i18n.t
@@ -128,14 +129,27 @@ fun FeaturesScreen(
             color = Color(0xFF64D2FF),
             icon = ZIcons.History,
             availableOffline = true,
+            surfaceId = "component/features.recent",
         ) {
             onOpenOverlay(MainOverlay.RecentPlay)
         })
         if (netease) {
-            add(FeatureItem(t("每日推荐"), t("今天的三十首"), MainPalette.Accent, ZIcons.Daily) {
+            add(FeatureItem(
+                t("每日推荐"),
+                t("今天的三十首"),
+                MainPalette.Accent,
+                ZIcons.Daily,
+                surfaceId = "component/features.daily",
+            ) {
                 onOpenOverlay(MainOverlay.Daily)
             })
-            add(FeatureItem(t("年度报告"), t("把听歌这一年压成一张片子"), Color(0xFFC45C7A), ZIcons.AnnualReport) {
+            add(FeatureItem(
+                t("年度报告"),
+                t("把听歌这一年压成一张片子"),
+                Color(0xFFC45C7A),
+                ZIcons.AnnualReport,
+                surfaceId = "component/features.annual",
+            ) {
                 val session = app.sessionRepository.session.value
                 if (session == null || session.isGuest) {
                     context.showIslandNotice(t("登录后查看年度报告"))
@@ -143,10 +157,22 @@ fun FeaturesScreen(
                     onOpenOverlay(MainOverlay.AnnualReport)
                 }
             })
-            add(FeatureItem(t("排行榜"), t("官方与热歌榜"), Color(0xFFFF9500), ZIcons.Charts) {
+            add(FeatureItem(
+                t("排行榜"),
+                t("官方与热歌榜"),
+                Color(0xFFFF9500),
+                ZIcons.Charts,
+                surfaceId = "component/features.charts",
+            ) {
                 onOpenOverlay(MainOverlay.Charts)
             })
-            add(FeatureItem(t("识曲"), t("哼一段，或挂到其他应用上听"), Color(0xFFFF375F), ZIcons.Artist) {
+            add(FeatureItem(
+                t("识曲"),
+                t("哼一段，或挂到其他应用上听"),
+                Color(0xFFFF375F),
+                ZIcons.Artist,
+                surfaceId = "component/features.recognize",
+            ) {
                 openRecognize()
             })
         }
@@ -156,11 +182,18 @@ fun FeaturesScreen(
             color = Color(0xFF30D158),
             icon = ZIcons.CachedSongs,
             availableOffline = true,
+            surfaceId = "component/features.cached",
         ) {
             onOpenOverlay(MainOverlay.CachedSongs)
         })
         if (netease) {
-            add(FeatureItem(t("音乐云盘"), t("上传的歌曲"), Color(0xFF0A84FF), ZIcons.Cloud) {
+            add(FeatureItem(
+                t("音乐云盘"),
+                t("上传的歌曲"),
+                Color(0xFF0A84FF),
+                ZIcons.Cloud,
+                surfaceId = "component/features.cloud",
+            ) {
                 onOpenOverlay(MainOverlay.CloudDisk)
             })
         }
@@ -170,12 +203,18 @@ fun FeaturesScreen(
             color = Color(0xFF5E5CE6),
             icon = ZIcons.Workshop,
             availableOffline = true,
+            surfaceId = "component/features.workshop",
         ) {
             onOpenOverlay(MainOverlay.CreativeWorkshop)
         })
     }
 
+    PluginSurfaceSlot(
+        id = "route/features",
+        modifier = modifier.fillMaxSize(),
+    ) {
     if (askMode) {
+        PluginSurfaceSlot(id = "dialog/features.recognize-mode") {
         GlassAlertDialog(
             title = t("怎么识"),
             message = t("听歌会挂成系统悬浮窗。先去别的应用把进度拖到片段，再自己点开始。"),
@@ -202,10 +241,11 @@ fun FeaturesScreen(
                 }
             },
         )
+        }
     }
 
     Column(
-        modifier
+        Modifier
             .fillMaxSize()
             .padding(horizontal = padH)
             .padding(top = MainContentPadTop),
@@ -225,18 +265,25 @@ fun FeaturesScreen(
         ) {
             Spacer(Modifier.height(if (landscape) 8.dp else 14.dp))
             if (modes.isNotEmpty()) {
-                FeatureSectionTitle(t("听歌模式"))
-                Spacer(Modifier.height(10.dp))
-                FeatureCardGrid(
-                    offline = offline,
-                    onOfflineBlocked = { context.showIslandNotice(t("当前无网络")) },
-                    items = modes.map { mode ->
-                        FeatureItem(mode.title, mode.caption, mode.accent, mode.icon) {
-                            enterListenMode(mode)
-                        }
-                    },
-                )
-                Spacer(Modifier.height(if (landscape) 22.dp else 26.dp))
+                PluginSurfaceSlot(
+                    id = "component/features.listen",
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Column(Modifier.fillMaxWidth()) {
+                        FeatureSectionTitle(t("听歌模式"))
+                        Spacer(Modifier.height(10.dp))
+                        FeatureCardGrid(
+                            offline = offline,
+                            onOfflineBlocked = { context.showIslandNotice(t("当前无网络")) },
+                            items = modes.map { mode ->
+                                FeatureItem(mode.title, mode.caption, mode.accent, mode.icon) {
+                                    enterListenMode(mode)
+                                }
+                            },
+                        )
+                        Spacer(Modifier.height(if (landscape) 22.dp else 26.dp))
+                    }
+                }
             }
             FeatureSectionTitle(t("功能"))
             Spacer(Modifier.height(10.dp))
@@ -254,6 +301,7 @@ fun FeaturesScreen(
                         FeatureItem(
                             title = entry.title,
                             subtitle = entry.subtitle?.takeIf { it.isNotBlank() } ?: entry.pluginName,
+                            surfaceId = "component/features.plugin/${entry.pluginId}/${entry.id}",
                             color = entry.accent?.let { parseThemeColor(it) } ?: Color(0xFF5E5CE6),
                             icon = pluginUiIcon(entry.icon),
                             availableOffline = true,
@@ -266,6 +314,7 @@ fun FeaturesScreen(
                 )
             }
         }
+    }
     }
 }
 
@@ -288,6 +337,7 @@ private data class FeatureItem(
     val color: Color,
     val icon: ImageVector,
     val availableOffline: Boolean = false,
+    val surfaceId: String? = null,
     val onClick: () -> Unit,
 )
 
@@ -304,12 +354,27 @@ private fun FeatureCardGrid(
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 row.forEach { item ->
-                    FeatureCard(
-                        item = item,
-                        enabled = !offline || item.availableOffline,
-                        onOfflineBlocked = onOfflineBlocked,
-                        modifier = Modifier.weight(1f),
-                    )
+                    val surfaceId = item.surfaceId
+                    if (surfaceId == null) {
+                        FeatureCard(
+                            item = item,
+                            enabled = !offline || item.availableOffline,
+                            onOfflineBlocked = onOfflineBlocked,
+                            modifier = Modifier.weight(1f),
+                        )
+                    } else {
+                        PluginSurfaceSlot(
+                            id = surfaceId,
+                            modifier = Modifier.weight(1f),
+                        ) {
+                            FeatureCard(
+                                item = item,
+                                enabled = !offline || item.availableOffline,
+                                onOfflineBlocked = onOfflineBlocked,
+                                modifier = Modifier.fillMaxWidth(),
+                            )
+                        }
+                    }
                 }
                 if (row.size == 1) Spacer(Modifier.weight(1f))
             }

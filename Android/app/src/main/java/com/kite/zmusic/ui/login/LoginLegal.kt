@@ -51,6 +51,7 @@ import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
+import com.kite.zmusic.ui.plugin.PluginSurfaceSlot
 import com.kite.zmusic.ui.icons.ZIconSize
 import com.kite.zmusic.ui.icons.ZIcons
 import com.kite.zmusic.ui.theme.MainPalette
@@ -132,11 +133,15 @@ internal fun LoginLegalOverlay(
 
     BackHandler(enabled = kind != null, onBack = onDismiss)
 
-    AnimatedVisibility(
-        visible = kind != null && shown != null,
+    PluginSurfaceSlot(
+        id = "component/login.legal",
         modifier = Modifier
             .fillMaxSize()
             .zIndex(2f),
+    ) {
+    AnimatedVisibility(
+        visible = kind != null && shown != null,
+        modifier = Modifier.fillMaxSize(),
         enter = slideInHorizontally(
             animationSpec = tween(durationMillis = 340, easing = FastOutSlowInEasing),
             initialOffsetX = { it },
@@ -149,6 +154,7 @@ internal fun LoginLegalOverlay(
         if (shown != null) {
             LegalPage(kind = shown, onDismiss = onDismiss)
         }
+    }
     }
 }
 

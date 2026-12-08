@@ -412,13 +412,13 @@ class LikedPlaylistRepository(
             val trackIds = if (playlistId > 0L) {
                 withContext(Dispatchers.IO) {
                     runCatching {
-                        NcmLibraryParse.trackIdsFromPlaylistDetail(
-                            userClient.playlistDetail(
-                                playlistId,
-                                cookie,
-                                limit = PlaylistTrackLoader.FIRST_BATCH,
-                            ),
+                        val detail = userClient.playlistDetail(
+                            playlistId,
+                            cookie,
+                            limit = PlaylistTrackLoader.FIRST_BATCH,
                         )
+                        LibraryRawHold.note("song", detail)
+                        NcmLibraryParse.trackIdsFromPlaylistDetail(detail)
                     }.getOrDefault(emptyList())
                 }
             } else {
@@ -540,6 +540,7 @@ class LikedPlaylistRepository(
     private suspend fun fetchLikeIds(uid: Long, cookie: String): List<Long>? {
         repeat(2) { attempt ->
             val json = runCatching { userClient.likeList(uid, cookie) }.getOrNull()
+            if (json != null) LibraryRawHold.note("song", json)
             val ids = json?.let { NcmLibraryParse.tryLikeIdsInOrder(it) }
             if (ids != null) return ids
             if (attempt == 0) delay(400)

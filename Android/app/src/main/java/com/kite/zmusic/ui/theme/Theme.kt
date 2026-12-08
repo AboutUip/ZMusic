@@ -19,13 +19,11 @@ import androidx.compose.ui.unit.Density
 import androidx.core.view.WindowCompat
 import com.kite.zmusic.ZMusicApplication
 import com.kite.zmusic.data.AppAppearance
+import com.kite.zmusic.data.AppFontScale
 import com.kite.zmusic.i18n.AppLanguage
 import com.kite.zmusic.i18n.I18n
 import com.kite.zmusic.plugin.PluginLookPresent
 import kotlinx.coroutines.flow.MutableStateFlow
-
-/** 不跟系统字体大小走；略小于设计 sp，避免界面发撑。 */
-private const val AppFontScale = 0.8f
 
 private fun zMusicColorScheme(dark: Boolean) =
     if (dark) {
@@ -66,6 +64,11 @@ fun ZMusicTheme(content: @Composable () -> Unit) {
             ?: MutableStateFlow(AppAppearance.Light)
     }
     val appearance by appearanceFlow.collectAsState()
+    val fontScaleFlow = remember(context) {
+        (context.applicationContext as? ZMusicApplication)?.themeStore?.fontScale
+            ?: MutableStateFlow(AppFontScale.STANDARD)
+    }
+    val fontScale by fontScaleFlow.collectAsState()
     val languageFlow = remember(context) {
         (context.applicationContext as? ZMusicApplication)?.languageStore?.language
             ?: MutableStateFlow(AppLanguage.Chinese)
@@ -89,7 +92,7 @@ fun ZMusicTheme(content: @Composable () -> Unit) {
     CompositionLocalProvider(
         LocalDensity provides Density(
             density = density.density,
-            fontScale = AppFontScale,
+            fontScale = fontScale,
         ),
     ) {
         key(language) {

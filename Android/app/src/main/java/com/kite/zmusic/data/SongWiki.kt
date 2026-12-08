@@ -37,7 +37,26 @@ internal data class SongWikiPage(
 
     val hasInfo: Boolean
         get() = facts.isNotEmpty() || chips.isNotEmpty() || notes.isNotEmpty() || paragraphs.isNotEmpty()
+
+    fun toDataMap(songId: Long): Map<String, Any?> = mapOf(
+        "songId" to songId,
+        "facts" to facts.map { mapOf("label" to it.label, "value" to it.value) },
+        "chips" to chips,
+        "notes" to notes.map { mapOf("label" to it.label, "value" to it.value) },
+        "paragraphs" to paragraphs,
+        "similar" to similar.map { it.toDataMap() },
+        "playlists" to playlists.map { it.toDataMap() },
+        "album" to album?.toDataMap(),
+    )
 }
+
+private fun SongWikiCoverItem.toDataMap(): Map<String, Any?> = mapOf(
+    "id" to id,
+    "title" to title,
+    "subtitle" to subtitle,
+    "coverUrl" to coverUrl,
+    "playCount" to playCount,
+)
 
 /**
  * `/song/wiki/summary` 的 block 按 `code` 分流；创作信息来自 `/song/creators`（RN 百科页）。

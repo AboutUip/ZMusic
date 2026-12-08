@@ -34,6 +34,12 @@ export const formatWorldTransform = (x: number, y: number, scale: number, device
     return `translate3d(${snap(x)}px, ${snap(y)}px, 0) scale(${scale})`;
 };
 
+/** Translation only, snapped the same way. Pan keeps this on a parent so a zoomed wall is not redrawn every frame. */
+export const formatCameraTranslate = (x: number, y: number, devicePixelRatio = window.devicePixelRatio || 1) => {
+    const snap = (value: number) => Math.round(value * devicePixelRatio) / devicePixelRatio;
+    return `translate3d(${snap(x)}px, ${snap(y)}px, 0)`;
+};
+
 export const viewCenterFromCamera = (camera: WallViewCamera, view: WallView): WallViewCenter => ({
     x: (getViewLineX(view) - camera.x) / camera.scale,
     y: (view.height / 2 - camera.y) / camera.scale,

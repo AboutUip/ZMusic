@@ -147,12 +147,34 @@ class PluginEngine(
                 wait = false,
             )
         }
+        PluginHostData.noteSession(mapOf("foreground" to next.foreground))
     }
 
     fun hostFacts(): PluginHostFacts = hostFacts
 
+    fun network(): String = local.network()
+
     fun setNavigator(handler: ((PluginNavRequest) -> Boolean)?) {
         navBus.set(handler)
+    }
+
+    fun openNav(request: PluginNavRequest): Boolean = navBus.open(request)
+
+    /** 助手执行用户能做的动作。同步动作马上返回；要联网的动作等结果，最多 25 秒。 */
+    fun performUser(name: String, args: Map<String, Any?>): String {
+        val sync = runUserCommand(name, args, player, { openNav(it) }, { playback })
+        if (sync != null) return if (sync) "已执行 $name" else "没能执行 $name"
+        val rewritten = rewriteUserCatalog(name, LinkedHashMap(args)) ?: return "没有这个动作 $name"
+        val latch = java.util.concurrent.CountDownLatch(1)
+        val box = java.util.concurrent.atomic.AtomicReference<Map<String, Any?>>()
+        val accepted = catalog.enqueue(rewritten.first, rewritten.second) { result ->
+            box.set(result)
+            latch.countDown()
+        }
+        if (!accepted) return "这个动作现在不能做"
+        if (!latch.await(25, java.util.concurrent.TimeUnit.SECONDS)) return "动作超时"
+        val result = box.get() ?: return "没有结果"
+        return PluginJson.stringify(result).take(8_000)
     }
 
     fun playbackSnapshot(): PluginPlaybackSnapshot = playback
@@ -163,6 +185,7 @@ class PluginEngine(
     fun setPlaybackSnapshot(next: PluginPlaybackSnapshot) {
         val prev = playback
         playback = next
+        PluginHostRuntime.notePlayback(next)
         if (prev.trackId != next.trackId) {
             broadcastHook(PluginHookEvents.PLAYER_TRACK, listOf(next.trackArg()), wait = false)
         }
@@ -288,6 +311,11 @@ class PluginEngine(
                     lastEngineNumber = PluginEngineVersion.number,
                     plugins = records,
                 ),
+            )
+            PluginHostRuntime.boot(
+                paths.storeDir,
+                paths.installed,
+                records.filter { it.canRun(PluginEngineVersion.number) }.map { it.id },
             )
             ready = CompletableDeferred()
             awaiting.clear()
@@ -608,6 +636,7 @@ class PluginEngine(
             sentinel.clear(id)
             journal.clear(id)
             kvStore.erase(id)
+            PluginHostRuntime.erase(id)
             ui.dropPlugin(id)
             http?.cancel(id)
             clearThemeBackdrop(id)
@@ -724,6 +753,10 @@ class PluginEngine(
                 PluginCollectionPresent.clearIfOwner(id)
                 PluginLookPresent.clearIfOwner(id)
                 PluginStylePresent.clearIfOwner(id)
+                val keep = synchronized(lock) {
+                    !offline && records.find { it.id == id }?.canRun(PluginEngineVersion.number) == true
+                }
+                if (keep) PluginHostRuntime.reapply(id) else PluginHostRuntime.dropMemory(id)
                 ui.dropPlugin(id)
                 http?.cancel(id)
                 device.cancel(id)

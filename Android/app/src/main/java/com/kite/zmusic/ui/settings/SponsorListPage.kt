@@ -49,6 +49,8 @@ import com.kite.zmusic.data.SponsorEntry
 import com.kite.zmusic.data.SponsorPodiumPlace
 import com.kite.zmusic.data.sponsorPodium
 import com.kite.zmusic.ui.main.MainPalette
+import com.kite.zmusic.ui.plugin.PluginRowSlots
+import com.kite.zmusic.ui.plugin.PluginSurfaceSlot
 import com.kite.zmusic.ui.main.wallpaperItemChrome
 import com.kite.zmusic.i18n.t
 
@@ -299,6 +301,11 @@ private fun PodiumSlot(
 
 @Composable
 private fun SponsorCard(entry: SponsorEntry) {
+    PluginRowSlots(
+        templateId = "row/sponsor",
+        instanceId = "row/sponsor/about/${entry.listKey}",
+        modifier = Modifier.fillMaxWidth(),
+    ) {
     Row(
         Modifier
             .fillMaxWidth()
@@ -340,5 +347,6 @@ private fun SponsorCard(entry: SponsorEntry) {
                 ),
             )
         }
+    }
     }
 }

@@ -4,6 +4,7 @@
 // 避免把墙上的拖动和抽屉里的滚动当成退出。
 
 import { useEffect, useRef, type MutableRefObject } from 'react';
+import { claimDismissPointer, releaseDismissPointer } from '../utils/dismissPointer';
 
 /** 原生横屏 dismissSwipeThresholdPx = 120.dp。WebView 里 1 CSS 像素就是 1dp。 */
 const DISMISS_PX = 120;
@@ -41,6 +42,7 @@ export const useSwipeDownDismiss = (
                 tracking = false;
                 return;
             }
+            claimDismissPointer(event.pointerId);
             pointerId = event.pointerId;
             startX = event.clientX;
             startY = event.clientY;
@@ -56,16 +58,26 @@ export const useSwipeDownDismiss = (
             }
             const dx = event.clientX - startX;
             const dy = event.clientY - startY;
-            if (dy < DISMISS_PX || dy <= Math.abs(dx) * VERTICAL_RATIO) return;
+            const vertical = dy >= 4 && dy > Math.abs(dx) * VERTICAL_RATIO;
+            const horizontal = Math.abs(dx) >= 8 && Math.abs(dx) > dy * VERTICAL_RATIO;
+            if (horizontal) {
+                releaseDismissPointer(pointerId);
+                pointerId = -1;
+                tracking = false;
+                return;
+            }
+            if (!vertical) return;
+            consume(event);
+            if (dy < DISMISS_PX) return;
             fired = true;
             swallowClick = true;
             onDismissRef.current();
-            consume(event);
         };
 
         const onUp = (event: PointerEvent) => {
             if (event.pointerId !== pointerId) return;
             if (fired) consume(event);
+            releaseDismissPointer(event.pointerId);
             pointerId = -1;
             tracking = false;
         };

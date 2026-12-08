@@ -1,6 +1,7 @@
 package com.kite.zmusic
 
 import android.app.Application
+import kotlinx.coroutines.launch
 import com.kite.zmusic.data.AlbumCollectionRepository
 import com.kite.zmusic.data.AlbumTracksCache
 import com.kite.zmusic.data.AudioQualityStore
@@ -330,6 +331,68 @@ class AppContainer(app: Application) {
                 playback = playbackBridge,
                 likedRepo = likedPlaylistRepository,
                 session = sessionRepository,
+                audioQuality = audioQualityStore,
+                lyricOverlay = lyricOverlayStore,
+                audioOutput = audioOutputController,
+                actions = com.kite.zmusic.plugin.PluginHostActions(
+                    logout = {
+                        playbackBridge.stopForLogout()
+                        modePlayback.clear()
+                        likedPlaylistRepository.clear()
+                        homeFeedRepository.clear()
+                        playlistTracksCache.clear()
+                        albumTracksCache.clear()
+                        songWikiCache.clear()
+                        searchHistoryRepository.clear()
+                        playlistCollectionRepository.clear()
+                        libraryHomeRepository.clear()
+                        sessionWarmup.invalidate()
+                        podcastSessionCache.clear()
+                        sessionRepository.clear()
+                    },
+                    download = { track, level ->
+                        val host = app as? ZMusicApplication ?: return@PluginHostActions
+                        val quality = com.kite.zmusic.data.AudioQuality.entries.firstOrNull {
+                            it.level.equals(level?.trim(), ignoreCase = true)
+                        } ?: audioQualityStore.current()
+                        com.kite.zmusic.ui.catalog.launchTrackDownload(
+                            host,
+                            track,
+                            com.kite.zmusic.data.TrackExportOptions(quality),
+                        )
+                    },
+                    saveToCloud = { track ->
+                        val host = app as? ZMusicApplication ?: return@PluginHostActions
+                        host.appScope.launch {
+                            val message = cloudDiskRepository.importPublicTrack(track)
+                            islandNoticeCenter.show(message, track.coverUrl)
+                        }
+                    },
+                    share = { track, target ->
+                        val host = app as? ZMusicApplication ?: return@PluginHostActions false
+                        val picked = when (target.trim().lowercase()) {
+                            "moments", "wechatmoments" -> com.kite.zmusic.ui.player.NcmShareTarget.WeChatMoments
+                            "wechat", "wechatfriend" -> com.kite.zmusic.ui.player.NcmShareTarget.WeChatFriend
+                            "qq", "qqfriend" -> com.kite.zmusic.ui.player.NcmShareTarget.QqFriend
+                            "link", "copylink" -> com.kite.zmusic.ui.player.NcmShareTarget.CopyLink
+                            "album", "savetoalbum" -> com.kite.zmusic.ui.player.NcmShareTarget.SaveToAlbum
+                            else -> null
+                        } ?: return@PluginHostActions false
+                        com.kite.zmusic.ui.catalog.shareTrackLikePlayer(host, host, track, picked)
+                        true
+                    },
+                    listenInvite = { listenTogether.inviteMatchedPeer() },
+                    listenSend = { text -> listenTogether.sendChat(text) },
+                    listenLeave = { listenTogether.leave() },
+                    recognize = { kind ->
+                        val host = app as? ZMusicApplication ?: return@PluginHostActions
+                        when (kind) {
+                            "hum" -> host.songRecognize.beginHum()
+                            "listen" -> host.songRecognize.beginAmbient()
+                            "stop" -> host.songRecognize.cancel()
+                        }
+                    },
+                ),
             ),
             httpClient = httpClient,
             device = com.kite.zmusic.plugin.PluginAndroidDevice(app, httpClient),
@@ -339,6 +402,7 @@ class AppContainer(app: Application) {
             auth = ncmAuthClient,
             session = sessionRepository,
             playback = playbackBridge,
+            community = communityLoginRepository,
         ),
         local = pluginLocal,
         navBus = pluginNav,
@@ -354,6 +418,12 @@ class AppContainer(app: Application) {
     )
     init {
         pluginEngineSlot[0] = pluginEngine
+        com.kite.zmusic.data.ai.installAppMcp(
+            aiMcpRegistry,
+            read = { path -> com.kite.zmusic.plugin.PluginHostData.readUser(path) },
+            write = { path, value -> com.kite.zmusic.plugin.PluginHostData.writeUser(path, value) },
+            act = { name, args -> pluginEngine.performUser(name, args) },
+        )
     }
     private val workshopHttp = httpClient.newBuilder()
         .readTimeout(0, TimeUnit.MILLISECONDS)

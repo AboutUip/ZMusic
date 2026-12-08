@@ -5,6 +5,7 @@ import type { DualTheme } from '../../../types';
 import type { VisualizerSharedProps } from '../../visualizer/definition';
 import type { LyricPhase, MusicCharacter, SceneContext, SceneEvents, SceneSong } from '../definition';
 import { computeLyricPhase, type LyricPhaseState } from './lyricPhase';
+import { isDismissPointer } from '../../../utils/dismissPointer';
 
 // src/components/scenes/engine/sceneSignals.ts
 // 信号适配层：把播放页今天已经算好的 VisualizerSharedProps 翻成场景读的信号，不新造数据来源。
@@ -147,10 +148,22 @@ export const trackLook = (root: HTMLElement) => {
             press = null;
             return;
         }
+        if (isDismissPointer(event.pointerId)) {
+            press = null;
+            return;
+        }
         press ={ id: event.pointerId, x: event.clientX, y: event.clientY, dragging: false, down: event };
     };
     const onMove = (event: PointerEvent) => {
-        if (!press || event.pointerId !== press.id) return;
+        if (isDismissPointer(event.pointerId)) {
+            if (press?.id === event.pointerId) press = null;
+            return;
+        }
+        if (!press || press.id !== event.pointerId) {
+            if ((event.buttons & 1) === 0 || event.isPrimary === false) return;
+            press = { id: event.pointerId, x: event.clientX, y: event.clientY, dragging: false, down: event };
+            return;
+        }
         // The button came up where the scene did not hear it (over the player's controls, another window).
         if ((event.buttons & 1) === 0) {
             onEnd(event);

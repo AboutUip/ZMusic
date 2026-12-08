@@ -76,16 +76,14 @@ internal object PluginUiTree {
     fun pageName(raw: Any?): String? {
         val s = raw as? String ?: return null
         val t = s.trim()
-        return t.takeIf { it.isNotEmpty() && it.length <= MAX_NAME }
+        return t.takeIf { it.isNotEmpty() }
     }
 
     fun parseDefine(raw: Any?): Pair<String, PluginUiNode>? {
         val map = raw as? Map<*, *> ?: return null
         val title = (map["title"] as? String)?.trim()?.takeIf { it.isNotEmpty() } ?: return null
-        if (title.length > MAX_TITLE) return null
         val counter = intArrayOf(0)
         val root = parseNode(map["root"], 0, counter) ?: return null
-        if (counter[0] > MAX_NODES) return null
         return title to root
     }
 
@@ -93,13 +91,11 @@ internal object PluginUiTree {
         val map = raw as? Map<*, *> ?: return null
         if (map["root"] != null) return parseDefine(raw)
         val title = (map["title"] as? String)?.trim()?.takeIf { it.isNotEmpty() } ?: return null
-        if (title.length > MAX_TITLE) return null
         val body = when (val b = map["body"]) {
             null -> ""
             is String -> b
             else -> return null
         }
-        if (body.length > MAX_LEGACY_BODY) return null
         val text = PluginUiNode(
             type = "text",
             id = null,
@@ -111,22 +107,20 @@ internal object PluginUiTree {
     }
 
     fun parseNode(raw: Any?, depth: Int, counter: IntArray): PluginUiNode? {
-        if (depth > MAX_DEPTH) return null
+        if (depth > 256) return null
         val map = raw as? Map<*, *> ?: return null
         val type = (map["type"] as? String)?.trim()?.lowercase() ?: return null
         if (type !in TYPES) return null
         counter[0] += 1
-        if (counter[0] > MAX_NODES) return null
         val id = when (val i = map["id"]) {
             null -> null
-            is String -> i.trim().takeIf { it.isNotEmpty() && it.length <= MAX_NAME }
+            is String -> i.trim().takeIf { it.isNotEmpty() }
             else -> return null
         }
         val childrenRaw = map["children"]
         val children = when (childrenRaw) {
             null -> emptyList()
             is List<*> -> {
-                if (childrenRaw.size > MAX_CHILDREN) return null
                 childrenRaw.map { parseNode(it, depth + 1, counter) ?: return null }
             }
             else -> return null
@@ -181,9 +175,9 @@ internal object PluginUiTree {
         when (val id = params["id"]) {
             is String -> {
                 val t = id.trim()
-                if (t.isNotEmpty()) return t.take(MAX_NAME)
+                if (t.isNotEmpty()) return t
             }
-            is Number -> return id.toString().take(MAX_NAME)
+            is Number -> return id.toString()
         }
         return PluginJson.stringify(params).hashCode().toUInt().toString(16)
     }
@@ -192,12 +186,8 @@ internal object PluginUiTree {
         "plugin-page-$pluginId-$pageName-$instance"
 
     fun validLimits(root: PluginUiNode): Boolean {
-        var count = 0
         fun walk(node: PluginUiNode, depth: Int): Boolean {
-            if (depth > MAX_DEPTH) return false
-            if (node.children.size > MAX_CHILDREN) return false
-            count++
-            if (count > MAX_NODES) return false
+            if (depth > 256) return false
             return node.children.all { walk(it, depth + 1) }
         }
         return walk(root, 0)
@@ -238,7 +228,6 @@ internal object PluginUiTree {
         if (map.containsKey("children")) {
             val counter = intArrayOf(0)
             val rawChildren = map["children"] as? List<*> ?: return null
-            if (rawChildren.size > MAX_CHILDREN) return null
             children = rawChildren.map { parseNode(it, 1, counter) ?: return null }
         }
         for ((k, v) in map) {
@@ -263,13 +252,13 @@ internal object PluginUiTree {
 
     fun parseSlot(raw: Any?): SlotSpec? {
         val map = raw as? Map<*, *> ?: return null
-        val id = (map["id"] as? String)?.trim()?.takeIf { it.isNotEmpty() && it.length <= MAX_NAME }
+        val id = (map["id"] as? String)?.trim()?.takeIf { it.isNotEmpty() }
             ?: return null
-        val title = (map["title"] as? String)?.trim()?.takeIf { it.isNotEmpty() && it.length <= MAX_TITLE }
+        val title = (map["title"] as? String)?.trim()?.takeIf { it.isNotEmpty() }
             ?: return null
         val subtitle = when (val s = map["subtitle"]) {
             null -> null
-            is String -> s.takeIf { it.length <= MAX_LABEL } ?: return null
+            is String -> s
             else -> return null
         }
         val icon = when (val s = map["icon"]) {
@@ -299,9 +288,9 @@ internal object PluginUiTree {
 
     fun parseAction(raw: Any?): ActionSpec? {
         val map = raw as? Map<*, *> ?: return null
-        val id = (map["id"] as? String)?.trim()?.takeIf { it.isNotEmpty() && it.length <= MAX_NAME }
+        val id = (map["id"] as? String)?.trim()?.takeIf { it.isNotEmpty() }
             ?: return null
-        val title = (map["title"] as? String)?.trim()?.takeIf { it.isNotEmpty() && it.length <= MAX_TITLE }
+        val title = (map["title"] as? String)?.trim()?.takeIf { it.isNotEmpty() }
             ?: return null
         val icon = when (val s = map["icon"]) {
             null -> null
@@ -334,7 +323,7 @@ internal object PluginUiTree {
         children: List<PluginUiNode>,
         id: String?,
     ): Boolean = when (type) {
-        "text" -> (props["text"] as? String)?.let { it.length <= MAX_TEXT } == true
+        "text" -> props["text"] is String
         "button" -> !((props["label"] as? String).isNullOrBlank())
         "tab" -> id != null && !(props["label"] as? String).isNullOrBlank()
         "option" -> id != null && !(props["label"] as? String).isNullOrBlank()
@@ -350,28 +339,20 @@ internal object PluginUiTree {
     }
 
     private fun propOk(key: String, value: Any?): Boolean {
-        if (key.length > 32) return false
         return when (key) {
             "text", "label", "title", "subtitle", "trailing", "placeholder",
             "style", "role", "src", "coverUrl", "icon", "accent", "state",
-            -> value is String && value.length <= when (key) {
-                "text" -> MAX_TEXT
-                "src", "coverUrl" -> 2048
-                else -> MAX_LABEL
-            }
-            "color", "weight", "align", "fit", "width" -> value is String && value.length <= 32
+            -> value is String
+            "color", "weight", "align", "fit", "width" -> value is String
             "enabled", "multiline" -> value is Boolean
             "value" -> when (value) {
                 null, is Boolean, is Number -> true
-                is String -> value.length <= MAX_TEXT
+                is String -> true
                 else -> false
             }
-            "min", "max", "durationMs", "step" -> value is Number
-            "height" -> value is Number && value.toDouble() in 1.0..400.0
-            "gap", "pad", "padH", "padV" -> value is Number && value.toDouble() in 0.0..48.0
-            "size" -> value is Number && value.toDouble() in 10.0..32.0
-            "radius" -> value is Number && value.toDouble() in 0.0..48.0
-            "flex" -> value is Number && value.toDouble() in 0.0..8.0
+            "min", "max", "durationMs", "step",
+            "height", "gap", "pad", "padH", "padV", "size", "radius", "flex",
+            -> value is Number && value.toDouble().isFinite()
             else -> value == null || value is Boolean || value is String || value is Number
         }
     }

@@ -28,6 +28,7 @@ import com.kite.zmusic.data.SessionRepository
 import com.kite.zmusic.data.platform.MusicPlatform
 import com.kite.zmusic.ui.notice.showIslandNotice
 import com.kite.zmusic.ui.player.PlayerDisplayQr
+import com.kite.zmusic.ui.plugin.PluginSurfaceSlot
 import com.kite.zmusic.ui.theme.MainPalette
 import com.kite.zmusic.i18n.t
 import kotlinx.coroutines.delay
@@ -105,7 +106,8 @@ fun LoginScreen(
         context.showIslandNotice(t("注册成功，请用验证码登录"))
     }
 
-    Box(modifier.fillMaxSize()) {
+    PluginSurfaceSlot(id = "route/login", modifier = modifier.fillMaxSize()) {
+    Box(Modifier.fillMaxSize()) {
         if (isLandscape) {
             LoginLandscapeHost(
                 vm = vm,
@@ -175,6 +177,7 @@ fun LoginScreen(
                 onDismiss = { vm.dismissQrRescue() },
             )
         }
+    }
     }
 
     LaunchedEffect(registerVm.wantsQrFallback) {

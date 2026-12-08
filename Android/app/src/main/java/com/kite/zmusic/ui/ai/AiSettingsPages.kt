@@ -59,6 +59,8 @@ import com.kite.zmusic.ui.icons.ZIcons
 import com.kite.zmusic.ui.main.MainControls
 import com.kite.zmusic.ui.main.MainPalette
 import com.kite.zmusic.ui.main.wallpaperItemChrome
+import com.kite.zmusic.ui.plugin.PluginRowSlots
+import com.kite.zmusic.ui.plugin.PluginSurfaceSlot
 
 private val AiPaneMax = 520.dp
 private val CardShape = RoundedCornerShape(16.dp)
@@ -86,6 +88,7 @@ internal fun AiScrollPane(
 
 @Composable
 internal fun AiWaitingOverlay() {
+    PluginSurfaceSlot(id = "component/ai.settings.waiting", modifier = Modifier.fillMaxSize()) {
     Box(
         Modifier
             .fillMaxSize()
@@ -117,6 +120,7 @@ internal fun AiWaitingOverlay() {
                 ),
             )
         }
+    }
     }
 }
 
@@ -182,6 +186,10 @@ private fun AiModelRow(
     onEdit: (AiModelProfile) -> Unit,
     onDelete: (AiModelProfile) -> Unit,
 ) {
+    PluginRowSlots(
+        templateId = "row/ai-settings-model",
+        instanceId = "row/ai-settings-model/ai/${model.localId}",
+    ) {
     Column(
         Modifier
             .fillMaxWidth()
@@ -199,6 +207,7 @@ private fun AiModelRow(
             ),
         )
         Spacer(Modifier.height(8.dp))
+        PluginSurfaceSlot(id = "component/ai.settings.model.toggle", modifier = Modifier.fillMaxWidth()) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(
                 text = if (model.enabled) t("已启用") else t("未启用"),
@@ -211,10 +220,12 @@ private fun AiModelRow(
                 colors = MainControls.switchColors(),
             )
         }
-        Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-            AiTextAction(t("编辑"), MainPalette.Accent) { onEdit(model) }
-            AiTextAction(t("删除"), MainPalette.Accent) { onDelete(model) }
         }
+        Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+            AiTextAction("component/ai.settings.model.edit", t("编辑"), MainPalette.Accent) { onEdit(model) }
+            AiTextAction("component/ai.settings.model.delete", t("删除"), MainPalette.Accent) { onDelete(model) }
+        }
+    }
     }
 }
 
@@ -233,12 +244,14 @@ internal fun AiProtocolPage(
         )
         Spacer(Modifier.height(16.dp))
         AiChoiceCard(
+            surfaceId = "component/ai.settings.protocol.openai",
             title = t("OpenAI 接口"),
             caption = t("兼容 Chat Completions 的对话接口"),
             onClick = { onPick(AiProtocol.OpenAi) },
         )
         Spacer(Modifier.height(12.dp))
         AiChoiceCard(
+            surfaceId = "component/ai.settings.protocol.auth",
             title = t("Auth 接口"),
             caption = t("使用 Auth 消息接口"),
             onClick = { onPick(AiProtocol.Auth) },
@@ -266,6 +279,7 @@ internal fun AiConnectPage(
             )
             Spacer(Modifier.height(16.dp))
             AiFieldCard(
+                surfaceId = "component/ai.settings.connect.base-url",
                 title = t("Base URL"),
                 caption = t("API 根地址，无末尾斜杠"),
             ) {
@@ -282,6 +296,7 @@ internal fun AiConnectPage(
             }
             Spacer(Modifier.height(12.dp))
             AiFieldCard(
+                surfaceId = "component/ai.settings.connect.api-key",
                 title = t("API Key"),
                 caption = t("空白不会写进密钥"),
             ) {
@@ -325,7 +340,11 @@ internal fun AiManualModelPage(
             )
         }
         Spacer(Modifier.height(16.dp))
-        AiFieldCard(title = t("模型 id"), caption = t("与接口要求的 id 一致")) {
+        AiFieldCard(
+            surfaceId = "component/ai.settings.manual.model-id",
+            title = t("模型 id"),
+            caption = t("与接口要求的 id 一致"),
+        ) {
             GlassPromptField(
                 value = modelId,
                 onValueChange = { onModelId(it.filter { ch -> !ch.isWhitespace() }) },
@@ -354,6 +373,10 @@ internal fun AiSelectModelsPage(
         Spacer(Modifier.height(14.dp))
         ids.forEach { id ->
             val on = id in selected
+            PluginRowSlots(
+                templateId = "row/ai-model-pick",
+                instanceId = "row/ai-model-pick/ai/$id",
+            ) {
             Row(
                 Modifier
                     .fillMaxWidth()
@@ -385,6 +408,7 @@ internal fun AiSelectModelsPage(
                         modifier = Modifier.size(20.dp),
                     )
                 }
+            }
             }
             Spacer(Modifier.height(10.dp))
         }
@@ -421,6 +445,7 @@ internal fun AiCapabilityPage(
             )
             Spacer(Modifier.height(16.dp))
             AiSwitchRow(
+                surfaceId = "component/ai.settings.capability.multimodal",
                 title = t("多模态"),
                 caption = t("可以在对话里发送图片"),
                 checked = draft.multimodal,
@@ -428,6 +453,7 @@ internal fun AiCapabilityPage(
             )
             Spacer(Modifier.height(10.dp))
             AiSwitchRow(
+                surfaceId = "component/ai.settings.capability.thinking",
                 title = t("思考"),
                 caption = t("请求里带上思考强度，并展示思考过程"),
                 checked = draft.thinking,
@@ -435,10 +461,14 @@ internal fun AiCapabilityPage(
             )
             if (draft.thinking) {
                 Spacer(Modifier.height(10.dp))
-                AiEffortBlock(draft.effort) { onChange(draft.copy(effort = it)) }
+                AiEffortBlock(
+                    surfaceId = "component/ai.settings.capability.effort",
+                    selected = draft.effort,
+                ) { onChange(draft.copy(effort = it)) }
             }
             Spacer(Modifier.height(10.dp))
             AiSwitchRow(
+                surfaceId = "component/ai.settings.capability.streaming",
                 title = t("流式输出"),
                 caption = t("边生成边显示。关闭后一次返回。"),
                 checked = draft.streaming,
@@ -562,7 +592,11 @@ internal fun AiModelEditPage(
             )
             AiProtocolPickRow(protocol) { protocol = it }
             Spacer(Modifier.height(12.dp))
-            AiFieldCard(title = t("Base URL"), caption = t("API 根地址，无末尾斜杠")) {
+            AiFieldCard(
+                surfaceId = "component/ai.settings.edit.base-url",
+                title = t("Base URL"),
+                caption = t("API 根地址，无末尾斜杠"),
+            ) {
                 GlassPromptField(
                     value = baseUrl,
                     onValueChange = { baseUrl = it.filter { ch -> !ch.isWhitespace() } },
@@ -572,7 +606,11 @@ internal fun AiModelEditPage(
                 )
             }
             Spacer(Modifier.height(12.dp))
-            AiFieldCard(title = t("API Key"), caption = t("显示时仅保留前 10 位与后 3 位")) {
+            AiFieldCard(
+                surfaceId = "component/ai.settings.edit.api-key",
+                title = t("API Key"),
+                caption = t("显示时仅保留前 10 位与后 3 位"),
+            ) {
                 GlassPromptField(
                     value = apiKeyField,
                     onValueChange = ::onApiKeyChange,
@@ -582,17 +620,39 @@ internal fun AiModelEditPage(
                 )
             }
             Spacer(Modifier.height(12.dp))
-            AiSwitchRow(t("多模态"), t("可以在对话里发送图片"), multimodal) { multimodal = it }
+            AiSwitchRow(
+                surfaceId = "component/ai.settings.edit.multimodal",
+                title = t("多模态"),
+                caption = t("可以在对话里发送图片"),
+                checked = multimodal,
+                onChecked = { multimodal = it },
+            )
             Spacer(Modifier.height(10.dp))
-            AiSwitchRow(t("思考"), t("请求里带上思考强度，并展示思考过程"), thinking) { thinking = it }
+            AiSwitchRow(
+                surfaceId = "component/ai.settings.edit.thinking",
+                title = t("思考"),
+                caption = t("请求里带上思考强度，并展示思考过程"),
+                checked = thinking,
+                onChecked = { thinking = it },
+            )
             if (thinking) {
                 Spacer(Modifier.height(10.dp))
-                AiEffortBlock(effort) { effort = it }
+                AiEffortBlock(
+                    surfaceId = "component/ai.settings.edit.effort",
+                    selected = effort,
+                ) { effort = it }
             }
             Spacer(Modifier.height(10.dp))
-            AiSwitchRow(t("流式输出"), t("边生成边显示。关闭后一次返回。"), streaming) { streaming = it }
+            AiSwitchRow(
+                surfaceId = "component/ai.settings.edit.streaming",
+                title = t("流式输出"),
+                caption = t("边生成边显示。关闭后一次返回。"),
+                checked = streaming,
+                onChecked = { streaming = it },
+            )
             Spacer(Modifier.height(12.dp))
             AiFieldCard(
+                surfaceId = "component/ai.settings.edit.prompt",
                 title = t("系统提示词"),
                 caption = t("没改这段就用内置提示。改过之后按你写的发送。"),
             ) {
@@ -616,17 +676,27 @@ private fun AiProtocolPickRow(
     onPick: (AiProtocol) -> Unit,
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        AiSelectableLine(t("OpenAI 接口"), selected == AiProtocol.OpenAi) { onPick(AiProtocol.OpenAi) }
-        AiSelectableLine(t("Auth 接口"), selected == AiProtocol.Auth) { onPick(AiProtocol.Auth) }
+        AiSelectableLine(
+            surfaceId = "component/ai.settings.edit.protocol.openai",
+            title = t("OpenAI 接口"),
+            selected = selected == AiProtocol.OpenAi,
+        ) { onPick(AiProtocol.OpenAi) }
+        AiSelectableLine(
+            surfaceId = "component/ai.settings.edit.protocol.auth",
+            title = t("Auth 接口"),
+            selected = selected == AiProtocol.Auth,
+        ) { onPick(AiProtocol.Auth) }
     }
 }
 
 @Composable
 private fun AiSelectableLine(
+    surfaceId: String,
     title: String,
     selected: Boolean,
     onClick: () -> Unit,
 ) {
+    PluginSurfaceSlot(id = surfaceId, modifier = Modifier.fillMaxWidth()) {
     Row(
         Modifier
             .fillMaxWidth()
@@ -657,13 +727,16 @@ private fun AiSelectableLine(
             )
         }
     }
+    }
 }
 
 @Composable
 internal fun AiEffortBlock(
+    surfaceId: String,
     selected: AiEffort,
     onSelect: (AiEffort) -> Unit,
 ) {
+    PluginSurfaceSlot(id = surfaceId, modifier = Modifier.fillMaxWidth()) {
     Column(
         Modifier
             .fillMaxWidth()
@@ -682,6 +755,7 @@ internal fun AiEffortBlock(
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             AiEffort.entries.forEach { effort ->
                 val on = effort == selected
+                PluginSurfaceSlot(id = "$surfaceId.${effort.name.lowercase()}") {
                 Text(
                     text = aiEffortLabel(effort),
                     color = if (on) Color.White else MainPalette.Ink,
@@ -697,18 +771,22 @@ internal fun AiEffortBlock(
                         )
                         .padding(horizontal = 14.dp, vertical = 8.dp),
                 )
+                }
             }
         }
+    }
     }
 }
 
 @Composable
 private fun AiSwitchRow(
+    surfaceId: String,
     title: String,
     caption: String,
     checked: Boolean,
     onChecked: (Boolean) -> Unit,
 ) {
+    PluginSurfaceSlot(id = surfaceId, modifier = Modifier.fillMaxWidth()) {
     Row(
         Modifier
             .fillMaxWidth()
@@ -741,14 +819,17 @@ private fun AiSwitchRow(
             colors = MainControls.switchColors(),
         )
     }
+    }
 }
 
 @Composable
 private fun AiChoiceCard(
+    surfaceId: String,
     title: String,
     caption: String,
     onClick: () -> Unit,
 ) {
+    PluginSurfaceSlot(id = surfaceId, modifier = Modifier.fillMaxWidth()) {
     Column(
         Modifier
             .fillMaxWidth()
@@ -774,14 +855,17 @@ private fun AiChoiceCard(
             style = TextStyle(color = MainPalette.Secondary, fontSize = 13.sp, lineHeight = 18.sp),
         )
     }
+    }
 }
 
 @Composable
 private fun AiFieldCard(
+    surfaceId: String,
     title: String,
     caption: String,
     field: @Composable () -> Unit,
 ) {
+    PluginSurfaceSlot(id = surfaceId, modifier = Modifier.fillMaxWidth()) {
     Column(
         Modifier
             .fillMaxWidth()
@@ -803,14 +887,17 @@ private fun AiFieldCard(
         )
         field()
     }
+    }
 }
 
 @Composable
 private fun AiTextAction(
+    surfaceId: String,
     label: String,
     color: Color,
     onClick: () -> Unit,
 ) {
+    PluginSurfaceSlot(id = surfaceId) {
     Text(
         text = label,
         color = color,
@@ -825,6 +912,7 @@ private fun AiTextAction(
             )
             .padding(vertical = 6.dp),
     )
+    }
 }
 
 internal fun aiEffortLabel(effort: AiEffort): String = when (effort) {

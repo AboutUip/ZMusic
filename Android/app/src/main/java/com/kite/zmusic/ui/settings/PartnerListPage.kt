@@ -35,6 +35,8 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.kite.zmusic.ZMusicApplication
 import com.kite.zmusic.data.PartnerEntry
 import com.kite.zmusic.data.PartnerRoster
+import com.kite.zmusic.ui.plugin.PluginRowSlots
+import com.kite.zmusic.ui.plugin.PluginSurfaceSlot
 import com.kite.zmusic.ui.common.UrlImage
 import com.kite.zmusic.ui.common.UrlImageCache
 import com.kite.zmusic.ui.main.MainPalette
@@ -89,6 +91,11 @@ private fun PartnerCard(
     onOpenUrl: (String) -> Unit,
 ) {
     val href = PartnerRoster.browseUrl(entry.url)
+    PluginRowSlots(
+        templateId = "row/partner",
+        instanceId = "row/partner/about/${entry.listKey}",
+        modifier = Modifier.fillMaxWidth(),
+    ) {
     Row(
         Modifier
             .fillMaxWidth()
@@ -162,5 +169,6 @@ private fun PartnerCard(
                 )
             }
         }
+    }
     }
 }

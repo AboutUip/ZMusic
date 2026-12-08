@@ -335,10 +335,9 @@ function LatticePoster({
             aria-expanded={expanded ? undefined : false}
             aria-label={`${tile.title} · ${tile.artist}`}
         >
-            {/* The morph reads a card's picture off an <img>: the picture this card paints as its
-                background, drawn once more over it. */}
-            {isFlightEnd && coverUrl && (
-                <img className="lattice-poster-cover" src={coverUrl} alt="" draggable={false} decoding="sync" />
+            {/* WebView 不画带 transform 的 CSS 背景。封面用 img，交接飞行读的也是这一张。 */}
+            {coverUrl && (
+                <img className="lattice-poster-cover" src={coverUrl} alt="" draggable={false} decoding="async" />
             )}
             <span className="lattice-poster-shade" {...(isFlightEnd ? { [MORPH_SHADE_ATTR]: '' } : {})} />
             <span className="lattice-poster-lights-out" />

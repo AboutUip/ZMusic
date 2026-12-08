@@ -7,6 +7,7 @@ import android.net.Uri
 import android.os.Bundle
 import android.provider.Settings
 import androidx.annotation.OptIn
+import androidx.media3.common.ForwardingPlayer
 import androidx.media3.common.Player
 import androidx.media3.common.util.BitmapLoader
 import androidx.media3.common.util.UnstableApi
@@ -98,7 +99,7 @@ class PlaybackService : MediaSessionService() {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
 
-        mediaSession = MediaSession.Builder(this, coord.player)
+        mediaSession = MediaSession.Builder(this, gateNotification(coord.player))
             .setSessionActivity(sessionActivity)
             .setBitmapLoader(ArtworkBitmapLoader(applicationContext, serviceScope))
             .setCallback(SessionCallback())
@@ -112,7 +113,8 @@ class PlaybackService : MediaSessionService() {
             .build()
         bridge.onBindSessionPlayer = { player ->
             mediaSession?.let { session ->
-                if (session.player !== player) session.player = player
+                val gated = gateNotification(player)
+                if (session.player !== gated) session.player = gated
             }
         }
 
@@ -145,6 +147,18 @@ class PlaybackService : MediaSessionService() {
         }
     }
 
+    override fun onUpdateNotification(session: MediaSession, startInForegroundRequired: Boolean) {
+        com.kite.zmusic.plugin.PluginHostRuntime.mount("chrome/notification")
+        val visible = com.kite.zmusic.plugin.PluginHostRuntime
+            .resolve("chrome/notification", false)
+            .visible
+        if (!visible) {
+            stopForeground(STOP_FOREGROUND_REMOVE)
+            return
+        }
+        super.onUpdateNotification(session, startInForegroundRequired)
+    }
+
     override fun onGetSession(controllerInfo: MediaSession.ControllerInfo): MediaSession? =
         mediaSession
 
@@ -170,6 +184,80 @@ class PlaybackService : MediaSessionService() {
         }
         serviceScope.cancel()
         super.onDestroy()
+    }
+
+    /** 通知栏插件吃掉命令时，只挡住这一次会话操作，应用内播放不受影响。 */
+    private fun gateNotification(player: Player): Player {
+        val current = mediaSession?.player
+        if (current is NotificationGatePlayer && current.wrappedPlayer === player) return current
+        return NotificationGatePlayer(player)
+    }
+
+    private inner class NotificationGatePlayer(player: Player) : ForwardingPlayer(player) {
+        override fun play() {
+            if (notificationEats("play")) return
+            super.play()
+        }
+
+        override fun pause() {
+            if (notificationEats("pause")) return
+            super.pause()
+        }
+
+        override fun setPlayWhenReady(playWhenReady: Boolean) {
+            if (notificationEats(if (playWhenReady) "play" else "pause")) return
+            super.setPlayWhenReady(playWhenReady)
+        }
+
+        override fun seekTo(positionMs: Long) {
+            if (notificationEats("seek")) return
+            super.seekTo(positionMs)
+        }
+
+        override fun seekTo(mediaItemIndex: Int, positionMs: Long) {
+            if (notificationEats("seek")) return
+            super.seekTo(mediaItemIndex, positionMs)
+        }
+
+        override fun seekBack() {
+            if (notificationEats("seek")) return
+            super.seekBack()
+        }
+
+        override fun seekForward() {
+            if (notificationEats("seek")) return
+            super.seekForward()
+        }
+
+        override fun seekToNext() {
+            if (notificationEats("next")) return
+            super.seekToNext()
+        }
+
+        override fun seekToNextMediaItem() {
+            if (notificationEats("next")) return
+            super.seekToNextMediaItem()
+        }
+
+        override fun seekToPrevious() {
+            if (notificationEats("previous")) return
+            super.seekToPrevious()
+        }
+
+        override fun seekToPreviousMediaItem() {
+            if (notificationEats("previous")) return
+            super.seekToPreviousMediaItem()
+        }
+    }
+
+    private fun notificationEats(kind: String): Boolean {
+        val mode = com.kite.zmusic.plugin.PluginHostRuntime
+            .resolve("chrome/notification", false)
+            .intercept
+        if (mode == "observe" || mode == "consume") {
+            com.kite.zmusic.plugin.PluginHostRuntime.noteSurfaceEvent("chrome/notification", kind)
+        }
+        return mode == "consume"
     }
 
     private fun overlayMediaButtons(
@@ -270,17 +358,22 @@ class PlaybackService : MediaSessionService() {
             args: Bundle,
         ): ListenableFuture<SessionResult> {
             if (customCommand.customAction == ACTION_CYCLE_PLAYBACK_MODE) {
+                if (notificationEats("mode")) {
+                    return Futures.immediateFuture(SessionResult(SessionResult.RESULT_SUCCESS))
+                }
                 val mv = (application as ZMusicApplication).mvPlayback
                 if (mv.ui.value.active) mv.cyclePlaybackMode()
                 else coordinator?.cyclePlaybackMode()
                 return Futures.immediateFuture(SessionResult(SessionResult.RESULT_SUCCESS))
             }
             if (customCommand.customAction == ACTION_TOGGLE_LYRICS_OVERLAY) {
-                toggleLyricsOverlay()
+                if (!notificationEats("lyric")) toggleLyricsOverlay()
                 return Futures.immediateFuture(SessionResult(SessionResult.RESULT_SUCCESS))
             }
             if (customCommand.customAction == ACTION_UNLOCK_LYRICS_OVERLAY) {
-                (application as ZMusicApplication).lyricOverlayStore.setLocked(false)
+                if (!notificationEats("lyric")) {
+                    (application as ZMusicApplication).lyricOverlayStore.setLocked(false)
+                }
                 return Futures.immediateFuture(SessionResult(SessionResult.RESULT_SUCCESS))
             }
             return super.onCustomCommand(session, controller, customCommand, args)
@@ -307,6 +400,8 @@ class PlaybackService : MediaSessionService() {
             mediaButtonPreferences: ImmutableList<CommandButton>,
             showPauseButton: Boolean,
         ): ImmutableList<CommandButton> {
+            val surface = com.kite.zmusic.plugin.PluginHostRuntime.resolve("chrome/notification", false)
+            if (!surface.enabled) return ImmutableList.of()
             val buttons = super.getMediaButtons(
                 session,
                 playerCommands,

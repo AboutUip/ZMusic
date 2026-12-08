@@ -15,6 +15,9 @@ import androidx.compose.foundation.gestures.scrollable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
+import com.kite.zmusic.plugin.PluginScore
+import com.kite.zmusic.ui.plugin.PluginRowSlots
+import com.kite.zmusic.ui.plugin.PluginSurfaceSlot
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -30,6 +33,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableFloatStateOf
@@ -176,8 +180,29 @@ fun ScoreSheetOverlay(
         )
     }
 
+    val scoreAction by PluginScore.action.collectAsState()
+    LaunchedEffect(scoreAction) {
+        val fields = scoreAction ?: return@LaunchedEffect
+        PluginScore.consume()
+        when (fields["name"]) {
+            "expand" -> if (!transitionBusy) onToggleCoverExpand()
+            "play" -> {
+                val index = (fields["index"] as? Number)?.toInt() ?: return@LaunchedEffect
+                if (index !in tracks.indices) return@LaunchedEffect
+                onPlayTrack(index, Offset.Zero, 0f)
+            }
+            "move" -> {
+                val from = (fields["from"] as? Number)?.toInt() ?: return@LaunchedEffect
+                val to = (fields["to"] as? Number)?.toInt() ?: return@LaunchedEffect
+                if (from !in tracks.indices || to !in tracks.indices) return@LaunchedEffect
+                onMoveQueue(from, to)
+            }
+        }
+    }
+
+    PluginSurfaceSlot(id = "sheet/player.score", modifier = modifier.fillMaxSize()) {
     Box(
-        modifier
+        Modifier
             .fillMaxHeight()
             .fillMaxWidth()
             .clip(PanelShape)
@@ -246,19 +271,24 @@ fun ScoreSheetOverlay(
                     ),
                     modifier = Modifier.weight(1f),
                 )
+                PluginSurfaceSlot(id = "component/player.score.expand") {
                 ScoreExpandChevronButton(
                     expanded = coverExpanded,
                     onClick = {
                         if (!transitionBusy) onToggleCoverExpand()
                     },
                 )
+                }
             }
             Spacer(Modifier.height(14.dp))
 
+            PluginSurfaceSlot(
+                id = "component/player.score.grid",
+                modifier = Modifier.weight(1f).fillMaxWidth(),
+            ) {
             Box(
                 Modifier
-                    .weight(1f)
-                    .fillMaxWidth()
+                    .fillMaxSize()
                     .clip(CardShape),
             ) {
                 // 加宽动画帧不挂网格：否则每帧 cellPx 变化会拖着全表重排
@@ -279,17 +309,21 @@ fun ScoreSheetOverlay(
                     }
                 }
             }
+            }
         }
 
         // 不透明整页遮挡 + loading；盖住卸网格 / 切宽 / 切列
         if (showTurntable) {
+            PluginSurfaceSlot(id = "component/player.score.loading", modifier = Modifier.matchParentSize()) {
             ScoreExpandLoadingBlocker(
                 expanding = coverExpanded,
                 modifier = Modifier
-                    .matchParentSize()
+                    .fillMaxSize()
                     .clip(PanelShape),
             )
+            }
         }
+    }
     }
 }
 
@@ -594,6 +628,17 @@ private fun ScoreMorphGrid(
                         previewFrom < 0 -> homeTop
                         else -> homeTop + dyAnim.value
                     }
+                    PluginRowSlots(
+                        templateId = "row/score-track",
+                        instanceId = "row/score-track/score/${track.id}",
+                        modifier = Modifier
+                            .zIndex(if (followFinger) 2f else 0f)
+                            .offset {
+                                IntOffset(left.roundToInt(), topInViewport.roundToInt())
+                            }
+                            .size(sideDp),
+                        instanceModifier = Modifier.fillMaxSize(),
+                    ) {
                     ScoreTrackCard(
                         track = track,
                         playing = index == currentIndex,
@@ -697,13 +742,9 @@ private fun ScoreMorphGrid(
                             if (swallowClick) return@ScoreTrackCard
                             onPlayTrack(index, center, sizePx)
                         },
-                        modifier = Modifier
-                            .zIndex(if (followFinger) 2f else 0f)
-                            .offset {
-                                IntOffset(left.roundToInt(), topInViewport.roundToInt())
-                            }
-                            .size(sideDp),
+                        modifier = Modifier.fillMaxSize(),
                     )
+                    }
                 }
             }
         }
@@ -900,18 +941,21 @@ private fun ScoreTrackCard(
                 Modifier.size(width = mediaW, height = coverSide),
                 contentAlignment = Alignment.CenterStart,
             ) {
+                PluginSurfaceSlot(id = "component/player.score.vinyl", modifier = Modifier.size(vinylSide).align(Alignment.CenterStart)) {
                 VinylDiscPlate(
                     modifier = Modifier
-                        .size(vinylSide)
-                        .align(Alignment.CenterStart)
+                        .fillMaxSize()
                         .onGloballyPositioned { vinylCoords = it },
                     colors = plateColors,
                 )
+                }
+                PluginSurfaceSlot(
+                    id = "component/player.score.cover",
+                    modifier = Modifier.size(coverSide).offset(x = vinylPeek).align(Alignment.CenterStart),
+                ) {
                 Box(
                     Modifier
-                        .size(coverSide)
-                        .offset(x = vinylPeek)
-                        .align(Alignment.CenterStart)
+                        .fillMaxSize()
                         .clip(CoverShape)
                         .background(MainPalette.Placeholder),
                 ) {
@@ -928,9 +972,11 @@ private fun ScoreTrackCard(
                         }
                     }
                 }
+                }
             }
         }
         Spacer(Modifier.height(6.dp))
+        PluginSurfaceSlot(id = "component/player.score.title", modifier = Modifier.fillMaxWidth()) {
         Text(
             text = track.name.ifBlank { t("未知歌曲") },
             style = TextStyle(
@@ -945,6 +991,7 @@ private fun ScoreTrackCard(
                 .fillMaxWidth()
                 .padding(end = if (showReorderHandle) 22.dp else 0.dp),
         )
+        }
         Text(
             text = track.artists.ifBlank { t("未知艺人") },
             style = TextStyle(
@@ -960,6 +1007,10 @@ private fun ScoreTrackCard(
         )
     }
         if (showReorderHandle) {
+            PluginSurfaceSlot(
+                id = "component/player.score.handle",
+                modifier = Modifier.align(Alignment.BottomEnd).size(36.dp),
+            ) {
             QueueReorderHandle(
                 enabled = true,
                 onDragStart = onDragStart,
@@ -967,10 +1018,9 @@ private fun ScoreTrackCard(
                 onDragEnd = onDragEnd,
                 onDragCancel = onDragCancel,
                 tint = if (playing) Accent else HintColor,
-                modifier = Modifier
-                    .align(Alignment.BottomEnd)
-                    .size(36.dp),
+                modifier = Modifier.fillMaxSize(),
             )
+            }
         }
     }
 }

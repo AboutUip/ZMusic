@@ -16,7 +16,11 @@ class SearchRepository(
         type: Int,
         limit: Int,
         offset: Int,
-    ): JSONObject = userClient.search(keywords, cookie, type = type, limit = limit, offset = offset)
+    ): JSONObject {
+        val json = userClient.search(keywords, cookie, type = type, limit = limit, offset = offset)
+        LibraryRawHold.notePage("search", json, reset = offset <= 0)
+        return json
+    }
 
     suspend fun cloudSearch(
         keywords: String,
@@ -24,7 +28,11 @@ class SearchRepository(
         type: Int,
         limit: Int,
         offset: Int,
-    ): JSONObject = userClient.cloudSearch(
-        keywords, cookie, type = type, limit = limit, offset = offset,
-    )
+    ): JSONObject {
+        val json = userClient.cloudSearch(
+            keywords, cookie, type = type, limit = limit, offset = offset,
+        )
+        LibraryRawHold.notePage("search", json, reset = offset <= 0)
+        return json
+    }
 }

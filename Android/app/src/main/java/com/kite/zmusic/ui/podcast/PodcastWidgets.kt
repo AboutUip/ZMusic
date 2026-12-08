@@ -40,6 +40,8 @@ import com.kite.zmusic.i18n.t
 import com.kite.zmusic.ui.common.PlayingEqualizer
 import com.kite.zmusic.ui.common.UrlImage
 import com.kite.zmusic.ui.icons.ZIcons
+import com.kite.zmusic.ui.plugin.PluginRowSlots
+import com.kite.zmusic.ui.plugin.PluginSurfaceSlot
 import com.kite.zmusic.ui.theme.MainPalette
 import java.time.Instant
 import java.time.LocalDate
@@ -111,8 +113,13 @@ internal fun PodcastShowCard(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    PluginRowSlots(
+        templateId = "row/podcast-show",
+        instanceId = "row/podcast-show/podcast/${show.id}",
+        modifier = modifier,
+    ) {
     Column(
-        modifier
+        Modifier
             .width(width)
             .clickable(
                 interactionSource = remember { MutableInteractionSource() },
@@ -147,6 +154,7 @@ internal fun PodcastShowCard(
             overflow = TextOverflow.Ellipsis,
         )
     }
+    }
 }
 
 @Composable
@@ -156,8 +164,13 @@ internal fun PodcastShowLine(
     modifier: Modifier = Modifier,
     index: Int? = null,
 ) {
+    PluginRowSlots(
+        templateId = "row/podcast-show",
+        instanceId = "row/podcast-show/podcast/${show.id}",
+        modifier = modifier.fillMaxWidth(),
+    ) {
     Row(
-        modifier
+        Modifier
             .fillMaxWidth()
             .clickable(
                 interactionSource = remember { MutableInteractionSource() },
@@ -202,6 +215,7 @@ internal fun PodcastShowLine(
             }
         }
     }
+    }
 }
 
 @Composable
@@ -212,8 +226,13 @@ internal fun PodcastEpisodeLine(
 ) {
     val now = rememberPodcastNowPlaying()
     val current = episode.trackId > 0L && episode.trackId == now.trackId
+    PluginRowSlots(
+        templateId = "row/podcast-episode",
+        instanceId = "row/podcast-episode/podcast/${episode.programId}",
+        modifier = modifier.fillMaxWidth(),
+    ) {
     Row(
-        modifier
+        Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(12.dp))
             .background(if (current) MainPalette.Accent.copy(alpha = 0.08f) else Color.Transparent)
@@ -259,6 +278,7 @@ internal fun PodcastEpisodeLine(
                 )
             }
         }
+    }
     }
 }
 

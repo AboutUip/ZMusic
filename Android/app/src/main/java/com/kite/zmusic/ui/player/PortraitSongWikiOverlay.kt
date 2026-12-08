@@ -1,6 +1,10 @@
 package com.kite.zmusic.ui.player
 
 import androidx.compose.foundation.background
+import com.kite.zmusic.plugin.PluginHostRuntime
+import com.kite.zmusic.plugin.PluginWiki
+import com.kite.zmusic.ui.plugin.PluginRowSlots
+import com.kite.zmusic.ui.plugin.PluginSurfaceSlot
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
@@ -31,6 +35,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -103,6 +108,30 @@ internal fun PortraitSongWikiOverlay(
         failed = result.isFailure
         loading = false
     }
+    LaunchedEffect(page, track.id) {
+        PluginHostRuntime.noteSection("library.wiki", page?.toDataMap(track.id) ?: mapOf("songId" to track.id))
+    }
+    val wikiAction by PluginWiki.action.collectAsState()
+    LaunchedEffect(wikiAction) {
+        val fields = wikiAction ?: return@LaunchedEffect
+        PluginWiki.consume()
+        when (fields["name"]) {
+            "close" -> onClose()
+            "album" -> {
+                val id = (fields["id"] as? Number)?.toLong() ?: return@LaunchedEffect
+                onOpenAlbum(id, fields["title"] as? String ?: "", fields["coverUrl"] as? String)
+            }
+            "playlist" -> {
+                val id = (fields["id"] as? Number)?.toLong() ?: return@LaunchedEffect
+                onOpenPlaylist(id, fields["title"] as? String ?: "", fields["coverUrl"] as? String)
+            }
+            "similar" -> {
+                val id = (fields["id"] as? Number)?.toLong() ?: return@LaunchedEffect
+                onClose()
+                onPlayInsertSong(id)
+            }
+        }
+    }
 
     val title = TextTheme.OnPhotoTitle
     val subtitle = TextTheme.OnPhotoSubtitle
@@ -122,8 +151,9 @@ internal fun PortraitSongWikiOverlay(
         }
     }
 
+    PluginSurfaceSlot(id = "sheet/player.wiki", modifier = modifier.fillMaxSize()) {
     Column(
-        modifier
+        Modifier
             .fillMaxSize()
             .background(stage)
             .wikiTopDownDismiss(
@@ -143,12 +173,14 @@ internal fun PortraitSongWikiOverlay(
                 .padding(horizontal = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
+            PluginSurfaceSlot(id = "component/player.wiki.close") {
             NowPlayingDismissIconButton(
                 onClick = onClose,
                 chromeBackground = false,
                 tint = title,
                 pointingUp = true,
             )
+            }
             Text(
                 text = t("百科"),
                 style = TextStyle(
@@ -166,10 +198,10 @@ internal fun PortraitSongWikiOverlay(
 
         when {
             loading -> {
+                PluginSurfaceSlot(id = "component/player.wiki.loading", modifier = Modifier.weight(1f).fillMaxWidth()) {
                 Box(
                     Modifier
-                        .fillMaxWidth()
-                        .weight(1f),
+                        .fillMaxSize(),
                     contentAlignment = Alignment.Center,
                 ) {
                     CircularProgressIndicator(
@@ -178,20 +210,28 @@ internal fun PortraitSongWikiOverlay(
                         strokeWidth = 2.dp,
                     )
                 }
+                }
             }
             failed -> {
+                PluginSurfaceSlot(id = "component/player.wiki.failed", modifier = Modifier.weight(1f).fillMaxWidth()) {
                 Box(
                     Modifier
-                        .fillMaxWidth()
-                        .weight(1f),
+                        .fillMaxSize(),
                     contentAlignment = Alignment.Center,
                 ) {
                     WikiEmptyHint(text = t("百科加载失败"), color = meta)
                 }
+                }
             }
             else -> {
+                PluginHostRuntime.revision()
+                val wikiOverride = PluginHostRuntime.override("library.wiki") as? Map<*, *>
                 val wiki = page
-                val albumItem = wiki?.album ?: trackAlbumFallback
+                val albumItem = wikiCovers(wikiOverride?.get("album"))?.firstOrNull()
+                    ?: wiki?.album
+                    ?: trackAlbumFallback
+                val similarItems = wikiCovers(wikiOverride?.get("similar")) ?: wiki?.similar.orEmpty()
+                val playlistItems = wikiCovers(wikiOverride?.get("playlists")) ?: wiki?.playlists.orEmpty()
                 if ((wiki == null || wiki.isEmpty) && albumItem == null) {
                     Box(
                         Modifier
@@ -217,13 +257,18 @@ internal fun PortraitSongWikiOverlay(
                     verticalArrangement = Arrangement.spacedBy(18.dp),
                 ) {
                     item(key = "wiki-header-${track.id}") {
+                        PluginSurfaceSlot(
+                            id = "component/player.wiki.header",
+                            modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp),
+                        ) {
                         WikiTrackHeader(
                             track = track,
                             titleColor = title,
                             subtitleColor = subtitle,
                             showAlbumLine = albumItem == null,
-                            modifier = Modifier.padding(horizontal = 20.dp),
+                            modifier = Modifier.fillMaxWidth(),
                         )
+                        }
                     }
                     if (albumItem != null) {
                         item(key = "wiki-album-${track.id}-${albumItem.id}") {
@@ -255,11 +300,12 @@ internal fun PortraitSongWikiOverlay(
                             )
                         }
                     }
-                    if (wiki != null && wiki.similar.isNotEmpty()) {
+                    if (similarItems.isNotEmpty()) {
                         item(key = "wiki-similar-${track.id}") {
                             WikiCoverStripSection(
+                                surfaceId = "component/player.wiki.similar",
                                 title = t("相似歌曲"),
-                                items = wiki.similar,
+                                items = similarItems,
                                 titleColor = title,
                                 subtitleColor = subtitle,
                                 onOpen = {
@@ -270,11 +316,12 @@ internal fun PortraitSongWikiOverlay(
                             )
                         }
                     }
-                    if (wiki != null && wiki.playlists.isNotEmpty()) {
+                    if (playlistItems.isNotEmpty()) {
                         item(key = "wiki-playlist-${track.id}") {
                             WikiCoverStripSection(
+                                surfaceId = "component/player.wiki.playlists",
                                 title = t("相关歌单"),
-                                items = wiki.playlists,
+                                items = playlistItems,
                                 titleColor = title,
                                 subtitleColor = subtitle,
                                 onOpen = { onOpenPlaylist(it.id, it.title, it.coverUrl) },
@@ -285,6 +332,7 @@ internal fun PortraitSongWikiOverlay(
                 }
             }
         }
+    }
     }
 }
 
@@ -367,8 +415,9 @@ private fun WikiAlbumSection(
     modifier: Modifier = Modifier,
 ) {
     val clickable = onOpen != null
+    PluginSurfaceSlot(id = "component/player.wiki.album", modifier = modifier) {
     Column(
-        modifier.fillMaxWidth(),
+        Modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         Text(
@@ -443,6 +492,7 @@ private fun WikiAlbumSection(
             }
         }
     }
+    }
 }
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -456,8 +506,9 @@ private fun WikiInfoCard(
     accent: Color,
     modifier: Modifier = Modifier,
 ) {
+    PluginSurfaceSlot(id = "component/player.wiki.info", modifier = modifier) {
     Column(
-        modifier
+        Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(16.dp))
             .background(cardColor)
@@ -471,7 +522,11 @@ private fun WikiInfoCard(
             fontWeight = FontWeight.SemiBold,
             fontFamily = FontFamily.SansSerif,
         )
-        page.facts.forEach { fact ->
+        page.facts.forEachIndexed { index, fact ->
+            PluginRowSlots(
+                templateId = "row/wiki-fact",
+                instanceId = "row/wiki-fact/wiki/$index",
+            ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -489,13 +544,15 @@ private fun WikiInfoCard(
                     modifier = Modifier.weight(0.72f),
                 )
             }
+            }
         }
         if (page.chips.isNotEmpty()) {
             FlowRow(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                page.chips.forEach { chip ->
+                page.chips.forEachIndexed { index, chip ->
+                    PluginSurfaceSlot(id = "component/player.wiki.chip/wiki/$index") {
                     Text(
                         text = chip,
                         color = accent,
@@ -505,6 +562,7 @@ private fun WikiInfoCard(
                             .background(accent.copy(alpha = 0.16f))
                             .padding(horizontal = 10.dp, vertical = 5.dp),
                     )
+                    }
                 }
             }
         }
@@ -534,6 +592,7 @@ private fun WikiInfoCard(
             )
         }
     }
+    }
 }
 
 private enum class WikiCoverKind { Track, Playlist }
@@ -548,6 +607,7 @@ private fun wikiCoverSubtitle(item: SongWikiCoverItem, coverKind: WikiCoverKind)
 
 @Composable
 private fun WikiCoverStripSection(
+    surfaceId: String,
     title: String,
     items: List<SongWikiCoverItem>,
     titleColor: Color,
@@ -555,6 +615,7 @@ private fun WikiCoverStripSection(
     onOpen: (SongWikiCoverItem) -> Unit,
     coverKind: WikiCoverKind,
 ) {
+    PluginSurfaceSlot(id = surfaceId, modifier = Modifier.fillMaxWidth()) {
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Text(
             text = title,
@@ -588,6 +649,7 @@ private fun WikiCoverStripSection(
                 )
             }
         }
+    }
     }
 }
 
@@ -642,9 +704,15 @@ private fun WikiCoverTile(
         WikiCoverKind.Track -> PluginSurfaces.TRACK_COVER
         WikiCoverKind.Playlist -> PluginSurfaces.PLAYLIST_COVER
     }
+    val rowKind = if (coverKind == WikiCoverKind.Track) "wiki-similar" else "wiki-playlist"
+    PluginRowSlots(
+        templateId = "row/$rowKind",
+        instanceId = "row/$rowKind/wiki/${item.id}",
+        modifier = Modifier.width(WikiCoverSize),
+    ) {
     Column(
         Modifier
-            .width(WikiCoverSize)
+            .fillMaxWidth()
             .clickable(
                 interactionSource = remember { MutableInteractionSource() },
                 indication = null,
@@ -676,6 +744,26 @@ private fun WikiCoverTile(
             fontSize = 11.sp,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
+        )
+    }
+    }
+}
+
+private fun wikiCovers(raw: Any?): List<SongWikiCoverItem>? {
+    val list = when (raw) {
+        is List<*> -> raw
+        is Map<*, *> -> listOf(raw)
+        else -> return null
+    }
+    return list.mapNotNull { item ->
+        val map = item as? Map<*, *> ?: return@mapNotNull null
+        val id = (map["id"] as? Number)?.toLong() ?: return@mapNotNull null
+        SongWikiCoverItem(
+            id = id,
+            title = map["title"] as? String ?: "",
+            subtitle = map["subtitle"] as? String ?: "",
+            coverUrl = map["coverUrl"] as? String,
+            playCount = (map["playCount"] as? Number)?.toLong() ?: 0L,
         )
     }
 }

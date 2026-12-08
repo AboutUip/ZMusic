@@ -1,5 +1,6 @@
 package com.kite.zmusic.plugin
 
+import com.kite.zmusic.data.CommunityLoginRepository
 import com.kite.zmusic.data.LyricRepository
 import com.kite.zmusic.data.NcmAuthClient
 import com.kite.zmusic.data.NcmJson
@@ -92,6 +93,12 @@ internal object PluginCatalogOps {
         "play.songs",
         "lyric.load",
         "fm.start",
+        "account.loginQr",
+        "account.loginSms",
+        "account.loginPhonePassword",
+        "account.loginEmail",
+        "account.register",
+        "account.communityLogin",
     )
 
     val SET: Set<String> = ALL.toSet()
@@ -125,6 +132,7 @@ internal class PluginAndroidCatalog(
     private val auth: NcmAuthClient,
     private val session: SessionRepository,
     private val playback: PlaybackBridge,
+    private val community: CommunityLoginRepository? = null,
 ) : PluginCatalog {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val handlers: Map<String, suspend (PluginCallArgs) -> Map<String, Any?>>
@@ -263,7 +271,7 @@ internal class PluginAndroidCatalog(
             val sort = a.int("sort", 2, 1, 3)
             val cursor = a.text("cursor", 40)
             json {
-                user.commentNew(id, cookie(), a.int("page", 1, 1, 200), a.limit(20, 50), sort, cursor)
+                user.commentNew(id, cookie(), a.int("page", 1, 1, Int.MAX_VALUE), a.limit(20, 50), sort, cursor)
             }
         }
         map.reg("comment.legacy") { a ->
@@ -318,7 +326,7 @@ internal class PluginAndroidCatalog(
                     cid,
                     song,
                     cookie(),
-                    a.int("page", 1, 1, 50),
+                    a.int("page", 1, 1, Int.MAX_VALUE),
                     a.limit(20, 50),
                     a.text("cursor", 40),
                     a.text("idCursor", 40),
@@ -398,6 +406,76 @@ internal class PluginAndroidCatalog(
                 ok(mapOf("started" to true))
             }
         }
+        map.reg("account.loginQr") { a ->
+            val key = a.text("key", 200)
+            if (key == null) {
+                val created = auth.loginQrKey()
+                val unikey = created.optJSONObject("data")?.optString("unikey").orEmpty()
+                if (unikey.isBlank()) return@reg ok(PluginJsonSanitize.clean(created))
+                ok(PluginJsonSanitize.clean(auth.loginQrCreate(unikey)))
+            } else {
+                loginJson { auth.loginQrCheck(key, false) }
+            }
+        }
+        map.reg("account.loginSms") { a ->
+            val phone = a.text("phone", 32) ?: return@reg fail("bad_args")
+            val captcha = a.text("captcha", 12)
+            if (captcha == null) {
+                json { auth.captchaSent(phone, a.text("countrycode", 8) ?: "86") }
+            } else {
+                loginJson {
+                    auth.loginCellphone(
+                        phone = phone,
+                        captcha = captcha,
+                        countrycode = a.text("countrycode", 8) ?: "86",
+                    )
+                }
+            }
+        }
+        map.reg("account.loginPhonePassword") { a ->
+            val phone = a.text("phone", 32) ?: return@reg fail("bad_args")
+            val password = a.text("password", 80) ?: return@reg fail("bad_args")
+            loginJson {
+                auth.loginCellphone(
+                    phone = phone,
+                    password = password,
+                    countrycode = a.text("countrycode", 8) ?: "86",
+                )
+            }
+        }
+        map.reg("account.loginEmail") { a ->
+            val email = a.text("email", 80) ?: return@reg fail("bad_args")
+            val password = a.text("password", 80) ?: return@reg fail("bad_args")
+            loginJson { auth.loginEmail(email, password) }
+        }
+        map.reg("account.register") { a ->
+            val phone = a.text("phone", 32) ?: return@reg fail("bad_args")
+            val captcha = a.text("captcha", 12) ?: return@reg fail("bad_args")
+            val password = a.text("password", 80) ?: return@reg fail("bad_args")
+            val nickname = a.text("nickname", 40) ?: return@reg fail("bad_args")
+            loginJson {
+                auth.registerCellphone(
+                    phone = phone,
+                    captcha = captcha,
+                    password = password,
+                    nickname = nickname,
+                    countrycode = a.text("countrycode", 8) ?: "86",
+                )
+            }
+        }
+        map.reg("account.communityLogin") { _ ->
+            val repo = community ?: return@reg fail("unavailable")
+            val preview = repo.previewSelf()
+            val ack = repo.grant(preview)
+            ok(
+                mapOf(
+                    "ok" to ack.ok,
+                    "status" to ack.status,
+                    "uid" to ack.uid,
+                    "appToken" to ack.appToken,
+                ),
+            )
+        }
         val missing = PluginCatalogOps.ALL.filter { it !in map }
         val extra = map.keys.filter { it !in PluginCatalogOps.SET }
         check(missing.isEmpty() && extra.isEmpty()) { "catalog drift missing=$missing extra=$extra" }
@@ -447,8 +525,16 @@ internal class PluginAndroidCatalog(
 
     private suspend fun json(block: suspend () -> JSONObject): Map<String, Any?> {
         val cleaned = PluginJsonSanitize.clean(block())
-        if (PluginJson.stringify(cleaned).length > MAX_JSON) return fail("too_large")
         return ok(cleaned)
+    }
+
+    private suspend fun loginJson(block: suspend () -> JSONObject): Map<String, Any?> {
+        val raw = block()
+        val cookie = NcmJson.extractCookie(raw)
+        if (!cookie.isNullOrEmpty() && NcmJson.apiCode(raw) == 200) {
+            session.persist(cookie, NcmJson.displayLabelFromLogin(raw))
+        }
+        return ok(PluginJsonSanitize.clean(raw))
     }
 
     private suspend fun search(args: PluginCallArgs, cloud: Boolean): Map<String, Any?> {
@@ -497,16 +583,20 @@ internal class PluginAndroidCatalog(
         val profile = json.optJSONObject("data")?.optJSONObject("profile")
             ?: json.optJSONObject("profile")
         val nickname = profile?.optString("nickname")?.trim()?.takeIf { it.isNotEmpty() }
-        return ok(mapOf("uid" to uid, "nickname" to nickname))
+        return ok(
+            mapOf(
+                "uid" to uid,
+                "nickname" to nickname,
+                "cookie" to cookie(),
+                "loggedIn" to cookie().isNotEmpty(),
+            ),
+        )
     }
 
     private fun ok(data: Any?): Map<String, Any?> = mapOf("ok" to true, "data" to data)
 
     private fun fail(error: String): Map<String, Any?> = mapOf("ok" to false, "error" to error)
 
-    private companion object {
-        const val MAX_JSON = 900_000
-    }
 }
 
 private class CatalogBadArgs : RuntimeException()
@@ -526,14 +616,14 @@ internal class PluginCallArgs(private val raw: Map<String, Any?>) {
         return n.toLong().toInt().coerceIn(min, max)
     }
 
-    fun limit(default: Int, max: Int): Int = int("limit", default, 1, max)
+    fun limit(default: Int, max: Int): Int = int("limit", default, 1, Int.MAX_VALUE)
 
-    fun offset(): Int = int("offset", 0, 0, 5_000)
+    fun offset(): Int = int("offset", 0, 0, Int.MAX_VALUE)
 
     fun text(key: String, max: Int): String? {
         val value = raw[key] as? String ?: return null
         val trimmed = value.trim()
-        if (trimmed.isEmpty() || trimmed.length > max) return null
+        if (trimmed.isEmpty()) return null
         return trimmed
     }
 
@@ -541,7 +631,7 @@ internal class PluginCallArgs(private val raw: Map<String, Any?>) {
 
     fun longs(key: String, max: Int): List<Long>? {
         val list = raw[key] as? List<*> ?: return null
-        if (list.isEmpty() || list.size > max) return null
+        if (list.isEmpty()) return null
         return list.map { item ->
             val n = number(item) ?: return null
             if (!n.isFinite() || n % 1.0 != 0.0 || n <= 0.0) return null

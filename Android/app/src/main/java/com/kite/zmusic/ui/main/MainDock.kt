@@ -49,6 +49,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.kite.zmusic.plugin.PluginDebugProbe
+import com.kite.zmusic.ui.plugin.PluginSurfaceSlot
 import com.kite.zmusic.ui.home.homeStageHorizontalContent
 import com.kite.zmusic.ui.icons.ZIcons
 import com.kite.zmusic.ui.theme.TextTheme
@@ -78,6 +79,7 @@ fun FloatingTabDock(
     val tabCount = destCount + if (showProbeTab) 1 else 0
     val lastIndex = tabCount - 1
 
+    PluginSurfaceSlot(id = "chrome/dock") {
     Row(
         modifier
             .homeStageHorizontalContent()
@@ -113,6 +115,7 @@ fun FloatingTabDock(
                 onDragSettled = onDragSettled,
             )
         }
+    }
     }
 }
 
@@ -155,22 +158,37 @@ private fun DockSelectionLayer(
     )
     Row(Modifier.fillMaxSize()) {
         MainDestination.entries.forEachIndexed { index, dest ->
-            DockItem(
-                label = dest.titleZh,
-                icon = ZIcons.dock(dest),
-                selection = selection,
-                index = index,
+            val surfaceId = when (dest) {
+                MainDestination.Home -> "chrome/dock/home"
+                MainDestination.Features -> "chrome/dock/features"
+                MainDestination.Profile -> "chrome/dock/profile"
+            }
+            PluginSurfaceSlot(
+                id = surfaceId,
                 modifier = Modifier.weight(1f).fillMaxHeight(),
-            )
+            ) {
+                DockItem(
+                    label = dest.titleZh,
+                    icon = ZIcons.dock(dest),
+                    selection = selection,
+                    index = index,
+                    modifier = Modifier.fillMaxSize(),
+                )
+            }
         }
         if (showProbeTab) {
-            DockItem(
-                label = PluginDebugProbe.DOCK_LABEL,
-                icon = ZIcons.BugReport,
-                selection = selection,
-                index = destCount,
+            PluginSurfaceSlot(
+                id = "chrome/dock/debug",
                 modifier = Modifier.weight(1f).fillMaxHeight(),
-            )
+            ) {
+                DockItem(
+                    label = PluginDebugProbe.DOCK_LABEL,
+                    icon = ZIcons.BugReport,
+                    selection = selection,
+                    index = destCount,
+                    modifier = Modifier.fillMaxSize(),
+                )
+            }
         }
     }
     Box(

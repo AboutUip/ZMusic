@@ -888,6 +888,10 @@ class ListenTogetherController(
         }
     }
 
+    fun leave() {
+        scope.launch { runCatching { stop() } }
+    }
+
     suspend fun stop(hostEnd: Boolean = _ui.value.hosting) {
         val room = _ui.value.room ?: return
         freezeLocalPlayback()

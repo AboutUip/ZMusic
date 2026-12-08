@@ -37,6 +37,7 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.util.lerp
 import com.kite.zmusic.ui.common.UrlImage
+import com.kite.zmusic.ui.plugin.PluginSurfaceSlot
 import kotlin.math.roundToInt
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
@@ -180,8 +181,9 @@ internal fun UserAvatarFlightOverlay(
     if (!handoff.active || origin == null) return
     var layerOrigin by remember { mutableStateOf(Offset.Zero) }
     var layerWidth by remember { mutableFloatStateOf(0f) }
+    PluginSurfaceSlot(id = "chrome/user-avatar-flight", modifier = modifier.fillMaxSize()) {
     Box(
-        modifier
+        Modifier
             .fillMaxSize()
             .onGloballyPositioned { coords ->
                 layerOrigin = coords.boundsInWindow().topLeft
@@ -215,6 +217,7 @@ internal fun UserAvatarFlightOverlay(
                 contentScale = ContentScale.Crop,
             )
         }
+    }
     }
 }
 

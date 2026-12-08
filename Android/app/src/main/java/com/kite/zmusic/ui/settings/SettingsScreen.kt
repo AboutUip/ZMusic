@@ -53,6 +53,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.key
@@ -93,6 +94,7 @@ import com.kite.zmusic.BuildConfig
 import com.kite.zmusic.R
 import com.kite.zmusic.ZMusicApplication
 import com.kite.zmusic.data.AppAppearance
+import com.kite.zmusic.data.AppFontScale
 import com.kite.zmusic.data.OrientationLock
 import com.kite.zmusic.data.ChromeGlassStyle
 import com.kite.zmusic.data.LongLyricRender
@@ -106,6 +108,8 @@ import com.kite.zmusic.i18n.I18n
 import com.kite.zmusic.i18n.LanguageChoice
 import com.kite.zmusic.i18n.t
 import com.kite.zmusic.plugin.PluginEngineVersion
+import com.kite.zmusic.plugin.PluginSettingsNav
+import com.kite.zmusic.ui.plugin.PluginSurfaceSlot
 import com.kite.zmusic.ui.common.GlassAlertDialog
 import com.kite.zmusic.ui.common.GlassPromptField
 import com.kite.zmusic.ui.icons.ZIcons
@@ -243,6 +247,7 @@ fun SettingsScreen(
     val pluginEngineDebugVisible = remember { MutableTransitionState(false) }
     val glassVisible = remember { MutableTransitionState(false) }
     val appearanceVisible = remember { MutableTransitionState(false) }
+    val fontScaleVisible = remember { MutableTransitionState(false) }
     val languageVisible = remember { MutableTransitionState(false) }
     val wallpaperVisible = remember { MutableTransitionState(false) }
     var permissionSnapshot by remember { mutableStateOf(AppPermissionSnapshot.read(context)) }
@@ -316,6 +321,7 @@ fun SettingsScreen(
         (context.applicationContext as ZMusicApplication).themeStore
     }
     val appearance by themeStore.appearance.collectAsStateWithLifecycle()
+    val fontScale by themeStore.fontScale.collectAsStateWithLifecycle()
     val languageStore = remember {
         (context.applicationContext as ZMusicApplication).languageStore
     }
@@ -327,11 +333,55 @@ fun SettingsScreen(
     val wallpaper by wallpaperStore.state.collectAsStateWithLifecycle()
     var glassDraft by remember { mutableStateOf(glassStyle) }
     var confirmGlassLeave by remember { mutableStateOf(false) }
+    var fontScaleDraft by remember { mutableFloatStateOf(fontScale) }
+    var confirmFontScaleLeave by remember { mutableStateOf(false) }
     var showAppreciate by remember { mutableStateOf(false) }
     var appreciateAlipay by remember { mutableStateOf(false) }
     var settingsQuery by remember { mutableStateOf("") }
     var legalKind by remember { mutableStateOf<AboutLegalKind?>(null) }
     val legalVisible = remember { MutableTransitionState(false) }
+    val pendingSettingsPage by PluginSettingsNav.page.collectAsStateWithLifecycle()
+    LaunchedEffect(pendingSettingsPage) {
+        val key = pendingSettingsPage ?: return@LaunchedEffect
+        PluginSettingsNav.consume()
+        when (key) {
+            "platform" -> platformVisible.targetState = true
+            "uapipro" -> uapiProVisible.targetState = true
+            "betterncm" -> betterNcmVisible.targetState = true
+            "ai-models" -> aiVisible.targetState = true
+            "quality" -> qualityVisible.targetState = true
+            "persistent" -> persistentPlaybackVisible.targetState = true
+            "word-lyric" -> wordLyricVisible.targetState = true
+            "long-lyric" -> longLyricVisible.targetState = true
+            "lyric-motion" -> lyricMotionVisible.targetState = true
+            "quick-skip" -> quickSkipVisible.targetState = true
+            "folia" -> foliaVisible.targetState = true
+            "download-accel" -> cacheVisible.targetState = true
+            "realtime-cache" -> realtimeCacheVisible.targetState = true
+            "language" -> languageVisible.targetState = true
+            "appearance" -> appearanceVisible.targetState = true
+            "font-scale" -> fontScaleVisible.targetState = true
+            "glass" -> glassVisible.targetState = true
+            "wallpaper" -> wallpaperVisible.targetState = true
+            "permissions" -> permissionsVisible.targetState = true
+            "privacy" -> privacyVisible.targetState = true
+            "predictive-back" -> predictiveBackVisible.targetState = true
+            "splash" -> splashAccelVisible.targetState = true
+            "landscape" -> landscapeModeVisible.targetState = true
+            "status-bar" -> ignoreStatusBarVisible.targetState = true
+            "playback-chrome" -> playbackChromeVisible.targetState = true
+            "plugin-debug" -> pluginEngineDebugVisible.targetState = true
+            "about" -> aboutVisible.targetState = true
+            "changelog" -> changelogVisible.targetState = true
+            "test-plan" -> testPlanVisible.targetState = true
+            "sponsors" -> sponsorVisible.targetState = true
+            "partners" -> partnersVisible.targetState = true
+            "legal" -> legalVisible.targetState = true
+            "unlock-gray" -> unlockGrayDisclaimerVisible.targetState = true
+            "logout" -> confirmLogout = true
+            "appreciate" -> showAppreciate = true
+        }
+    }
     val reveal = remember { Animatable(0f) }
     LaunchedEffect(Unit) {
         reveal.animateTo(1f, tween(420, easing = FastOutSlowInEasing))
@@ -367,6 +417,23 @@ fun SettingsScreen(
             closeGlassPage()
         }
     }
+    fun fontScaleDirty(): Boolean = !AppFontScale.near(fontScaleDraft, fontScale)
+    fun applyFontScale() {
+        if (!fontScaleDirty()) return
+        themeStore.setFontScale(fontScaleDraft)
+        context.showIslandNotice(t("字体大小已应用"))
+    }
+    fun closeFontScalePage() {
+        confirmFontScaleLeave = false
+        fontScaleVisible.targetState = false
+    }
+    fun requestCloseFontScale() {
+        if (fontScaleDirty()) {
+            confirmFontScaleLeave = true
+        } else {
+            closeFontScalePage()
+        }
+    }
 
     Box(
         modifier
@@ -378,22 +445,30 @@ fun SettingsScreen(
                 onClick = {},
             ),
     ) {
+        PluginSurfaceSlot(
+            id = "route/settings",
+            modifier = Modifier.fillMaxSize(),
+        ) {
         Column(
             Modifier
                 .fillMaxSize()
                 .statusBarsPadding(),
         ) {
-            SettingsTopBar(
-                title = t("设置"),
-                onBack = onBack,
-            )
-            SettingsQueryField(
-                query = settingsQuery,
-                onQueryChange = { settingsQuery = it },
-                modifier = Modifier
-                    .padding(horizontal = 20.dp)
-                    .padding(top = 2.dp, bottom = 6.dp),
-            )
+            PluginSurfaceSlot(id = "component/settings.topbar") {
+                SettingsTopBar(
+                    title = t("设置"),
+                    onBack = onBack,
+                )
+            }
+            PluginSurfaceSlot(id = "component/settings.search") {
+                SettingsQueryField(
+                    query = settingsQuery,
+                    onQueryChange = { settingsQuery = it },
+                    modifier = Modifier
+                        .padding(horizontal = 20.dp)
+                        .padding(top = 2.dp, bottom = 6.dp),
+                )
+            }
             Column(
                 Modifier
                     .weight(1f)
@@ -636,6 +711,20 @@ fun SettingsScreen(
                     )
                     add(
                         SettingsIndexItem(
+                            key = "font-scale",
+                            title = t("字体大小"),
+                            subtitle = fontScaleSettingsSubtitle(fontScale),
+                            icon = ZIcons.FormatSize,
+                            tint = Color(0xFF3D7CFF),
+                            keywords = t("字号 缩放 文字"),
+                            onClick = {
+                                fontScaleDraft = fontScale
+                                fontScaleVisible.targetState = true
+                            },
+                        ),
+                    )
+                    add(
+                        SettingsIndexItem(
                             key = "glass",
                             title = t("液态玻璃样式"),
                             subtitle = glassStyle.settingsSubtitle,
@@ -757,7 +846,7 @@ fun SettingsScreen(
                 } else {
                     pluginSettingRows.map { entry ->
                         SettingsIndexItem(
-                            key = "${entry.pluginId}:${entry.id}",
+                                key = "plugin/${entry.pluginId}/${entry.id}",
                             title = entry.title,
                             subtitle = entry.subtitle?.takeIf { it.isNotBlank() } ?: entry.pluginName,
                             icon = com.kite.zmusic.ui.plugin.pluginUiIcon(entry.icon),
@@ -918,6 +1007,7 @@ fun SettingsScreen(
                 }
             }
         }
+        }
         AiModelSettingsHost(
             listVisible = aiVisible,
             store = aiModelStore,
@@ -926,6 +1016,7 @@ fun SettingsScreen(
         )
         SettingsDrillHost(
             visibleState = uapiProVisible,
+            pageKey = "uapipro",
             landscape = landscape,
             title = t("UApiPro"),
             onBack = { uapiProVisible.targetState = false },
@@ -949,6 +1040,7 @@ fun SettingsScreen(
         }
         SettingsDrillHost(
             visibleState = betterNcmVisible,
+            pageKey = "betterncm",
             landscape = landscape,
             title = t("BetterNCM"),
             onBack = { betterNcmVisible.targetState = false },
@@ -972,6 +1064,7 @@ fun SettingsScreen(
         }
         SettingsDrillHost(
             visibleState = platformVisible,
+            pageKey = "platform",
             landscape = landscape,
             title = t("客户端平台"),
             onBack = { platformVisible.targetState = false },
@@ -998,6 +1091,7 @@ fun SettingsScreen(
         }
         SettingsDrillHost(
             visibleState = qualityVisible,
+            pageKey = "quality",
             landscape = landscape,
             title = t("音源默认质量"),
             onBack = { qualityVisible.targetState = false },
@@ -1016,6 +1110,7 @@ fun SettingsScreen(
         }
         SettingsDrillHost(
             visibleState = persistentPlaybackVisible,
+            pageKey = "persistent",
             landscape = landscape,
             title = t("持续播放"),
             onBack = { persistentPlaybackVisible.targetState = false },
@@ -1033,6 +1128,7 @@ fun SettingsScreen(
         }
         SettingsDrillHost(
             visibleState = foliaVisible,
+            pageKey = "folia",
             landscape = landscape,
             title = t("Folia 支持"),
             onBack = { foliaVisible.targetState = false },
@@ -1048,6 +1144,7 @@ fun SettingsScreen(
         }
         SettingsDrillHost(
             visibleState = wordLyricVisible,
+            pageKey = "word-lyric",
             landscape = landscape,
             title = t("逐字歌词"),
             onBack = { wordLyricVisible.targetState = false },
@@ -1071,6 +1168,7 @@ fun SettingsScreen(
         }
         SettingsDrillHost(
             visibleState = longLyricVisible,
+            pageKey = "long-lyric",
             landscape = landscape,
             title = t("长歌词渲染"),
             onBack = { longLyricVisible.targetState = false },
@@ -1094,6 +1192,7 @@ fun SettingsScreen(
         }
         SettingsDrillHost(
             visibleState = lyricMotionVisible,
+            pageKey = "lyric-motion",
             landscape = landscape,
             title = t("歌词效果"),
             onBack = { lyricMotionVisible.targetState = false },
@@ -1117,6 +1216,7 @@ fun SettingsScreen(
         }
         SettingsDrillHost(
             visibleState = quickSkipVisible,
+            pageKey = "quick-skip",
             landscape = landscape,
             title = t("快速切歌"),
             onBack = { quickSkipVisible.targetState = false },
@@ -1147,6 +1247,7 @@ fun SettingsScreen(
         }
         SettingsDrillHost(
             visibleState = cacheVisible,
+            pageKey = "download-accel",
             landscape = landscape,
             title = t("下载加速"),
             onBack = { cacheVisible.targetState = false },
@@ -1166,6 +1267,7 @@ fun SettingsScreen(
         }
         SettingsDrillHost(
             visibleState = realtimeCacheVisible,
+            pageKey = "realtime-cache",
             landscape = landscape,
             title = t("实时缓存"),
             onBack = { realtimeCacheVisible.targetState = false },
@@ -1203,6 +1305,7 @@ fun SettingsScreen(
         }
         SettingsDrillHost(
             visibleState = glassVisible,
+            pageKey = "glass",
             landscape = landscape,
             title = t("液态玻璃样式"),
             onBack = { requestCloseGlass() },
@@ -1225,6 +1328,7 @@ fun SettingsScreen(
         }
         SettingsDrillHost(
             visibleState = languageVisible,
+            pageKey = "language",
             landscape = landscape,
             title = t("语言"),
             onBack = { languageVisible.targetState = false },
@@ -1244,6 +1348,7 @@ fun SettingsScreen(
         }
         SettingsDrillHost(
             visibleState = appearanceVisible,
+            pageKey = "appearance",
             landscape = landscape,
             title = t("外观"),
             onBack = { appearanceVisible.targetState = false },
@@ -1266,7 +1371,27 @@ fun SettingsScreen(
             )
         }
         SettingsDrillHost(
+            visibleState = fontScaleVisible,
+            pageKey = "font-scale",
+            landscape = landscape,
+            title = t("字体大小"),
+            onBack = { requestCloseFontScale() },
+            backEnabled = !confirmFontScaleLeave,
+            actionLabel = t("应用"),
+            actionEnabled = fontScaleDirty(),
+            onAction = { applyFontScale() },
+        ) {
+            FontScaleSettingsPage(
+                applied = fontScale,
+                draft = fontScaleDraft,
+                onDraft = { fontScaleDraft = it },
+                contentBottomInset = contentBottomInset,
+                modifier = Modifier.fillMaxSize(),
+            )
+        }
+        SettingsDrillHost(
             visibleState = wallpaperVisible,
+            pageKey = "wallpaper",
             landscape = landscape,
             title = t("自定义背景"),
             onBack = { wallpaperVisible.targetState = false },
@@ -1281,6 +1406,7 @@ fun SettingsScreen(
         }
         SettingsDrillHost(
             visibleState = aboutVisible,
+            pageKey = "about",
             landscape = landscape,
             title = t("关于"),
             onBack = {
@@ -1300,6 +1426,7 @@ fun SettingsScreen(
         }
         SettingsDrillHost(
             visibleState = legalVisible,
+            pageKey = "legal",
             landscape = landscape,
             title = legalKind?.let { aboutLegalTitle(it) }.orEmpty(),
             onBack = { legalVisible.targetState = false },
@@ -1316,6 +1443,7 @@ fun SettingsScreen(
         }
         SettingsDrillHost(
             visibleState = changelogVisible,
+            pageKey = "changelog",
             landscape = landscape,
             title = t("更新日志"),
             onBack = { changelogVisible.targetState = false },
@@ -1327,6 +1455,7 @@ fun SettingsScreen(
         }
         SettingsDrillHost(
             visibleState = sponsorVisible,
+            pageKey = "sponsors",
             landscape = landscape,
             title = t("赞助名单"),
             onBack = { sponsorVisible.targetState = false },
@@ -1338,6 +1467,7 @@ fun SettingsScreen(
         }
         SettingsDrillHost(
             visibleState = partnersVisible,
+            pageKey = "partners",
             landscape = landscape,
             title = t("赞助商"),
             onBack = { partnersVisible.targetState = false },
@@ -1349,6 +1479,7 @@ fun SettingsScreen(
         }
         SettingsDrillHost(
             visibleState = permissionsVisible,
+            pageKey = "permissions",
             landscape = landscape,
             title = t("权限"),
             onBack = { closePermissions() },
@@ -1360,6 +1491,7 @@ fun SettingsScreen(
         }
         SettingsDrillHost(
             visibleState = privacyVisible,
+            pageKey = "privacy",
             landscape = landscape,
             title = t("隐私"),
             onBack = {
@@ -1383,6 +1515,7 @@ fun SettingsScreen(
         }
         SettingsDrillHost(
             visibleState = unlockGrayDisclaimerVisible,
+            pageKey = "unlock-gray",
             landscape = landscape,
             title = t("解灰+免VIP"),
             onBack = {
@@ -1418,6 +1551,7 @@ fun SettingsScreen(
         )
         SettingsDrillHost(
             visibleState = predictiveBackVisible,
+            pageKey = "predictive-back",
             landscape = landscape,
             title = t("预测性返回"),
             onBack = { predictiveBackVisible.targetState = false },
@@ -1437,6 +1571,7 @@ fun SettingsScreen(
         }
         SettingsDrillHost(
             visibleState = splashAccelVisible,
+            pageKey = "splash",
             landscape = landscape,
             title = t("加速启动动画"),
             onBack = { splashAccelVisible.targetState = false },
@@ -1456,6 +1591,7 @@ fun SettingsScreen(
         }
         SettingsDrillHost(
             visibleState = landscapeModeVisible,
+            pageKey = "landscape",
             landscape = landscape,
             title = t("横屏模式"),
             onBack = { landscapeModeVisible.targetState = false },
@@ -1490,6 +1626,7 @@ fun SettingsScreen(
         }
         SettingsDrillHost(
             visibleState = ignoreStatusBarVisible,
+            pageKey = "status-bar",
             landscape = landscape,
             title = t("忽略状态栏"),
             onBack = { ignoreStatusBarVisible.targetState = false },
@@ -1509,6 +1646,7 @@ fun SettingsScreen(
         }
         SettingsDrillHost(
             visibleState = playbackChromeVisible,
+            pageKey = "playback-chrome",
             landscape = landscape,
             title = t("播放组件模式"),
             onBack = { playbackChromeVisible.targetState = false },
@@ -1532,6 +1670,7 @@ fun SettingsScreen(
         }
         SettingsDrillHost(
             visibleState = testPlanVisible,
+            pageKey = "test-plan",
             landscape = landscape,
             title = t("参与测试计划"),
             onBack = { testPlanVisible.targetState = false },
@@ -1551,6 +1690,7 @@ fun SettingsScreen(
         }
         SettingsDrillHost(
             visibleState = pluginEngineDebugVisible,
+            pageKey = "plugin-debug",
             landscape = landscape,
             title = t("插件引擎调试"),
             onBack = { pluginEngineDebugVisible.targetState = false },
@@ -1571,6 +1711,7 @@ fun SettingsScreen(
     }
 
     if (editServer) {
+        PluginSurfaceSlot(id = "dialog/settings.server") {
         GlassAlertDialog(
             title = t("音乐服务器"),
             message = t("测试通过后才会保存"),
@@ -1633,8 +1774,10 @@ fun SettingsScreen(
                 }
             },
         )
+        }
     }
     if (editCommunity) {
+        PluginSurfaceSlot(id = "dialog/settings.community-server") {
         GlassAlertDialog(
             title = t("社区服务器"),
             message = t("仅用于社区登录提交，与音乐服务器分开。测试通过后才会保存。"),
@@ -1697,8 +1840,10 @@ fun SettingsScreen(
                 }
             },
         )
+        }
     }
     pendingPlatform?.let { next ->
+        PluginSurfaceSlot(id = "dialog/settings.platform") {
         GlassAlertDialog(
             title = t("切换客户端平台"),
             message = t("应用后将自动重启 ZMusic，以便重新登录%s。", platformLabel(next)),
@@ -1711,8 +1856,10 @@ fun SettingsScreen(
             },
             onDismiss = { pendingPlatform = null },
         )
+        }
     }
     if (confirmLogout) {
+        PluginSurfaceSlot(id = "dialog/settings.logout") {
         GlassAlertDialog(
             title = t("退出登录"),
             message = t("当前账号会退出，播放也会停止。"),
@@ -1724,8 +1871,10 @@ fun SettingsScreen(
             },
             onDismiss = { confirmLogout = false },
         )
+        }
     }
     if (showAppreciate) {
+        PluginSurfaceSlot(id = "dialog/settings.appreciate") {
         GlassAlertDialog(
             title = t("感谢投喂小小萱哦～"),
             message = t("微信或支付宝扫一扫，就像把热乎的奶茶递到小萱手边。不投喂也没关系，你愿意听，他就已经很开心了。"),
@@ -1775,6 +1924,7 @@ fun SettingsScreen(
         )
     }
     if (confirmGlassLeave) {
+        PluginSurfaceSlot(id = "dialog/settings.glass-leave") {
         GlassAlertDialog(
             title = t("保存这次调整？"),
             message = t("还没应用到 Dock、迷你条、弹窗和灵动岛。"),
@@ -1786,7 +1936,24 @@ fun SettingsScreen(
             },
             onDismiss = { closeGlassPage() },
         )
+        }
     }
+    if (confirmFontScaleLeave) {
+        PluginSurfaceSlot(id = "dialog/settings.font-scale-leave") {
+        GlassAlertDialog(
+            title = t("保存这次调整？"),
+            message = t("还没应用到首页、歌单、设置和播放页的文字。"),
+            confirmLabel = t("保存"),
+            cancelLabel = t("忽略"),
+            onConfirm = {
+                applyFontScale()
+                closeFontScalePage()
+            },
+            onDismiss = { closeFontScalePage() },
+        )
+        }
+    }
+}
 }
 
 @Composable
@@ -1824,6 +1991,7 @@ internal fun SettingsDrillHost(
     backEnabled: Boolean = true,
     skipWallpaper: Boolean = false,
     coverZIndex: Float = 4f,
+    pageKey: String? = null,
     content: @Composable () -> Unit,
 ) {
     val backUi = rememberPredictiveBackUi(
@@ -1891,7 +2059,16 @@ internal fun SettingsDrillHost(
                     .weight(1f)
                     .fillMaxWidth(),
             ) {
-                content()
+                if (pageKey == null) {
+                    content()
+                } else {
+                    PluginSurfaceSlot(
+                        id = "settings/page/$pageKey",
+                        modifier = Modifier.fillMaxSize(),
+                    ) {
+                        content()
+                    }
+                }
             }
             }
             }
@@ -2351,20 +2528,22 @@ private fun SettingsIndexedGroup(
                             enter = settingsIndexEnter(),
                             exit = settingsIndexExit(),
                         ) {
-                            Column(Modifier.fillMaxWidth()) {
-                                if (matched.take(index).any { it }) SettingsHairline()
-                                SettingsRow(
-                                    title = item.title,
-                                    subtitle = item.subtitle,
-                                    icon = item.icon,
-                                    tint = item.tint,
-                                    destructive = item.destructive,
-                                    onClick = {
-                                        focusManager.clearFocus(force = true)
-                                        keyboard?.hide()
-                                        item.onClick()
-                                    },
-                                )
+                            PluginSurfaceSlot(id = "settings/row/${item.key}") {
+                                Column(Modifier.fillMaxWidth()) {
+                                    if (matched.take(index).any { it }) SettingsHairline()
+                                    SettingsRow(
+                                        title = item.title,
+                                        subtitle = item.subtitle,
+                                        icon = item.icon,
+                                        tint = item.tint,
+                                        destructive = item.destructive,
+                                        onClick = {
+                                            focusManager.clearFocus(force = true)
+                                            keyboard?.hide()
+                                            item.onClick()
+                                        },
+                                    )
+                                }
                             }
                         }
                     }
@@ -2388,16 +2567,7 @@ private fun SettingsGroup(
             translationY = 14.dp.toPx() * (1f - t)
         },
     ) {
-        Text(
-            text = title,
-            style = TextStyle(
-                color = MainPalette.Secondary,
-                fontSize = 13.sp,
-                fontWeight = FontWeight.SemiBold,
-                letterSpacing = 0.4.sp,
-            ),
-            modifier = Modifier.padding(start = 4.dp, bottom = 8.dp),
-        )
+        SettingsGroupHeading(title)
         Column(
             Modifier
                 .fillMaxWidth()
@@ -2406,6 +2576,45 @@ private fun SettingsGroup(
             content()
         }
     }
+}
+
+@Composable
+private fun SettingsGroupHeading(title: String) {
+    val slot = settingsGroupSlotId(title)
+    if (slot == null) {
+        SettingsGroupHeadingText(title)
+    } else {
+        PluginSurfaceSlot(id = slot) {
+            SettingsGroupHeadingText(title)
+        }
+    }
+}
+
+@Composable
+private fun SettingsGroupHeadingText(title: String) {
+    Text(
+        text = title,
+        style = TextStyle(
+            color = MainPalette.Secondary,
+            fontSize = 13.sp,
+            fontWeight = FontWeight.SemiBold,
+            letterSpacing = 0.4.sp,
+        ),
+        modifier = Modifier.padding(start = 4.dp, bottom = 8.dp),
+    )
+}
+
+private fun settingsGroupSlotId(title: String): String? = when (title) {
+    t("扩展") -> "settings/group/extension"
+    t("连接") -> "settings/group/connection"
+    t("播放") -> "settings/group/playback"
+    t("缓存") -> "settings/group/cache"
+    t("主题") -> "settings/group/theme"
+    t("应用") -> "settings/group/app"
+    t("插件") -> "settings/group/plugin"
+    "ZMusic" -> "settings/group/about"
+    t("账号") -> "settings/group/account"
+    else -> null
 }
 
 @Composable

@@ -140,6 +140,7 @@ import com.kite.zmusic.data.PlaybackChromeMode
 import com.kite.zmusic.ui.player.MiniPlayerBar
 import com.kite.zmusic.ui.player.PlaybackIsland
 import com.kite.zmusic.ui.player.FoliaLandscapePlayer
+import com.kite.zmusic.ui.player.FoliaWebSession
 import com.kite.zmusic.ui.player.foliaPagePackaged
 import com.kite.zmusic.ui.player.NowPlayingScreen
 import com.kite.zmusic.ui.player.LocalPlayerExpand
@@ -154,6 +155,7 @@ import com.kite.zmusic.ui.player.acceptsRestingMiniBar
 import com.kite.zmusic.ui.player.preferCloseMiniBar
 import com.kite.zmusic.ui.plugin.PluginPageChrome
 import com.kite.zmusic.ui.plugin.PluginPageScreen
+import com.kite.zmusic.ui.plugin.PluginSurfaceSlot
 import com.kite.zmusic.ui.notice.showIslandNotice
 import com.kyant.backdrop.Backdrop
 import com.kyant.backdrop.backdrops.layerBackdrop
@@ -363,6 +365,11 @@ fun MainShell(
     val expand = remember {
         PlayerExpandState(scope, initiallyOpen = showFullPlayer)
     }
+    val foliaLandscape by app.foliaSupportStore.enabled.collectAsStateWithLifecycle()
+    val foliaPackaged = remember { foliaPagePackaged(context) }
+    SideEffect {
+        expand.foliaHandoff = landscape && foliaLandscape && foliaPackaged
+    }
     val playerHeld = showFullPlayer || expand.mounted
     LaunchedEffect(playerHeld) {
         app.listenTogether.setPlayerForeground(playerHeld)
@@ -515,6 +522,7 @@ fun MainShell(
         expand.close()
     }
 
+    var pendingPluginDest by remember { mutableStateOf<MainDestination?>(null) }
     SideEffect {
         app.pluginEngine.setNavigator { req ->
             when (req.name) {
@@ -565,6 +573,43 @@ fun MainShell(
                     if (showFullPlayer) closeFullPlayer()
                     overlayStack = emptyList()
                     true
+                }
+                "destination" -> {
+                    val dest = when (req.title.trim().lowercase()) {
+                        "home", "主页" -> MainDestination.Home
+                        "features", "功能" -> MainDestination.Features
+                        "profile", "个人" -> MainDestination.Profile
+                        else -> null
+                    } ?: return@setNavigator false
+                    if (showFullPlayer) closeFullPlayer()
+                    pendingPluginDest = dest
+                    true
+                }
+                "appMode" -> {
+                    val mode = when (req.title.trim().lowercase()) {
+                        "music", "音乐" -> AppMode.Music
+                        "podcast", "播客" -> AppMode.Podcast
+                        "chat", "对话" -> AppMode.Chat
+                        else -> null
+                    } ?: return@setNavigator false
+                    app.appModeStore.set(mode)
+                    true
+                }
+                "settingsPage" -> {
+                    pushOverlay(MainOverlay.Settings)
+                    com.kite.zmusic.plugin.PluginSettingsNav.request(req.title)
+                    true
+                }
+                "overlay" -> {
+                    val key = req.title.trim()
+                    if (key.isEmpty() || key.equals("none", true) || key.equals("null", true)) {
+                        overlayStack = emptyList()
+                        true
+                    } else {
+                        val next = MainOverlay.fromStackKey(key) ?: return@setNavigator false
+                        pushOverlay(next)
+                        true
+                    }
                 }
                 "playlist" -> {
                     pushOverlay(MainOverlay.Playlist(req.id, req.title.ifBlank { req.id.toString() }))
@@ -805,6 +850,13 @@ fun MainShell(
         }
     }
 
+    val pluginDest = pendingPluginDest
+    LaunchedEffect(pluginDest) {
+        val dest = pluginDest ?: return@LaunchedEffect
+        pendingPluginDest = null
+        goTo(dest)
+    }
+
     fun goToProbe() {
         if (!showProbeTab) {
             context.showIslandNotice(t("探针未就绪"))
@@ -974,6 +1026,25 @@ fun MainShell(
     }
     val currentDest = MainPagerDestinations.getOrElse(currentPagerPage) {
         MainDestination.Home
+    }
+    SideEffect {
+        val top = overlayStack.lastOrNull()
+        val route = when {
+            showFullPlayer -> "player"
+            top != null -> top.stackKey()
+            else -> currentDest.name.lowercase()
+        }
+        com.kite.zmusic.plugin.PluginHostData.noteSession(
+            mapOf(
+                "route" to route,
+                "overlay" to top?.stackKey(),
+                "destination" to currentDest.name.lowercase(),
+                "appMode" to app.appModeStore.current().name,
+                "orientation" to if (landscape) "landscape" else "portrait",
+                "foreground" to app.pluginEngine.hostFacts().foreground,
+                "network" to app.pluginEngine.network(),
+            ),
+        )
     }
     val wallpaperStored by app.chromeWallpaperStore.state.collectAsStateWithLifecycle()
     val wallpaper = PluginLookPresent.wallpaper(wallpaperStored)
@@ -1609,11 +1680,13 @@ fun MainShell(
         }
 
         if (expand.mounted && playingTrackId > 0L && !mvActive) {
-            Box(
-                Modifier
+            PluginSurfaceSlot(
+                id = "stage/player",
+                modifier = Modifier
                     .fillMaxSize()
                     .zIndex(130f),
             ) {
+            Box(Modifier.fillMaxSize()) {
                 PlayerExpandHost(
                     expand = expand,
                     stageColor = expand.look?.stageDest ?: TextTheme.PlayerStage,
@@ -1654,6 +1727,7 @@ fun MainShell(
                     expand = expand,
                     playback = playback,
                 )
+            }
             }
         }
 
@@ -1861,6 +1935,10 @@ private fun PlayerExpandFlightSlot(
             st.currentTrack?.let { track -> track to st.playWhenReady }
         }.distinctUntilChanged()
     }.collectAsStateWithLifecycle(null)
+    val tick by remember(playback) {
+        playback.ui.map { it.positionMs to it.durationMs }.distinctUntilChanged()
+    }.collectAsStateWithLifecycle(0L to 0L)
+    if (expand.foliaHandoff) return
     val chrome = flight ?: return
     PlayerExpandFlightLayer(
         expand = expand,
@@ -1868,9 +1946,6 @@ private fun PlayerExpandFlightSlot(
         isPlaying = chrome.second,
         onTogglePlay = { playback.togglePlayPause() },
     )
-    val tick by remember(playback) {
-        playback.ui.map { it.positionMs to it.durationMs }.distinctUntilChanged()
-    }.collectAsStateWithLifecycle(0L to 0L)
     PlayerExpandFlightProgress(
         expand = expand,
         positionMs = tick.first,
@@ -1959,10 +2034,15 @@ private fun FullPlayerSlot(
     val app = context.applicationContext as ZMusicApplication
     val foliaLandscape by app.foliaSupportStore.enabled.collectAsStateWithLifecycle()
     val foliaPackaged = remember { foliaPagePackaged(context) }
+    val foliaSession = remember { FoliaWebSession() }
+    DisposableEffect(foliaLandscape, foliaPackaged) {
+        onDispose { foliaSession.destroy() }
+    }
     val scope = rememberCoroutineScope()
     val expand = LocalPlayerExpand.current
+    var foliaImmersive by remember { mutableStateOf(false) }
     val backUi = rememberPredictiveBackUi(
-        enabled = true,
+        enabled = !foliaImmersive,
         onGestureStart = { expand?.beginScrub() },
         onGestureProgress = { p ->
             expand?.scrub((1f - p).coerceIn(0f, 1f))
@@ -1990,6 +2070,10 @@ private fun FullPlayerSlot(
         }
     }
     if (landscape && foliaLandscape && foliaPackaged) {
+        PluginSurfaceSlot(
+            id = "stage/landscape.folia",
+            modifier = Modifier.fillMaxSize(),
+        ) {
         FoliaLandscapePlayer(
             playback = playback,
             onTogglePlay = { playback.togglePlayPause() },
@@ -2030,8 +2114,11 @@ private fun FullPlayerSlot(
             onSeek = playback::seekTo,
             onPlayIndex = playback::playIndex,
             onDismiss = onDismiss,
+            onImmersiveChange = { foliaImmersive = it },
+            session = foliaSession,
             modifier = Modifier.fillMaxSize(),
         )
+        }
         return@Box
     }
     val st by playback.ui.collectAsStateWithLifecycle()

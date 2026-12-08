@@ -6,7 +6,11 @@ class ArtistRepository(
     private val userClient: NcmUserClient,
     private val authClient: NcmAuthClient,
 ) {
-    suspend fun detail(id: Long, cookie: String): JSONObject = userClient.artistDetail(id, cookie)
+    suspend fun detail(id: Long, cookie: String): JSONObject {
+        val json = userClient.artistDetail(id, cookie)
+        LibraryRawHold.note("artist", json)
+        return json
+    }
 
     suspend fun detailDynamic(id: Long, cookie: String): JSONObject =
         userClient.artistDetailDynamic(id, cookie)

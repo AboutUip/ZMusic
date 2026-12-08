@@ -76,6 +76,7 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.kite.zmusic.ZMusicApplication
+import com.kite.zmusic.ui.plugin.PluginSurfaceSlot
 import com.kite.zmusic.data.AnnualArtist
 import com.kite.zmusic.data.AnnualChapter
 import com.kite.zmusic.data.AnnualHourSlot
@@ -118,8 +119,9 @@ fun AnnualReportScreen(
     val reduceMotion = rememberAnimatorOff()
     val chapters = remember(ui.report) { AnnualReportLogic.chapters(ui.report) }
 
+    PluginSurfaceSlot(id = "route/annual-report", modifier = modifier) {
     Box(
-        modifier
+        Modifier
             .fillMaxSize()
             .background(AnnualTone.Void),
     ) {
@@ -172,6 +174,7 @@ fun AnnualReportScreen(
                 .statusBarsPadding(),
         )
     }
+    }
 }
 
 @Composable
@@ -222,6 +225,10 @@ private fun ReportPager(
         val pageContent: @Composable (Int) -> Unit = { index ->
             val chapter = chapters[index]
             val pageOffset = pager.currentPageOffsetFraction + (pager.currentPage - index)
+            PluginSurfaceSlot(
+                id = "route/annual-report/${chapter.name.lowercase()}",
+                modifier = Modifier.fillMaxSize(),
+            ) {
             ChapterPage(
                 chapter = chapter,
                 ui = ui,
@@ -233,6 +240,7 @@ private fun ReportPager(
                 onPlayTracks = onPlayTracks,
                 onOpenArtist = onOpenArtist,
             )
+            }
         }
         if (landscape) {
             HorizontalPager(

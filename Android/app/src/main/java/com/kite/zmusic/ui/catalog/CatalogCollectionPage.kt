@@ -1,10 +1,12 @@
 package com.kite.zmusic.ui.catalog
 
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.Dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -13,6 +15,7 @@ import com.kite.zmusic.ZMusicApplication
 import com.kite.zmusic.data.SessionRepository
 import com.kite.zmusic.data.TrackRow
 import com.kite.zmusic.ui.icons.ZIcons
+import com.kite.zmusic.ui.plugin.PluginSurfaceSlot
 import com.kite.zmusic.i18n.t
 
 import com.kite.zmusic.ui.main.MainOverlay
@@ -38,6 +41,7 @@ internal fun CatalogCollectionPage(
         )
         LaunchedEffect(Unit) { cachedVm.load() }
         val ui by cachedVm.list.collectAsStateWithLifecycle()
+        PluginSurfaceSlot(id = "route/cached-songs") {
         TrackCollectionScreen(
             state = ui,
             contentBottomInset = contentBottomInset,
@@ -62,6 +66,7 @@ internal fun CatalogCollectionPage(
             removeSelectedConfirmLabel = t("删除"),
             emptyHint = t("还没有符合规范的缓存歌曲。从歌单下载后，会出现在 Download/ZMusic。"),
         )
+        }
         return
     }
     val vm: CatalogViewModel = viewModel(
@@ -94,6 +99,7 @@ internal fun CatalogCollectionPage(
         MainOverlay.Daily -> {
             LaunchedEffect(Unit) { vm.loadDaily() }
             val ui by vm.list.collectAsStateWithLifecycle()
+            PluginSurfaceSlot(id = "route/daily", modifier = Modifier.fillMaxSize()) {
             TrackCollectionScreen(
                 state = ui,
                 contentBottomInset = contentBottomInset,
@@ -111,10 +117,12 @@ internal fun CatalogCollectionPage(
                     onPushOverlay(MainOverlay.Artist(id, name, cover))
                 },
             )
+            }
         }
         MainOverlay.Fm -> {
             LaunchedEffect(Unit) { vm.loadFm() }
             val ui by vm.list.collectAsStateWithLifecycle()
+            PluginSurfaceSlot(id = "route/fm", modifier = Modifier.fillMaxSize()) {
             TrackCollectionScreen(
                 state = ui,
                 contentBottomInset = contentBottomInset,
@@ -135,6 +143,7 @@ internal fun CatalogCollectionPage(
                     onPushOverlay(MainOverlay.Artist(id, name, cover))
                 },
             )
+            }
         }
         MainOverlay.Charts -> {
             LaunchedEffect(Unit) { vm.loadCharts() }
@@ -159,6 +168,7 @@ internal fun CatalogCollectionPage(
                 )
             }
             val ui by vm.list.collectAsStateWithLifecycle()
+            PluginSurfaceSlot(id = "route/playlist", modifier = Modifier.fillMaxSize()) {
             TrackCollectionScreen(
                 state = ui,
                 contentBottomInset = contentBottomInset,
@@ -213,12 +223,14 @@ internal fun CatalogCollectionPage(
                     }
                 },
             )
+            }
         }
         is MainOverlay.ArtistSongs -> {
             LaunchedEffect(overlay.artistId) {
                 vm.loadArtistSongs(overlay.artistId, overlay.name, overlay.coverUrl)
             }
             val ui by vm.list.collectAsStateWithLifecycle()
+            PluginSurfaceSlot(id = "route/artist-songs", modifier = Modifier.fillMaxSize()) {
             TrackCollectionScreen(
                 state = ui,
                 contentBottomInset = contentBottomInset,
@@ -244,10 +256,12 @@ internal fun CatalogCollectionPage(
                     onPushOverlay(MainOverlay.Artist(id, name, cover))
                 },
             )
+            }
         }
         is MainOverlay.Album -> {
             LaunchedEffect(overlay.id) { vm.loadAlbum(overlay.id, overlay.title) }
             val ui by vm.list.collectAsStateWithLifecycle()
+            PluginSurfaceSlot(id = "route/album", modifier = Modifier.fillMaxSize()) {
             TrackCollectionScreen(
                 state = ui,
                 contentBottomInset = contentBottomInset,
@@ -282,6 +296,7 @@ internal fun CatalogCollectionPage(
                     onPushOverlay(MainOverlay.Artist(id, name, cover))
                 },
             )
+            }
         }
     }
 }

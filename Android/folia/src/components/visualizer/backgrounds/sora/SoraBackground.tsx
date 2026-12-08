@@ -138,7 +138,19 @@ const SoraBackground: React.FC<SoraBackgroundProps> = ({ theme, isDaylight, paus
     const programInfo = twgl.createProgramInfo(gl, [VERTEX_SHADER, FRAGMENT_SHADER], (err) => {
       console.error("SoraBackground twgl program error:", err);
     });
-    if (!programInfo) return;
+      const releaseContext = () => {
+        if (typeof gl.getExtension !== 'function' || typeof gl.isContextLost !== 'function') return;
+        const lose = gl.getExtension('WEBGL_lose_context');
+        queueMicrotask(() => {
+          if (canvas.isConnected || gl.isContextLost()) return;
+          lose?.loseContext();
+        });
+      };
+      if (!programInfo) {
+      return () => {
+        releaseContext();
+      };
+    }
     
     // Create an array of particle indices
     const indices = new Float32Array(PARTICLE_COUNT);
@@ -212,6 +224,7 @@ const SoraBackground: React.FC<SoraBackgroundProps> = ({ theme, isDaylight, paus
       if (bufferInfo.attribs && bufferInfo.attribs.a_index && bufferInfo.attribs.a_index.buffer) {
           gl.deleteBuffer(bufferInfo.attribs.a_index.buffer);
       }
+      releaseContext();
     };
   }, []);
 

@@ -114,4 +114,65 @@ sealed class MainOverlay {
         is UserRelations -> if (fans) "user-fans-$userId" else "user-follows-$userId"
         is PluginPage -> "plugin-page-$pluginId-$pageName-$instance"
     }
+
+    companion object {
+        /** 把 `session.overlay` 里记下的栈键还原成叠层。空串表示清掉叠层。 */
+        fun fromStackKey(raw: String): MainOverlay? {
+            val key = raw.trim().lowercase()
+            if (key.isEmpty() || key == "none" || key == "null") return null
+            when (key) {
+                "daily" -> return Daily
+                "fm" -> return Fm
+                "charts" -> return Charts
+                "annual-report" -> return AnnualReport
+                "cached-songs" -> return CachedSongs
+                "recent-play" -> return RecentPlay
+                "recent-play-search" -> return RecentPlaySearch(mvs = false)
+                "recent-play-search-mv" -> return RecentPlaySearch(mvs = true)
+                "cloud-disk", "cloud" -> return CloudDisk
+                "cloud-disk-search" -> return CloudDiskSearch
+                "creative-workshop", "workshop" -> return CreativeWorkshop
+                "hum-recognize" -> return HumRecognize
+                "recognize-results" -> return RecognizeResults
+                "search" -> return Search
+                "settings" -> return Settings
+                "profile-edit" -> return ProfileEdit
+                "liked-artists" -> return LikedArtists
+                "liked-artists-search", "liked-artists-search-artists" ->
+                    return LikedArtistsSearch(users = false)
+                "liked-artists-search-users" -> return LikedArtistsSearch(users = true)
+                "library-collection-albums" -> return LibraryCollectionAll(albums = true)
+                "library-collection-playlists" -> return LibraryCollectionAll(albums = false)
+            }
+            fun tail(prefix: String): Long? =
+                key.removePrefix(prefix).toLongOrNull()?.takeIf { it > 0L }
+            return when {
+                key.startsWith("playlist-search-") ->
+                    tail("playlist-search-")?.let { PlaylistSearch(it, it.toString()) }
+                key.startsWith("playlist-") ->
+                    tail("playlist-")?.let { Playlist(it, it.toString()) }
+                key.startsWith("cloud-match-") ->
+                    tail("cloud-match-")?.let { CloudMatch(it, it.toString()) }
+                key.startsWith("artist-songs-") ->
+                    tail("artist-songs-")?.let { ArtistSongs(it, it.toString()) }
+                key.startsWith("artist-albums-") ->
+                    tail("artist-albums-")?.let { ArtistAlbums(it, it.toString()) }
+                key.startsWith("artist-mvs-") ->
+                    tail("artist-mvs-")?.let { ArtistMvs(it, it.toString()) }
+                key.startsWith("artist-") ->
+                    tail("artist-")?.let { Artist(it, it.toString()) }
+                key.startsWith("album-") ->
+                    tail("album-")?.let { Album(it, it.toString()) }
+                key.startsWith("mv-") ->
+                    tail("mv-")?.let { Mv(it, it.toString()) }
+                key.startsWith("user-fans-") ->
+                    tail("user-fans-")?.let { UserRelations(it, it.toString(), fans = true) }
+                key.startsWith("user-follows-") ->
+                    tail("user-follows-")?.let { UserRelations(it, it.toString(), fans = false) }
+                key.startsWith("user-") ->
+                    tail("user-")?.let { User(it, it.toString()) }
+                else -> null
+            }
+        }
+    }
 }

@@ -3,6 +3,9 @@ package com.kite.zmusic.data
 import android.content.Context
 import android.content.SharedPreferences
 import kotlin.math.roundToInt
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 
 /** 横屏全屏播放页构图。 */
 enum class LandscapePlayerPageType {
@@ -678,6 +681,20 @@ data class PlayerDisplayPrefs(
     val landscapePageType: LandscapePlayerPageType = LandscapePlayerPageType.Focus,
     /** 竖屏播放页样式。横屏偏好文件也会写入该键，但不参与横屏布局。 */
     val portraitPlayerMode: PortraitPlayerMode = PortraitPlayerMode.Classic,
+    /** 梦境歌词字号倍率。不读经典模式的 [fontScale]。 */
+    val dreamLyricScale: Float = 1f,
+    /** 梦境歌词是否带译文。不读经典模式的译文开关。 */
+    val dreamShowTranslation: Boolean = true,
+    /** 梦境点选歌词后自动开播。不读经典模式的自动播放。 */
+    val dreamLyricTapAutoPlay: Boolean = false,
+    /** 梦境封面态是否显示歌手。 */
+    val dreamArtistVisible: Boolean = true,
+    /** 梦境歌名字号倍率，1 为设计稿 17sp。 */
+    val dreamTitleScale: Float = 1f,
+    /** 梦境歌手字号倍率，1 为设计稿 14sp。 */
+    val dreamArtistScale: Float = 1f,
+    /** 梦境播放页常亮。不读经典模式的常亮。 */
+    val dreamKeepScreenOn: Boolean = false,
     /**
      * 横屏动态页：方封、歌名、歌手、专辑整列的水平偏移（dp），负左正右。
      * 专注页黑胶位移不共用这一项。
@@ -963,12 +980,25 @@ data class PlayerDisplayPrefs(
                 DANMAKU_SCALE_MAX,
                 DANMAKU_SCALE_DEFAULT,
             ),
+            dreamLyricScale = dreamLyricScale.finiteCoerceIn(FONT_MIN, FONT_MAX, 1f),
+            dreamTitleScale = dreamTitleScale.finiteCoerceIn(
+                DREAM_TEXT_SCALE_MIN,
+                DREAM_TEXT_SCALE_MAX,
+                1f,
+            ),
+            dreamArtistScale = dreamArtistScale.finiteCoerceIn(
+                DREAM_TEXT_SCALE_MIN,
+                DREAM_TEXT_SCALE_MAX,
+                1f,
+            ),
         )
     }
 
     companion object {
         const val FONT_MIN = 0.75f
         const val FONT_MAX = 1.50f
+        const val DREAM_TEXT_SCALE_MIN = 0.85f
+        const val DREAM_TEXT_SCALE_MAX = 1.35f
         const val LINE_SPACING_MIN = 0f
         const val LINE_SPACING_MAX = 28f
         const val LINE_SPACING_DEFAULT = 10f
@@ -1396,6 +1426,13 @@ class PlayerDisplayPrefsStore(
             portraitPlayerMode = PortraitPlayerMode.fromOrdinal(
                 prefs.safeInt(KEY_PORTRAIT_PLAYER_MODE, PortraitPlayerMode.Classic.ordinal),
             ),
+            dreamLyricScale = prefs.safeFloat(KEY_DREAM_LYRIC_SCALE, 1f),
+            dreamShowTranslation = prefs.safeBoolean(KEY_DREAM_SHOW_TRANSLATION, true),
+            dreamLyricTapAutoPlay = prefs.safeBoolean(KEY_DREAM_LYRIC_TAP_AUTO_PLAY, false),
+            dreamArtistVisible = prefs.safeBoolean(KEY_DREAM_ARTIST_VISIBLE, true),
+            dreamTitleScale = prefs.safeFloat(KEY_DREAM_TITLE_SCALE, 1f),
+            dreamArtistScale = prefs.safeFloat(KEY_DREAM_ARTIST_SCALE, 1f),
+            dreamKeepScreenOn = prefs.safeBoolean(KEY_DREAM_KEEP_SCREEN_ON, false),
             dynamicCoverOffsetXDp = prefs.safeFloat(KEY_DYNAMIC_COVER_OFFSET_X, 0f),
             dynamicLyricOffsetXDp = prefs.safeFloat(KEY_DYNAMIC_LYRIC_OFFSET_X, 0f),
             dynamicCoverGlass = prefs.safeFloat(KEY_DYNAMIC_COVER_GLASS, 1f),
@@ -1533,6 +1570,13 @@ class PlayerDisplayPrefsStore(
                 .putFloat(KEY_DANMAKU_SCALE, v.danmakuScale)
                 .putInt(KEY_LANDSCAPE_PAGE_TYPE, v.landscapePageType.ordinal)
                 .putInt(KEY_PORTRAIT_PLAYER_MODE, v.portraitPlayerMode.ordinal)
+                .putFloat(KEY_DREAM_LYRIC_SCALE, v.dreamLyricScale)
+                .putBoolean(KEY_DREAM_SHOW_TRANSLATION, v.dreamShowTranslation)
+                .putBoolean(KEY_DREAM_LYRIC_TAP_AUTO_PLAY, v.dreamLyricTapAutoPlay)
+                .putBoolean(KEY_DREAM_ARTIST_VISIBLE, v.dreamArtistVisible)
+                .putFloat(KEY_DREAM_TITLE_SCALE, v.dreamTitleScale)
+                .putFloat(KEY_DREAM_ARTIST_SCALE, v.dreamArtistScale)
+                .putBoolean(KEY_DREAM_KEEP_SCREEN_ON, v.dreamKeepScreenOn)
                 .putFloat(KEY_DYNAMIC_COVER_OFFSET_X, v.dynamicCoverOffsetXDp)
                 .putFloat(KEY_DYNAMIC_LYRIC_OFFSET_X, v.dynamicLyricOffsetXDp)
                 .putFloat(KEY_DYNAMIC_COVER_GLASS, v.dynamicCoverGlass)
@@ -1555,6 +1599,7 @@ class PlayerDisplayPrefsStore(
                 .putBoolean(KEY_MOVIE_SPECTRUM_PULSE, v.movieSpectrumPulse)
                 .putBoolean(KEY_MOVIE_UPCOMING_LINES, v.movieUpcomingLines)
                 .apply()
+            changes.value = changes.value + 1
         }
     }
 
@@ -1578,6 +1623,9 @@ class PlayerDisplayPrefsStore(
     }
 
     companion object {
+        private val changes = MutableStateFlow(0)
+        val saved: StateFlow<Int> = changes.asStateFlow()
+
         const val PREFS = "zmusic_player_display"
         /** 竖屏播放页设置（与横屏互不覆盖） */
         const val PREFS_PORTRAIT = "zmusic_player_display_portrait"
@@ -1673,6 +1721,13 @@ class PlayerDisplayPrefsStore(
         private const val KEY_DANMAKU_SCALE = "danmaku_scale"
         private const val KEY_LANDSCAPE_PAGE_TYPE = "landscape_page_type"
         private const val KEY_PORTRAIT_PLAYER_MODE = "portrait_player_mode"
+        private const val KEY_DREAM_LYRIC_SCALE = "dream_lyric_scale"
+        private const val KEY_DREAM_SHOW_TRANSLATION = "dream_show_translation"
+        private const val KEY_DREAM_LYRIC_TAP_AUTO_PLAY = "dream_lyric_tap_auto_play"
+        private const val KEY_DREAM_ARTIST_VISIBLE = "dream_artist_visible"
+        private const val KEY_DREAM_TITLE_SCALE = "dream_title_scale"
+        private const val KEY_DREAM_ARTIST_SCALE = "dream_artist_scale"
+        private const val KEY_DREAM_KEEP_SCREEN_ON = "dream_keep_screen_on"
         private const val KEY_DYNAMIC_COVER_OFFSET_X = "dynamic_cover_offset_x_dp"
         private const val KEY_DYNAMIC_LYRIC_OFFSET_X = "dynamic_lyric_offset_x_dp"
         private const val KEY_DYNAMIC_COVER_GLASS = "dynamic_cover_glass"

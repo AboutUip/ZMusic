@@ -126,21 +126,29 @@ object UrlImageCache {
 
     /** 原图字节：本地地址直读，网络图优先磁盘缓存，没有再下载并写入缓存。 */
     suspend fun loadBytes(context: Context, url: String): ByteArray? = withContext(Dispatchers.IO) {
-        val key = normalizeKey(url) ?: return@withContext null
-        if (isLocalMediaUri(key)) return@withContext readLocalBytes(context, key)
+        loadBytesBlocking(context, url)
+    }
+
+    /**
+     * 给 WebView 拦截线程用的同一份封面字节。键和 [UrlImage]、黑胶预热是同一个磁盘缓存，
+     * 歌曲墙不用再自己下一遍。
+     */
+    fun loadBytesBlocking(context: Context, url: String): ByteArray? {
+        val key = normalizeKey(url) ?: return null
+        if (isLocalMediaUri(key)) return readLocalBytes(context, key)
         val file = diskFile(context, key)
         if (file.isFile && file.length() > 0L) {
             val cached = runCatching { file.readBytes() }.getOrNull()
-            if (cached != null && cached.isNotEmpty()) return@withContext cached
+            if (cached != null && cached.isNotEmpty()) return cached
         }
         val bytes = runCatching {
             client.newCall(imageRequest(key)).execute().use { resp ->
                 if (!resp.isSuccessful) null else resp.body?.bytes()?.takeIf { it.isNotEmpty() }
             }
-        }.getOrNull() ?: return@withContext null
+        }.getOrNull() ?: return null
         runCatching { file.writeBytes(bytes) }
         trimDiskLocked(context.applicationContext)
-        bytes
+        return bytes
     }
 
     private fun trimDiskLocked(context: Context) {

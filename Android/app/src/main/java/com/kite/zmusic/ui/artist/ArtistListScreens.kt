@@ -51,6 +51,7 @@ import com.kite.zmusic.ui.common.UrlImage
 import com.kite.zmusic.ui.common.ZPullRefresh
 import com.kite.zmusic.ui.chrome.chromePage
 import com.kite.zmusic.ui.main.MainPalette
+import com.kite.zmusic.ui.plugin.PluginSurfaceSlot
 import com.kite.zmusic.i18n.t
 
 internal fun artistViewModelKey(artistId: Long) = "artist-$artistId"
@@ -106,8 +107,9 @@ fun ArtistAlbumsScreen(
             vm.loadMoreAlbums()
         }
     }
+    PluginSurfaceSlot(id = "route/artist-albums", modifier = modifier) {
     Column(
-        modifier
+        Modifier
             .fillMaxSize()
             .chromePage()
             .statusBarsPadding(),
@@ -182,6 +184,7 @@ fun ArtistAlbumsScreen(
             }
         }
     }
+    }
 }
 
 @Composable
@@ -214,8 +217,9 @@ fun ArtistMvsScreen(
             vm.loadMoreMvs()
         }
     }
+    PluginSurfaceSlot(id = "route/artist-mvs", modifier = modifier) {
     Column(
-        modifier
+        Modifier
             .fillMaxSize()
             .chromePage()
             .statusBarsPadding(),
@@ -293,6 +297,7 @@ fun ArtistMvsScreen(
             }
         }
     }
+    }
 }
 
 @Composable
@@ -301,8 +306,10 @@ private fun AlbumGridTile(
     onOpen: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    PluginSurfaceSlot(id = "row/album", modifier = modifier) {
+    PluginSurfaceSlot(id = "row/album/artist/${album.id}", modifier = Modifier.fillMaxWidth()) {
     Column(
-        modifier.clickable(
+        Modifier.clickable(
             interactionSource = remember { MutableInteractionSource() },
             indication = null,
             onClick = onOpen,
@@ -340,6 +347,8 @@ private fun AlbumGridTile(
                 style = TextStyle(color = MainPalette.Secondary, fontSize = 10.sp),
             )
         }
+    }
+    }
     }
 }
 

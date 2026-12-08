@@ -46,6 +46,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.kite.zmusic.ui.plugin.PluginSurfaceSlot
 import com.kite.zmusic.data.LyricRoleStyle
 import com.kite.zmusic.data.PlayerDisplayPrefs
 import dev.chrisbanes.haze.HazeState
@@ -156,7 +157,8 @@ fun PortraitLyricStyleEditorOverlay(
     val statusPad = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
     val navPad = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
 
-    Box(modifier.fillMaxSize()) {
+    PluginSurfaceSlot(id = "sheet/player.lyric-style", modifier = modifier.fillMaxSize()) {
+    Box(Modifier.fillMaxSize()) {
         // 全屏遮罩：淡入；点击空白关闭（优雅离场由外层 progress 驱动）
         Box(
             Modifier
@@ -231,9 +233,12 @@ fun PortraitLyricStyleEditorOverlay(
                             .height(HeaderHeight)
                             .padding(horizontal = 6.dp),
                     ) {
+                        PluginSurfaceSlot(
+                            id = "component/player.lyric.back",
+                            modifier = Modifier.align(Alignment.CenterStart),
+                        ) {
                         Box(
                             Modifier
-                                .align(Alignment.CenterStart)
                                 .size(36.dp)
                                 .clip(RoundedCornerShape(10.dp))
                                 .clickable(
@@ -264,6 +269,7 @@ fun PortraitLyricStyleEditorOverlay(
                                 )
                             }
                         }
+                        }
                         Column(
                             Modifier.align(Alignment.Center),
                             horizontalAlignment = Alignment.CenterHorizontally,
@@ -290,11 +296,13 @@ fun PortraitLyricStyleEditorOverlay(
                     }
 
                     // 预览槽：克隆落点（空框）
+                    PluginSurfaceSlot(
+                        id = "component/player.lyric.preview",
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp).height(localPreviewH),
+                    ) {
                     Box(
                         Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 10.dp)
-                            .height(localPreviewH)
+                            .fillMaxSize()
                             .clip(PreviewSlotShape)
                             .background(Color(0x66070B12))
                             .border(
@@ -303,6 +311,7 @@ fun PortraitLyricStyleEditorOverlay(
                                 shape = PreviewSlotShape,
                             ),
                     )
+                    }
 
                     Spacer(Modifier.height(OpsPreviewGap))
 
@@ -361,6 +370,7 @@ fun PortraitLyricStyleEditorOverlay(
             }
         }
     }
+    }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -386,6 +396,7 @@ private fun PortraitLyricLayoutSection(
         PlayerDisplayPrefs.LINE_SPACING_MIN,
         PlayerDisplayPrefs.LINE_SPACING_MAX,
     )
+    PluginSurfaceSlot(id = "component/player.lyric.layout", modifier = Modifier.fillMaxWidth()) {
     Column(
         Modifier
             .fillMaxWidth()
@@ -404,6 +415,7 @@ private fun PortraitLyricLayoutSection(
             ),
         )
         PortraitLayoutSliderRow(
+            surfaceId = "component/player.lyric.played-count",
             title = t("已播放歌词数"),
             valueLabel = played.toString(),
             value = played.toFloat(),
@@ -422,6 +434,7 @@ private fun PortraitLyricLayoutSection(
             },
         )
         PortraitLayoutSliderRow(
+            surfaceId = "component/player.lyric.upcoming-count",
             title = t("未播放歌词数"),
             valueLabel = upcoming.toString(),
             value = upcoming.toFloat(),
@@ -440,6 +453,7 @@ private fun PortraitLyricLayoutSection(
             },
         )
         PortraitLayoutSliderRow(
+            surfaceId = "component/player.lyric.spacing",
             title = t("歌词行间距"),
             valueLabel = String.format("%.0f", spacing),
             value = spacing,
@@ -458,11 +472,13 @@ private fun PortraitLyricLayoutSection(
             ),
         )
     }
+    }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun PortraitLayoutSliderRow(
+    surfaceId: String,
     title: String,
     valueLabel: String,
     value: Float,
@@ -471,6 +487,7 @@ private fun PortraitLayoutSliderRow(
     colors: androidx.compose.material3.SliderColors,
     onValueChange: (Float) -> Unit,
 ) {
+    PluginSurfaceSlot(id = surfaceId, modifier = Modifier.fillMaxWidth()) {
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Row(
             Modifier.fillMaxWidth(),
@@ -504,5 +521,6 @@ private fun PortraitLayoutSliderRow(
             colors = colors,
             modifier = Modifier.fillMaxWidth(),
         )
+    }
     }
 }

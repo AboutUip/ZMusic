@@ -42,6 +42,7 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.kite.zmusic.R
 import com.kite.zmusic.data.ServerConfigRepository
+import com.kite.zmusic.ui.plugin.PluginSurfaceSlot
 import com.kite.zmusic.ui.main.MainLightSystemBars
 import com.kite.zmusic.ui.main.MainPalette
 import com.kite.zmusic.i18n.t
@@ -60,8 +61,9 @@ fun ServerConfigScreen(
     )
 
     MainLightSystemBars()
+    PluginSurfaceSlot(id = "route/server-config", modifier = modifier.fillMaxSize()) {
     Box(
-        modifier
+        Modifier
             .fillMaxSize()
             .background(MainPalette.Page),
     ) {
@@ -184,6 +186,7 @@ fun ServerConfigScreen(
                 )
             }
         }
+    }
     }
 }
 

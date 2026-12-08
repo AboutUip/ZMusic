@@ -1,4 +1,4 @@
-# 设备能力（`Xuan.media` / `Xuan.share` / `Xuan.clipboard`）
+# 设备能力
 
 可选能力（展示用）。建议在清单分别写出 `"media"` / `"share"` / `"clipboard"`。引擎 `0.1.0` 起，未声明也可以调用；仅须已成功注册 `Running`。
 

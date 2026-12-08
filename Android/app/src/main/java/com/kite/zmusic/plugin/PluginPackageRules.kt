@@ -3,6 +3,7 @@ package com.kite.zmusic.plugin
 internal object PluginPackageRules {
     val ALLOWED_EXTENSIONS: Set<String> = setOf(
         "js", "json",
+        "html", "htm", "css",
         "png", "jpg", "jpeg", "webp", "gif", "bmp", "svg",
         "mp3", "flac", "m4a", "aac", "ogg", "opus", "wav",
         "mp4", "webm", "mkv", "mov",

@@ -162,8 +162,7 @@ class PluginUiBridge {
 
     fun setPage(pluginId: String, pluginName: String, title: String, body: String): Boolean {
         val t = title.trim()
-        if (t.isEmpty() || t.length > PluginUiTree.MAX_TITLE) return false
-        if (body.length > PluginUiTree.MAX_LEGACY_BODY) return false
+        if (t.isEmpty()) return false
         val text = PluginUiNode(
             type = "text",
             id = null,
@@ -185,7 +184,6 @@ class PluginUiBridge {
         var ok = false
         _pages.update { cur ->
             val existing = cur[pluginId] ?: emptyMap()
-            if (name !in existing && existing.size >= PluginUiTree.MAX_PAGES) return@update cur
             ok = true
             val nextInner = LinkedHashMap(existing)
             nextInner[name] = PluginPageDef(pluginId, pluginName, name, title, root)
@@ -274,7 +272,7 @@ class PluginUiBridge {
             return true
         }
         val depth = live.count { it.pluginId == pluginId } + unsynced.count { it.pluginId == pluginId }
-        if (depth >= PluginUiTree.MAX_STACK) return false
+        if (depth >= MAX_STACK) return false
         paramsByKey[frameKey(pluginId, name, instance)] = params
         unsynced.add(frame)
         pendingOpen.set(frame)
@@ -325,7 +323,6 @@ class PluginUiBridge {
             val idx = cur.indexOfFirst {
                 it.pluginId == pluginId && it.slot == slot && it.id == spec.id
             }
-            if (idx < 0 && mine.size >= PluginUiTree.MAX_SLOTS) return@update cur
             ok = true
             val entry = PluginSlotEntry(
                 pluginId = pluginId,
@@ -391,7 +388,6 @@ class PluginUiBridge {
             val idx = cur.indexOfFirst {
                 it.pluginId == pluginId && it.surface == surface && it.id == spec.id
             }
-            if (idx < 0 && mine.size >= PluginUiTree.MAX_ACTIONS) return@update cur
             ok = true
             val entry = PluginActionEntry(
                 pluginId = pluginId,
@@ -624,26 +620,25 @@ class PluginUiBridge {
         const val MAX_MESSAGE = 2_000
         const val MAX_BUTTON = 16
         const val MAX_SHEET_ACTIONS = 8
-        const val MAX_STACK = 8
+        const val MAX_STACK = 256
 
         fun parseAlert(raw: Any?): PluginAlertSpec? {
             val map = raw as? Map<*, *> ?: return null
             val title = (map["title"] as? String)?.trim()?.takeIf { it.isNotEmpty() } ?: return null
-            if (title.length > MAX_TITLE) return null
             val message = when (val m = map["message"]) {
                 null -> null
-                is String -> m.takeIf { it.length <= MAX_MESSAGE } ?: return null
+                is String -> m
                 else -> return null
             }
             val confirm = when (val c = map["confirm"]) {
                 null -> t("确定")
-                is String -> c.trim().takeIf { it.isNotEmpty() && it.length <= MAX_BUTTON } ?: return null
+                is String -> c.trim().takeIf { it.isNotEmpty() } ?: return null
                 else -> return null
             }
             val cancel = when (val c = map["cancel"]) {
                 null -> t("取消")
                 false -> null
-                is String -> c.trim().takeIf { it.isNotEmpty() && it.length <= MAX_BUTTON } ?: return null
+                is String -> c.trim().takeIf { it.isNotEmpty() } ?: return null
                 else -> return null
             }
             val destructive = when (val d = map["destructive"]) {
@@ -663,25 +658,20 @@ class PluginUiBridge {
         fun parseSheet(raw: Any?): PluginSheetSpec? {
             val map = raw as? Map<*, *> ?: return null
             val title = (map["title"] as? String)?.trim()?.takeIf { it.isNotEmpty() } ?: return null
-            if (title.length > MAX_TITLE) return null
             val message = when (val m = map["message"]) {
                 null -> null
-                is String -> m.takeIf { it.length <= MAX_MESSAGE } ?: return null
+                is String -> m
                 else -> return null
             }
             val rawActions = map["actions"] as? List<*> ?: return null
-            if (rawActions.isEmpty() || rawActions.size > MAX_SHEET_ACTIONS) return null
+            if (rawActions.isEmpty()) return null
             val seen = HashSet<String>()
             val actions = ArrayList<PluginSheetActionSpec>(rawActions.size)
             for (item in rawActions) {
                 val row = item as? Map<*, *> ?: return null
-                val id = (row["id"] as? String)?.trim()?.takeIf {
-                    it.isNotEmpty() && it.length <= PluginUiTree.MAX_NAME
-                } ?: return null
+                val id = (row["id"] as? String)?.trim()?.takeIf { it.isNotEmpty() } ?: return null
                 if (!seen.add(id)) return null
-                val label = (row["label"] as? String)?.trim()?.takeIf {
-                    it.isNotEmpty() && it.length <= MAX_BUTTON
-                } ?: return null
+                val label = (row["label"] as? String)?.trim()?.takeIf { it.isNotEmpty() } ?: return null
                 val destructive = when (val d = row["destructive"]) {
                     null -> false
                     is Boolean -> d

@@ -136,6 +136,7 @@ import com.kite.zmusic.ui.common.PredictiveBackAxis
 import com.kite.zmusic.ui.common.predictiveBackLayer
 import com.kite.zmusic.ui.common.rememberPredictiveBackUi
 import com.kite.zmusic.ui.main.MainPalette
+import com.kite.zmusic.ui.plugin.PluginSurfaceSlot
 import com.kite.zmusic.ui.main.islandLiquidGlass
 import com.kite.zmusic.ui.main.mainLiquidGlass
 import com.kite.zmusic.ui.main.playerOverlayGlass
@@ -384,6 +385,7 @@ fun MvPlayerScreen(
     }
 
     val mvHaze = remember { HazeState() }
+    PluginSurfaceSlot(id = "route/mv", modifier = rootMod.fillMaxSize()) {
     CompositionLocalProvider(
         LocalChromeHaze provides mvHaze,
         LocalChromeBackdrop provides backdrop,
@@ -424,10 +426,10 @@ fun MvPlayerScreen(
             authorLoading = authorLoading,
             authorTitle = leadArtist?.name?.let { t("%s 的 MV", it) } ?: t("作者的 MV"),
             onArtist = onOpenArtist,
-            modifier = rootMod,
+            modifier = Modifier.fillMaxSize(),
         )
     } else {
-        Column(rootMod.fillMaxSize()) {
+        Column(Modifier.fillMaxSize()) {
             // 状态栏区域留空：透出主壳壁纸/页面底色，与主页一致；视频从状态栏下开始。
             Spacer(
                 Modifier
@@ -507,6 +509,7 @@ fun MvPlayerScreen(
                 }
             },
         )
+    }
     }
 }
 
@@ -2040,13 +2043,15 @@ private fun MvBottomChrome(
     rotation: (@Composable () -> Unit)? = null,
     related: (@Composable () -> Unit)? = null,
 ) {
+    PluginSurfaceSlot(id = "component/mv.transport", modifier = modifier.fillMaxWidth()) {
     Row(
-        modifier
+        Modifier
             .fillMaxWidth()
             .then(if (sitOnNav) Modifier.navigationBarsPadding() else Modifier)
             .padding(horizontal = 10.dp, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
+        PluginSurfaceSlot(id = "component/mv.play") {
         MvChromeIcon(
             onClick = onToggle,
             liquid = liquid,
@@ -2061,11 +2066,12 @@ private fun MvBottomChrome(
                 modifier = Modifier.size(18.dp),
             )
         }
-        Column(
-            Modifier
-                .weight(1f)
-                .padding(horizontal = 8.dp),
+        }
+        PluginSurfaceSlot(
+            id = "component/mv.seek",
+            modifier = Modifier.weight(1f).padding(horizontal = 8.dp),
         ) {
+        Column(Modifier.fillMaxWidth()) {
             MvScrubber(
                 positionMs = pos,
                 durationMs = duration,
@@ -2079,12 +2085,16 @@ private fun MvBottomChrome(
                 Text(formatMs(duration), color = Color.White.copy(alpha = 0.88f), fontSize = 10.sp)
             }
         }
+        }
+        PluginSurfaceSlot(id = "component/mv.speed") {
         MvTextChip(
             text = if (ui.speed == 1f) t("倍速") else "${trimSpeed(ui.speed)}x",
             liquid = liquid,
             backdrop = backdrop,
             onClick = onSpeed,
         )
+        }
+        PluginSurfaceSlot(id = "component/mv.mode") {
         PlaybackModeControl(
             mode = ui.playbackMode,
             onClick = onCycleMode,
@@ -2092,12 +2102,14 @@ private fun MvBottomChrome(
             tint = Color.White,
             glyphFraction = 0.68f,
         )
+        }
         if (rotation != null) {
             Box(Modifier.padding(start = 2.dp)) { rotation() }
         }
         if (related != null) {
             Box(Modifier.padding(start = 2.dp)) { related() }
         }
+    }
     }
 }
 

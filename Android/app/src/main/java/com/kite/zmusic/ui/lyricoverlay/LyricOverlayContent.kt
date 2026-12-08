@@ -62,6 +62,7 @@ import com.kite.zmusic.data.PlayerDisplayPrefsStore
 import com.kite.zmusic.data.sanitizedForDisplay
 import com.kite.zmusic.playback.PlaybackUiState
 import com.kite.zmusic.plugin.PluginStylePresent
+import com.kite.zmusic.ui.plugin.PluginSurfaceSlot
 import com.kite.zmusic.ui.icons.ZIcons
 import com.kite.zmusic.ui.player.lyricActiveIndex
 import kotlin.math.roundToInt
@@ -177,8 +178,9 @@ fun LyricOverlayContent(
     )
     val closeBtn = if (compact) 26.dp else 28.dp
     val closeIcon = if (compact) 15.dp else 16.dp
+    PluginSurfaceSlot(id = "window/lyric-overlay", modifier = widthMod) {
     Box(
-        modifier = widthMod
+        Modifier
             .clip(shape)
             .background(windowBg),
     ) {
@@ -259,6 +261,7 @@ fun LyricOverlayContent(
                     .padding(2.dp),
             )
         }
+    }
     }
 }
 

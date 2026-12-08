@@ -198,6 +198,7 @@ class ZMusicApplication : Application() {
         container.appUpdateCoordinator.start()
         val offline = container.networkMode.state.value.phase == NetworkPhase.Offline
         container.pluginEngine.setHostFacts(currentPluginHostFacts())
+        com.kite.zmusic.plugin.PluginHostData.install(this)
         container.pluginEngine.start(offline = offline)
         appScope.launch {
             var first = true
@@ -245,9 +246,22 @@ class ZMusicApplication : Application() {
                 playbackBridge.ui,
                 likedPlaylistRepository.snapshot,
                 likedPlaylistRepository.likeStatus,
-            ) { ui, _, _ ->
+                playbackBridge.sleepTimer,
+                audioQualityStore.quality,
+                playbackBridge.pluginMeterTicks,
+            ) { values ->
+                val ui = values[0] as com.kite.zmusic.playback.PlaybackUiState
                 val liked = ui.currentTrack?.let { likedPlaylistRepository.isLiked(it.id) }
-                PluginPlaybackSnapshot.from(ui, liked)
+                val sleep = values[3] as com.kite.zmusic.playback.SleepTimerUi
+                val quality = values[4] as com.kite.zmusic.data.AudioQuality
+                PluginPlaybackSnapshot.from(
+                    ui = ui,
+                    liked = liked,
+                    volume = playbackBridge.userVolume(),
+                    rate = playbackBridge.pluginPlaybackRate(),
+                    quality = quality.level,
+                    sleep = sleep,
+                )
             }.collect { snap ->
                 container.pluginEngine.setPlaybackSnapshot(snap)
             }
@@ -257,6 +271,10 @@ class ZMusicApplication : Application() {
     override fun onConfigurationChanged(newConfig: Configuration) {
         super.onConfigurationChanged(newConfig)
         container.pluginEngine.setHostFacts(currentPluginHostFacts())
+        val landscape = newConfig.orientation == Configuration.ORIENTATION_LANDSCAPE
+        com.kite.zmusic.plugin.PluginHostData.noteSession(
+            mapOf("orientation" to if (landscape) "landscape" else "portrait"),
+        )
     }
 
     private fun currentPluginHostFacts(): PluginHostFacts {

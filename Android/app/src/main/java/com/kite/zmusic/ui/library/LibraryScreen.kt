@@ -117,6 +117,8 @@ import com.kite.zmusic.data.SessionRepository
 import com.kite.zmusic.data.UserProfileBrief
 import com.kite.zmusic.data.VipKind
 import com.kite.zmusic.ui.main.MainOverlay
+import com.kite.zmusic.ui.plugin.PluginSurfaceSlot
+import com.kite.zmusic.ui.plugin.withPluginLibrary
 import com.kite.zmusic.ui.chrome.LocalChromeWallpaperPainted
 import com.kite.zmusic.ui.chrome.chromePage
 import com.kite.zmusic.ui.common.GlassActionSheet
@@ -336,20 +338,25 @@ private fun LibraryHomeLandscape(
                             .requiredHeight(viewportH)
                             .align(Alignment.TopCenter),
                     )
-                    ProfileLandscapeBanner(
-                        profile = ui.profile,
-                        loading = ui.loading && ui.profile == null,
-                        hasPhoto = hasPhoto,
-                        spaceProgress = spaceProgress,
-                        onEnterSpace = { pullState.open() },
-                        onOpenFollows = onOpenLikedArtists,
-                        onOpenFans = onOpenFans,
-                        onAvatarPositioned = onAvatarPositioned,
+                    PluginSurfaceSlot(
+                        id = "component/library.identity",
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(bannerH)
                             .align(Alignment.TopStart),
-                    )
+                    ) {
+                        ProfileLandscapeBanner(
+                            profile = ui.profile,
+                            loading = ui.loading && ui.profile == null,
+                            hasPhoto = hasPhoto,
+                            spaceProgress = spaceProgress,
+                            onEnterSpace = { pullState.open() },
+                            onOpenFollows = onOpenLikedArtists,
+                            onOpenFans = onOpenFans,
+                            onAvatarPositioned = onAvatarPositioned,
+                            modifier = Modifier.fillMaxSize(),
+                        )
+                    }
                 }
             }
             item(key = "profile-sheet") {
@@ -374,7 +381,12 @@ private fun LibraryHomeLandscape(
                         LibraryErrorText(err)
                     }
                     if (ui.isGuest) {
-                        LibraryGuestBanner()
+                        PluginSurfaceSlot(
+                            id = "component/library.guest",
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            LibraryGuestBanner()
+                        }
                     }
                         LibraryPlaylistBody(
                             playlists = ui.playlists,
@@ -394,6 +406,7 @@ private fun LibraryHomeLandscape(
                             recentPlaylistIds = recentPlaylistIds,
                             recentAlbumIds = recentAlbumIds,
                             unavailable = ui.unavailable,
+                            sectionGap = 12.dp,
                         )
                 }
             }
@@ -548,7 +561,8 @@ fun LibraryScreen(
             app.libraryHomeRepository,
         ),
     )
-    val ui by vm.ui.collectAsStateWithLifecycle()
+    val source by vm.ui.collectAsStateWithLifecycle()
+    val ui = source.withPluginLibrary()
     val padH = mainContentPadH(isLandscape)
     val scope = rememberCoroutineScope()
     val density = LocalDensity.current
@@ -657,7 +671,11 @@ fun LibraryScreen(
         avatarStartSize = size
     }
 
-    Box(modifier.fillMaxSize()) {
+    PluginSurfaceSlot(
+        id = "route/profile",
+        modifier = modifier.fillMaxSize(),
+    ) {
+    Box(Modifier.fillMaxSize()) {
         if (isLandscape) {
             LibraryHomeLandscape(
                 ui = ui,
@@ -719,6 +737,10 @@ fun LibraryScreen(
                     .graphicsLayer { alpha = moreAlpha },
             )
         }
+        PluginSurfaceSlot(
+            id = "component/library.space",
+            modifier = Modifier.fillMaxSize(),
+        ) {
         UserSpaceOverlay(
             progress = spaceProgress,
             profile = ui.profile,
@@ -748,6 +770,7 @@ fun LibraryScreen(
             },
             modifier = Modifier.fillMaxSize(),
         )
+        }
         morePlaylist?.let { pl ->
             GlassActionSheet(
                 title = pl.name,
@@ -796,6 +819,7 @@ fun LibraryScreen(
             )
         }
         if (createOpen) {
+            PluginSurfaceSlot(id = "dialog/library.create-playlist") {
             GlassAlertDialog(
                 title = t("新建歌单"),
                 confirmLabel = t("创建"),
@@ -823,8 +847,10 @@ fun LibraryScreen(
                     )
                 },
             )
+            }
         }
         renameTarget?.let { pl ->
+            PluginSurfaceSlot(id = "dialog/library.rename-playlist") {
             GlassAlertDialog(
                 title = t("重命名歌单"),
                 confirmLabel = t("保存"),
@@ -855,8 +881,10 @@ fun LibraryScreen(
                     )
                 },
             )
+            }
         }
         confirmDelete?.let { pl ->
+            PluginSurfaceSlot(id = "dialog/library.delete-playlist") {
             GlassAlertDialog(
                 title = t("删除歌单？"),
                 message = t("「%s」会被删除，歌曲文件不会动。", pl.name),
@@ -873,8 +901,10 @@ fun LibraryScreen(
                 },
                 onDismiss = { confirmDelete = null },
             )
+            }
         }
         confirmUnsub?.let { pl ->
+            PluginSurfaceSlot(id = "dialog/library.uncollect") {
             GlassAlertDialog(
                 title = t("取消收藏？"),
                 message = t("不再收藏「%s」。", pl.name),
@@ -891,7 +921,9 @@ fun LibraryScreen(
                 },
                 onDismiss = { confirmUnsub = null },
             )
+            }
         }
+    }
     }
 }
 
@@ -998,31 +1030,36 @@ private fun LibraryHomePortrait(
                                 },
                             ),
                     )
-                    ProfileIdentity(
-                        profile = ui.profile,
-                        loading = ui.loading && ui.profile == null,
-                        onPhoto = hasPhoto,
-                        fade = identityAlpha,
-                        spaceProgress = p,
-                        hideAvatar = spaceProgress > SpaceAvatarHandoffProgress,
-                        showSpaceHint = false,
-                        onOpenFollows = onOpenLikedArtists,
-                        onOpenFans = onOpenFans,
-                        avatarModifier = Modifier.onGloballyPositioned { coords ->
-                            if (spaceProgress <= SpaceAvatarHandoffProgress) {
-                                onAvatarPositioned(
-                                    coords.positionInWindow(),
-                                    coords.size.width.toFloat(),
-                                )
-                            }
-                        },
+                    PluginSurfaceSlot(
+                        id = "component/library.identity",
                         modifier = Modifier
                             .align(Alignment.TopCenter)
                             .fillMaxWidth()
                             .height(heroHeight - overlap)
                             .statusBarsPadding()
                             .padding(horizontal = padH),
-                    )
+                    ) {
+                        ProfileIdentity(
+                            profile = ui.profile,
+                            loading = ui.loading && ui.profile == null,
+                            onPhoto = hasPhoto,
+                            fade = identityAlpha,
+                            spaceProgress = p,
+                            hideAvatar = spaceProgress > SpaceAvatarHandoffProgress,
+                            showSpaceHint = false,
+                            onOpenFollows = onOpenLikedArtists,
+                            onOpenFans = onOpenFans,
+                            avatarModifier = Modifier.onGloballyPositioned { coords ->
+                                if (spaceProgress <= SpaceAvatarHandoffProgress) {
+                                    onAvatarPositioned(
+                                        coords.positionInWindow(),
+                                        coords.size.width.toFloat(),
+                                    )
+                                }
+                            },
+                            modifier = Modifier.fillMaxSize(),
+                        )
+                    }
                     if (atTop && p < 0.12f) {
                         ProfileSpaceHint(
                             onPhoto = hasPhoto,
@@ -1063,8 +1100,15 @@ private fun LibraryHomePortrait(
                             Spacer(Modifier.height(8.dp))
                         }
                         if (ui.isGuest) {
-                            LibraryGuestBanner()
-                            Spacer(Modifier.height(8.dp))
+                            PluginSurfaceSlot(
+                                id = "component/library.guest",
+                                modifier = Modifier.fillMaxWidth(),
+                            ) {
+                                Column(Modifier.fillMaxWidth()) {
+                                    LibraryGuestBanner()
+                                    Spacer(Modifier.height(8.dp))
+                                }
+                            }
                         }
                         LibraryPlaylistBody(
                             playlists = ui.playlists,
@@ -1699,6 +1743,7 @@ private fun LibraryPlaylistBody(
     recentPlaylistIds: List<Long>,
     recentAlbumIds: List<Long>,
     unavailable: List<String> = emptyList(),
+    sectionGap: Dp = 0.dp,
 ) {
     val liked = playlists.filter { it.isHeartPlaylist && it.isOwned }
     val created = playlists.filter { it.isOwned && !it.isHeartPlaylist }
@@ -1727,26 +1772,46 @@ private fun LibraryPlaylistBody(
     val canMore = if (showingAlbums) albumCanMore else playlistCanMore
 
     if (!hideLiked) {
-    PlaylistSectionColumn(
-        region = PluginCollections.LIBRARY_LIKED,
-        title = t("我喜欢的音乐"),
-        playlists = liked,
-        emptyText = t("还没有喜欢的音乐"),
-        onOpenPlaylist = onOpenPlaylist,
-        onMorePlaylist = onMorePlaylist,
-    )
+        PluginSurfaceSlot(
+            id = "component/library.liked",
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            Column(
+                Modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(sectionGap),
+            ) {
+                PlaylistSectionColumn(
+                    region = PluginCollections.LIBRARY_LIKED,
+                    title = t("我喜欢的音乐"),
+                    playlists = liked,
+                    emptyText = t("还没有喜欢的音乐"),
+                    onOpenPlaylist = onOpenPlaylist,
+                    onMorePlaylist = onMorePlaylist,
+                )
+            }
+        }
     }
     if (!hideCreated) {
-    PlaylistSectionColumn(
-        region = PluginCollections.LIBRARY_CREATED,
-        title = t("创建的歌单"),
-        playlists = created,
-        emptyText = t("还没有创建的歌单"),
-        onOpenPlaylist = onOpenPlaylist,
-        onMorePlaylist = onMorePlaylist,
-        onCreate = onCreatePlaylist,
-        showCount = true,
-    )
+        PluginSurfaceSlot(
+            id = "component/library.created",
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            Column(
+                Modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(sectionGap),
+            ) {
+                PlaylistSectionColumn(
+                    region = PluginCollections.LIBRARY_CREATED,
+                    title = t("创建的歌单"),
+                    playlists = created,
+                    emptyText = t("还没有创建的歌单"),
+                    onOpenPlaylist = onOpenPlaylist,
+                    onMorePlaylist = onMorePlaylist,
+                    onCreate = onCreatePlaylist,
+                    showCount = true,
+                )
+            }
+        }
     }
     if (!hideCollection) {
     CollectionShelfTitle(
@@ -1765,12 +1830,17 @@ private fun LibraryPlaylistBody(
         pager = pager,
         onSettled = onCollectionKind,
         playlist = {
+            PluginSurfaceSlot(
+                id = "component/library.collected-playlists",
+                modifier = Modifier.fillMaxWidth(),
+            ) {
             if (collected.isEmpty()) {
                 LibrarySectionEmpty(t("还没有收藏的歌单"))
             } else {
                 Column {
                     LibraryCollectionItems(
                         region = PluginCollections.LIBRARY_COLLECTED_PLAYLISTS,
+                        surfaceId = "row/playlist",
                         entries = playlistPreview.map { pl ->
                             LibraryCollectionEntry(
                                 title = pl.name,
@@ -1778,6 +1848,7 @@ private fun LibraryPlaylistBody(
                                 coverUrl = pl.resolvedCoverUrl(),
                                 onOpen = { onOpenPlaylist(pl) },
                                 onMore = { onMorePlaylist(pl) },
+                                instanceId = "row/playlist/library/${pl.id}",
                             )
                         },
                     )
@@ -1788,8 +1859,13 @@ private fun LibraryPlaylistBody(
                     }
                 }
             }
+            }
         },
         album = {
+            PluginSurfaceSlot(
+                id = "component/library.collected-albums",
+                modifier = Modifier.fillMaxWidth(),
+            ) {
             CollectedAlbumPane(
                 albums = albumPreview,
                 loading = albumsLoading,
@@ -1799,6 +1875,7 @@ private fun LibraryPlaylistBody(
                 onOpen = onOpenAlbum,
                 onViewMore = { onViewMoreCollection(true) },
             )
+            }
         },
     )
     }
@@ -2120,6 +2197,7 @@ private fun CollectedAlbumPane(
             Column {
                 LibraryCollectionItems(
                     region = PluginCollections.LIBRARY_COLLECTED_ALBUMS,
+                    surfaceId = "row/album",
                     entries = albums.map { album ->
                         val sub = buildList {
                             album.yearLabel?.let { add(it) }
@@ -2130,6 +2208,7 @@ private fun CollectedAlbumPane(
                             subtitle = sub,
                             coverUrl = album.coverUrl,
                             onOpen = { onOpen(album) },
+                            instanceId = "row/album/library/${album.id}",
                         )
                     },
                 )
@@ -2181,6 +2260,7 @@ private fun PlaylistSectionColumn(
     } else {
         LibraryCollectionItems(
             region = region,
+            surfaceId = "row/playlist",
             entries = playlists.map { pl ->
                 LibraryCollectionEntry(
                     title = pl.name,
@@ -2188,6 +2268,7 @@ private fun PlaylistSectionColumn(
                     coverUrl = pl.resolvedCoverUrl(),
                     onOpen = { onOpenPlaylist(pl) },
                     onMore = if (pl.isHeartPlaylist) null else ({ onMorePlaylist(pl) }),
+                    instanceId = "row/playlist/library/${pl.id}",
                 )
             },
         )

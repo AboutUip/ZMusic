@@ -71,6 +71,10 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.kite.zmusic.ZMusicApplication
+import com.kite.zmusic.listen.ListenChatMsg
+import com.kite.zmusic.plugin.PluginHostRuntime
+import com.kite.zmusic.plugin.PluginLoft
+import com.kite.zmusic.ui.plugin.PluginSurfaceSlot
 import com.kite.zmusic.i18n.t
 import com.kite.zmusic.listen.ListenChatReplyQuote
 import com.kite.zmusic.listen.ListenSticker
@@ -113,15 +117,25 @@ internal fun LoftChatFloor(
     val app = context.applicationContext as ZMusicApplication
     val session by app.workshopAuthStore.session.collectAsStateWithLifecycle()
     val login = rememberCommunityLoginOpener()
+    val closeNow by rememberUpdatedState(onClose)
+    LaunchedEffect(Unit) {
+        PluginLoft.action.collect { action ->
+            if (action == null) return@collect
+            if (action == "close") closeNow()
+            PluginLoft.consume()
+        }
+    }
+    PluginSurfaceSlot(id = "route/home-loft", modifier = modifier.fillMaxSize()) {
     if (session == null) {
         LoftLoginGate(
             onLogin = { login.openLogin() },
             onClose = onClose,
-            modifier = modifier,
+            modifier = Modifier.fillMaxSize(),
         )
-        return
+    } else {
+        LoftChatPane(onClose = onClose, modifier = Modifier.fillMaxSize())
     }
-    LoftChatPane(onClose = onClose, modifier = modifier)
+    }
 }
 
 @Composable
@@ -130,8 +144,9 @@ private fun LoftLoginGate(
     onClose: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    PluginSurfaceSlot(id = "component/home.loft.gate", modifier = modifier.fillMaxSize()) {
     Column(
-        modifier
+        Modifier
             .fillMaxSize()
             .swipeUpToClose(onClose)
             .windowInsetsPadding(WindowInsets.statusBars)
@@ -153,6 +168,7 @@ private fun LoftLoginGate(
             fontSize = 14.sp,
         )
         Spacer(Modifier.height(22.dp))
+        PluginSurfaceSlot(id = "component/home.loft.login") {
         Box(
             Modifier
                 .clip(RoundedCornerShape(999.dp))
@@ -167,8 +183,10 @@ private fun LoftLoginGate(
         ) {
             Text(text = t("授权登录"), color = androidx.compose.ui.graphics.Color.White, fontWeight = FontWeight.SemiBold)
         }
+        }
         Spacer(Modifier.height(18.dp))
         Text(text = t("上滑回到一楼"), color = MainPalette.Hint, fontSize = 13.sp)
+    }
     }
 }
 
@@ -322,7 +340,9 @@ private fun LoftChatPane(
             }
         }
     }
-    val tailKey = messages.lastOrNull()?.rowKey
+    PluginHostRuntime.revision()
+    val shownMessages = loftShownMessages(messages)
+    val tailKey = shownMessages.lastOrNull()?.rowKey
     LaunchedEffect(listState) {
         snapshotFlow {
             listState.isScrollInProgress to
@@ -333,7 +353,7 @@ private fun LoftChatPane(
         }
     }
     LaunchedEffect(tailKey) {
-        val tail = messages.lastOrNull() ?: return@LaunchedEffect
+        val tail = shownMessages.lastOrNull() ?: return@LaunchedEffect
         if (followBottom || tail.rowKey < 0L) listState.animateScrollToItem(0)
     }
     LaunchedEffect(listState, messages.size) {
@@ -384,6 +404,7 @@ private fun LoftChatPane(
             .windowInsetsPadding(WindowInsets.navigationBars)
             .padding(horizontal = 16.dp),
     ) {
+        PluginSurfaceSlot(id = "component/home.loft.header", modifier = Modifier.fillMaxWidth()) {
         Column(
             Modifier
                 .fillMaxWidth()
@@ -402,7 +423,12 @@ private fun LoftChatPane(
                 fontSize = 13.sp,
             )
         }
-        Box(Modifier.weight(1f).fillMaxWidth()) {
+        }
+        PluginSurfaceSlot(
+            id = "component/home.loft.messages",
+            modifier = Modifier.weight(1f).fillMaxWidth(),
+        ) {
+        Box(Modifier.fillMaxSize()) {
             LazyColumn(
                 state = listState,
                 modifier = Modifier
@@ -412,9 +438,10 @@ private fun LoftChatPane(
                 contentPadding = PaddingValues(vertical = 8.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-                items(messages.asReversed(), key = { it.rowKey }) { msg ->
-                    Box(
-                        Modifier
+                items(shownMessages.asReversed(), key = { it.rowKey }) { msg ->
+                    PluginSurfaceSlot(
+                        id = "row/loft-message",
+                        modifier = Modifier
                             .fillMaxWidth()
                             .animateItem(
                                 fadeInSpec = tween(180),
@@ -422,6 +449,7 @@ private fun LoftChatPane(
                                 fadeOutSpec = tween(120),
                             ),
                     ) {
+                    Box(Modifier.fillMaxWidth()) {
                     ChatRow(
                         msg = msg,
                         self = msg.id < 0L || listenChatUidEquals(msg.uid, selfUid),
@@ -460,9 +488,10 @@ private fun LoftChatPane(
                         onSaveSticker = { saveSticker(it) },
                     )
                     }
+                    }
                 }
             }
-            if (messages.isEmpty()) {
+            if (shownMessages.isEmpty()) {
                 Box(
                     Modifier.fillMaxSize().swipeUpToClose { closeRef.value() },
                     contentAlignment = Alignment.Center,
@@ -471,6 +500,7 @@ private fun LoftChatPane(
                 }
             }
         }
+        }
         AnimatedVisibility(
             visible = replyTo != null,
             enter = fadeIn(tween(140)) + expandVertically(expandFrom = Alignment.Bottom),
@@ -478,9 +508,12 @@ private fun LoftChatPane(
         ) {
             val quote = replyTo
             if (quote != null) {
+                PluginSurfaceSlot(id = "component/home.loft.reply", modifier = Modifier.fillMaxWidth()) {
                 ChatComposerReplyBar(quote = quote, onClear = { replyTo = null })
+                }
             }
         }
+        PluginSurfaceSlot(id = "component/home.loft.composer", modifier = Modifier.fillMaxWidth()) {
         ChatComposerBar(
             draft = draft,
             emojiOpen = emojiOpen,
@@ -510,6 +543,7 @@ private fun LoftChatPane(
                 }
             },
         )
+        }
         if (slotPx > 1f) {
             Box(
                 Modifier
@@ -518,6 +552,7 @@ private fun LoftChatPane(
                     .clipToBounds(),
             ) {
                 if (emojiOpen || panelPx > 1f) {
+                    PluginSurfaceSlot(id = "component/home.loft.emoji", modifier = Modifier.fillMaxSize()) {
                     ChatEmojiPanel(
                         recent = recentEmoji,
                         stickers = stickers,
@@ -543,9 +578,27 @@ private fun LoftChatPane(
                         deletingStickerId = deletingStickerId,
                         modifier = Modifier.fillMaxSize(),
                     )
+                    }
                 }
             }
         }
+    }
+}
+
+private fun loftShownMessages(live: List<ListenChatMsg>): List<ListenChatMsg> {
+    val override = PluginHostRuntime.override("loft.messages") as? List<*> ?: return live
+    return override.mapNotNull { row ->
+        val map = row as? Map<*, *> ?: return@mapNotNull null
+        val id = (map["id"] as? Number)?.toLong() ?: return@mapNotNull null
+        ListenChatMsg(
+            id = id,
+            uid = map["uid"]?.toString().orEmpty(),
+            nickname = map["nickname"]?.toString().orEmpty(),
+            avatarUrl = map["avatarUrl"]?.toString().orEmpty(),
+            text = map["text"]?.toString().orEmpty(),
+            at = (map["at"] as? Number)?.toLong() ?: 0L,
+            rowKey = (map["rowKey"] as? Number)?.toLong() ?: id,
+        )
     }
 }
 

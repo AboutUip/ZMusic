@@ -45,6 +45,7 @@ import androidx.compose.material.icons.rounded.DragHandle
 import androidx.compose.material.icons.rounded.EmojiEvents
 import androidx.compose.material.icons.rounded.Extension
 import androidx.compose.material.icons.rounded.Folder
+import androidx.compose.material.icons.rounded.FormatSize
 import androidx.compose.material.icons.rounded.Fullscreen
 import androidx.compose.material.icons.rounded.FullscreenExit
 import androidx.compose.material.icons.rounded.GetApp
@@ -204,6 +205,7 @@ object ZIcons {
     val Sponsor: ImageVector get() = Icons.Rounded.VolunteerActivism
     val HideImage: ImageVector get() = Icons.Rounded.HideImage
     val RelatedMv: ImageVector get() = Icons.Rounded.VideoLibrary
+    val FormatSize: ImageVector get() = Icons.Rounded.FormatSize
     val Fullscreen: ImageVector get() = Icons.Rounded.Fullscreen
     val FullscreenExit: ImageVector get() = Icons.Rounded.FullscreenExit
     val Extension: ImageVector get() = Icons.Rounded.Extension

@@ -1,6 +1,7 @@
 package com.kite.zmusic.ui.settings
 
 import android.app.Activity
+import com.kite.zmusic.ui.plugin.PluginSurfaceSlot
 import android.content.ActivityNotFoundException
 import android.content.ClipData
 import android.content.Intent
@@ -59,16 +60,19 @@ internal fun DebugLogPage(
     val scope = rememberCoroutineScope()
     var last by remember { mutableStateOf(LogCollectController.lastFile(context)) }
     if (viewing && last != null) {
+        PluginSurfaceSlot(id = "route/debug-log", modifier = modifier.fillMaxSize()) {
         LogViewer(
             file = last!!,
             contentBottomInset = contentBottomInset,
             onBack = { onViewingChange(false) },
-            modifier = modifier,
+            modifier = Modifier.fillMaxSize(),
         )
+        }
         return
     }
+    PluginSurfaceSlot(id = "route/debug-log", modifier = modifier.fillMaxSize()) {
     Column(
-        modifier
+        Modifier
             .fillMaxSize()
             .verticalScroll(rememberScrollState())
             .padding(horizontal = 20.dp)
@@ -143,6 +147,7 @@ internal fun DebugLogPage(
                 },
             )
         }
+    }
     }
 }
 

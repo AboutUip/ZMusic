@@ -55,6 +55,7 @@ import com.kite.zmusic.ui.main.LocalChromeGlassStyle
 import com.kite.zmusic.ui.main.MainPalette
 import com.kite.zmusic.ui.theme.TextTheme
 import com.kite.zmusic.ui.main.mainLiquidGlass
+import com.kite.zmusic.ui.plugin.PluginSurfaceSlot
 import com.kite.zmusic.ui.plugin.pluginSurface
 import com.kyant.backdrop.Backdrop
 import kotlinx.coroutines.flow.Flow
@@ -128,10 +129,12 @@ fun MiniPlayerBar(
         // 切 Dock 会换壁纸并重采样 Backdrop，外层 clip 会让 RenderThread 崩掉。
         Modifier.mainLiquidGlass(backdrop, shape)
     }
+    PluginSurfaceSlot(id = "chrome/mini", modifier = modifier) {
     Box(
-        modifier
+        Modifier
             .fillMaxSize()
             .playerExpandAnchor(PlayerExpandSlot.MiniBar)
+            .playerExpandFoliaMiniExit()
             .then(
                 if (horizontalSkip) {
                     Modifier
@@ -157,9 +160,13 @@ fun MiniPlayerBar(
                 .padding(horizontal = 8.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
+        PluginSurfaceSlot(
+            id = "component/mini.skip",
+            modifier = Modifier.weight(1f),
+        ) {
         Row(
             Modifier
-                .weight(1f)
+                .fillMaxWidth()
                 .miniQuickSkipDetect(
                     enabled = skipEnabled,
                     axis = quickSkip.axis,
@@ -174,11 +181,16 @@ fun MiniPlayerBar(
                 ),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-        Box(
-            Modifier
+        PluginSurfaceSlot(
+            id = "component/mini.cover",
+            modifier = Modifier
                 .playerExpandAnchor(PlayerExpandSlot.MiniCover)
                 .playerExpandHideMini()
-                .size(44.dp)
+                .size(44.dp),
+        ) {
+        Box(
+            Modifier
+                .fillMaxSize()
                 .clip(RoundedCornerShape(10.dp))
                 .background(MainPalette.Placeholder)
                 .pluginSurface(PluginSurfaces.MINIPLAYER_COVER, PluginUiTarget.track(track)),
@@ -216,6 +228,7 @@ fun MiniPlayerBar(
                 }
             }
         }
+        }
         Column(
             Modifier
                 .weight(1f)
@@ -228,6 +241,10 @@ fun MiniPlayerBar(
                     label = "miniMeta",
                     modifier = Modifier.playerExpandHideMini(),
                 ) {
+                    PluginSurfaceSlot(
+                        id = "component/mini.title",
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
                     Column {
                         Text(
                             text = track.name,
@@ -251,6 +268,7 @@ fun MiniPlayerBar(
                             modifier = Modifier.playerExpandAnchor(PlayerExpandSlot.MiniArtist),
                         )
                     }
+                    }
                 }
             } else {
                 MiniSkipVisual(
@@ -263,6 +281,10 @@ fun MiniPlayerBar(
                         .fillMaxWidth()
                         .playerExpandHideMini(),
                 ) { item ->
+                    PluginSurfaceSlot(
+                        id = "component/mini.title",
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
                     Column {
                         Text(
                             text = item.name,
@@ -286,8 +308,13 @@ fun MiniPlayerBar(
                             modifier = Modifier.playerExpandAnchor(PlayerExpandSlot.MiniArtist),
                         )
                     }
+                    }
                 }
             }
+            PluginSurfaceSlot(
+                id = "component/mini.progress",
+                modifier = Modifier.fillMaxWidth(),
+            ) {
             MiniPlayerProgress(
                 trackId = track.id,
                 durationMs = if (durationMs > 0L) durationMs else track.durationMs,
@@ -296,13 +323,20 @@ fun MiniPlayerBar(
                 positions = positions,
                 initialPositionMs = initialPositionMs,
             )
+            }
         }
         }
-        Box(
-            Modifier
+        }
+        PluginSurfaceSlot(
+            id = "component/mini.toggle",
+            modifier = Modifier
                 .playerExpandAnchor(PlayerExpandSlot.MiniPlay)
                 .playerExpandHideMini()
-                .size(36.dp)
+                .size(36.dp),
+        ) {
+        Box(
+            Modifier
+                .fillMaxSize()
                 .clip(CircleShape)
                 .clickable(
                     interactionSource = remember { MutableInteractionSource() },
@@ -319,6 +353,8 @@ fun MiniPlayerBar(
             )
         }
         }
+        }
+    }
     }
 }
 

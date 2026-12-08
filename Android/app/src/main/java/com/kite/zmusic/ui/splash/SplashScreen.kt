@@ -58,6 +58,7 @@ import kotlin.math.cos
 import kotlin.math.pow
 import com.kite.zmusic.R
 import com.kite.zmusic.plugin.PluginSplashCopy
+import com.kite.zmusic.ui.plugin.PluginSurfaceSlot
 import com.kite.zmusic.ui.theme.MainPalette
 import com.kite.zmusic.i18n.t
 
@@ -194,8 +195,9 @@ fun SplashScreen(
 
     val fade = (1f - exitFadeMs / FadeMs).coerceIn(0f, 1f)
 
+    PluginSurfaceSlot(id = "route/splash", modifier = modifier.fillMaxSize()) {
     Box(
-        modifier
+        Modifier
             .fillMaxSize()
             .background(Page)
             .systemBarsPadding()
@@ -276,6 +278,7 @@ fun SplashScreen(
                 }
             }
         }
+    }
     }
 }
 

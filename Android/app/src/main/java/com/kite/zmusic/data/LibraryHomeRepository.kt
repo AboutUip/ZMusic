@@ -220,13 +220,22 @@ class LibraryHomeRepository(
                         }.getOrNull()
                         month?.let { NcmLibraryParse.listenDurationMsFromJson(it) }
                     }
+                    val detail = detailDef.await()
+                    val level = levelDef.await()
+                    val vip = vipDef.await()
+                    val playlists = plDef.await()
+                    val subcount = subDef.await()
+                    val albums = albumsDef.await()
+                    LibraryRawHold.note("home", detail)
+                    LibraryRawHold.note("playlist", playlists)
+                    LibraryRawHold.notePage("album", albums, reset = true)
                     HomeFetch(
-                        detail = detailDef.await(),
-                        level = levelDef.await(),
-                        vip = vipDef.await(),
-                        playlists = plDef.await(),
-                        subcount = subDef.await(),
-                        albums = albumsDef.await(),
+                        detail = detail,
+                        level = level,
+                        vip = vip,
+                        playlists = playlists,
+                        subcount = subcount,
+                        albums = albums,
                         listenDurationMs = listenMsDef.await(),
                     )
                 }
@@ -335,6 +344,7 @@ class LibraryHomeRepository(
                 limit = AlbumPage,
                 offset = cur.albums.size,
             )
+            LibraryRawHold.notePage("album", json, reset = false)
             val (page, total, more) = NcmHomeParse.collectedAlbumPage(json, AlbumPage)
             if (NcmJson.apiCode(json) != 200 && page.isEmpty()) {
                 albumCollection.fail(

@@ -30,6 +30,9 @@ import com.kite.zmusic.data.ai.resolveAiSystemPrompt
 import com.kite.zmusic.i18n.t
 import com.kite.zmusic.ui.common.GlassAlertDialog
 import com.kite.zmusic.ui.notice.showIslandNotice
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.ui.Modifier
+import com.kite.zmusic.ui.plugin.PluginSurfaceSlot
 import com.kite.zmusic.ui.settings.SettingsDrillHost
 import java.util.UUID
 import kotlin.coroutines.coroutineContext
@@ -220,6 +223,7 @@ internal fun AiModelSettingsHost(
             protocolVisible.targetState = true
         },
     ) {
+        PluginSurfaceSlot(id = "settings/page/ai-models", modifier = Modifier.fillMaxSize()) {
         AiModelListPage(
             models = models,
             landscape = landscape,
@@ -233,6 +237,7 @@ internal fun AiModelSettingsHost(
             },
             onDelete = { pendingDelete = it },
         )
+        }
     }
     SettingsDrillHost(
         visibleState = protocolVisible,
@@ -240,6 +245,7 @@ internal fun AiModelSettingsHost(
         title = t("选择接口"),
         onBack = { protocolVisible.targetState = false },
     ) {
+        PluginSurfaceSlot(id = "settings/page/ai-protocol", modifier = Modifier.fillMaxSize()) {
         AiProtocolPage(
             landscape = landscape,
             contentBottomInset = contentBottomInset,
@@ -248,6 +254,7 @@ internal fun AiModelSettingsHost(
                 connectVisible.targetState = true
             },
         )
+        }
     }
     SettingsDrillHost(
         visibleState = connectVisible,
@@ -262,6 +269,7 @@ internal fun AiModelSettingsHost(
         actionEnabled = !connectBusy,
         onAction = ::loadModels,
     ) {
+        PluginSurfaceSlot(id = "settings/page/ai-connect", modifier = Modifier.fillMaxSize()) {
         AiConnectPage(
             baseUrl = wizard.baseUrl,
             apiKey = wizard.apiKey,
@@ -271,6 +279,7 @@ internal fun AiModelSettingsHost(
             onBaseUrl = { wizard = wizard.copy(baseUrl = it) },
             onApiKey = { wizard = wizard.copy(apiKey = it) },
         )
+        }
     }
     SettingsDrillHost(
         visibleState = pickVisible,
@@ -284,6 +293,7 @@ internal fun AiModelSettingsHost(
             openCaps(ordered)
         },
     ) {
+        PluginSurfaceSlot(id = "settings/page/ai-pick", modifier = Modifier.fillMaxSize()) {
         AiSelectModelsPage(
             ids = wizard.modelIds,
             selected = wizard.selected,
@@ -296,6 +306,7 @@ internal fun AiModelSettingsHost(
                 )
             },
         )
+        }
     }
     SettingsDrillHost(
         visibleState = manualVisible,
@@ -306,6 +317,7 @@ internal fun AiModelSettingsHost(
         actionEnabled = wizard.manualId.isNotBlank(),
         onAction = { openCaps(listOf(wizard.manualId.trim())) },
     ) {
+        PluginSurfaceSlot(id = "settings/page/ai-manual", modifier = Modifier.fillMaxSize()) {
         AiManualModelPage(
             modelId = wizard.manualId,
             hint = wizard.manualHint,
@@ -313,6 +325,7 @@ internal fun AiModelSettingsHost(
             contentBottomInset = contentBottomInset,
             onModelId = { wizard = wizard.copy(manualId = it) },
         )
+        }
     }
     for (index in wizard.caps.indices) {
         val visible = capPages.getOrNull(index) ?: continue
@@ -334,6 +347,7 @@ internal fun AiModelSettingsHost(
                 else capPages.getOrNull(index + 1)?.targetState = true
             },
         ) {
+            PluginSurfaceSlot(id = "settings/page/ai-capability", modifier = Modifier.fillMaxSize()) {
             AiCapabilityPage(
                 draft = draft,
                 busy = probing && last,
@@ -347,6 +361,7 @@ internal fun AiModelSettingsHost(
                     }
                 },
             )
+            }
         }
         }
     }
@@ -363,6 +378,7 @@ internal fun AiModelSettingsHost(
         actionEnabled = !editProbing && editing != null,
         onAction = { editSaveToken += 1 },
     ) {
+        PluginSurfaceSlot(id = "settings/page/ai-edit", modifier = Modifier.fillMaxSize()) {
         val profile = editing
         if (profile != null) {
             androidx.compose.runtime.key(editEpoch) {
@@ -405,6 +421,7 @@ internal fun AiModelSettingsHost(
                     },
                 )
             }
+        }
         }
     }
     val alert = notice

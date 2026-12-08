@@ -43,6 +43,7 @@ import com.kite.zmusic.R
 import com.kite.zmusic.plugin.PluginDebugProbe
 import com.kite.zmusic.ui.icons.ZIcons
 import com.kite.zmusic.i18n.t
+import com.kite.zmusic.ui.plugin.PluginSurfaceSlot
 
 internal val LandscapeRailWidth = 208.dp
 
@@ -63,8 +64,9 @@ fun LandscapeNavRail(
     val insets = WindowInsets.displayCutout.only(WindowInsetsSides.Start)
         .union(WindowInsets.navigationBars.only(WindowInsetsSides.Bottom))
 
+    PluginSurfaceSlot(id = "chrome/rail", modifier = modifier) {
     Row(
-        modifier
+        Modifier
             .width(LandscapeRailWidth)
             .fillMaxHeight()
             .wallpaperItemChrome(RectangleShape)
@@ -106,6 +108,12 @@ fun LandscapeNavRail(
             ) {
                 MainDestination.entries.forEach { dest ->
                     val on = !settingsSelected && !probeSelected && dest == selected
+                    val surfaceId = when (dest) {
+                        MainDestination.Home -> "chrome/rail/home"
+                        MainDestination.Features -> "chrome/rail/features"
+                        MainDestination.Profile -> "chrome/rail/profile"
+                    }
+                    PluginSurfaceSlot(id = surfaceId) {
                     RailItem(
                         label = dest.titleZh,
                         selected = on,
@@ -118,8 +126,10 @@ fun LandscapeNavRail(
                             modifier = Modifier.size(22.dp),
                         )
                     }
+                    }
                 }
                 if (showProbeTab) {
+                    PluginSurfaceSlot(id = "chrome/rail/debug") {
                     RailItem(
                         label = PluginDebugProbe.DOCK_LABEL,
                         selected = probeSelected,
@@ -132,6 +142,7 @@ fun LandscapeNavRail(
                             modifier = Modifier.size(22.dp),
                         )
                     }
+                    }
                 }
             }
             Spacer(Modifier.weight(1f))
@@ -139,6 +150,7 @@ fun LandscapeNavRail(
                 Modifier.padding(horizontal = 12.dp),
                 verticalArrangement = Arrangement.spacedBy(4.dp),
             ) {
+                PluginSurfaceSlot(id = "chrome/rail/settings") {
                 RailItem(
                     label = t("设置"),
                     selected = settingsSelected && !probeSelected,
@@ -155,6 +167,7 @@ fun LandscapeNavRail(
                         modifier = Modifier.size(22.dp),
                     )
                 }
+                }
             }
         }
         Box(
@@ -163,6 +176,7 @@ fun LandscapeNavRail(
                 .fillMaxHeight()
                 .background(MainPalette.Hairline),
         )
+    }
     }
 }
 

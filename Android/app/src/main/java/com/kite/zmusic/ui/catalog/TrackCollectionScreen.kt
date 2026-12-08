@@ -72,6 +72,10 @@ import com.kite.zmusic.ui.icons.ZIcons
 import com.kite.zmusic.ui.plugin.pluginSurface
 import com.kite.zmusic.ui.chrome.chromePage
 import com.kite.zmusic.ui.main.MainPalette
+import com.kite.zmusic.ui.plugin.LocalPluginSurfaceInject
+import com.kite.zmusic.plugin.PluginHostRuntime
+import com.kite.zmusic.ui.plugin.PluginSurfaceSlot
+import com.kite.zmusic.ui.plugin.pluginSongRows
 import kotlinx.coroutines.launch
 import com.kite.zmusic.i18n.t
 
@@ -108,6 +112,10 @@ internal fun TrackCollectionScreen(
     removeSelectedConfirmLabel: String? = null,
     emptyHint: String? = null,
 ) {
+    PluginHostRuntime.revision()
+    val injectedRows = pluginInjectedTracks(LocalPluginSurfaceInject.current)
+    val songRows = if (state.isHeartPlaylist) pluginSongRows() else null
+    val rows = injectedRows ?: songRows ?: state.tracks
     val app = LocalContext.current.applicationContext as ZMusicApplication
     val home by app.libraryHomeRepository.snapshot.collectAsStateWithLifecycle()
     var confirmUncollect by remember { mutableStateOf(false) }
@@ -129,8 +137,8 @@ internal fun TrackCollectionScreen(
             total > 1 && last >= total - 6
         }
     }
-    LaunchedEffect(nearEnd, state.tracks.size, state.complete, state.playlistId, state.creatorId, state.refreshing) {
-        if (nearEnd && !state.complete && !state.refreshing && state.tracks.isNotEmpty() &&
+    LaunchedEffect(nearEnd, rows.size, state.complete, state.playlistId, state.creatorId, state.refreshing) {
+        if (nearEnd && !state.complete && !state.refreshing && rows.isNotEmpty() &&
             (state.playlistId > 0L || state.creatorId > 0L || state.canPage)
         ) {
             onLoadMore()
@@ -140,20 +148,20 @@ internal fun TrackCollectionScreen(
         selected.clear()
         manageBridge?.exit()
     }
-    fun selectedTracks(): List<TrackRow> = state.tracks.filter { it.id in selected }
+    fun selectedTracks(): List<TrackRow> = rows.filter { it.id in selected }
     if (manageBridge != null) {
         SideEffect {
-            val liveIds = state.tracks.mapTo(HashSet()) { it.id }
+            val liveIds = rows.mapTo(HashSet()) { it.id }
             selected.removeAll { it !in liveIds }
             manageBridge.selectedCount = selected.size
-            manageBridge.totalCount = state.tracks.size
+            manageBridge.totalCount = rows.size
             manageBridge.canRemove = canRemove
             manageBridge.canDownload = showDownload
             manageBridge.onSelectAll = {
-                if (selected.size >= state.tracks.size && state.tracks.isNotEmpty()) {
+                if (selected.size >= rows.size && rows.isNotEmpty()) {
                     selected.clear()
                 } else {
-                    selected.addAll(state.tracks.map { it.id })
+                    selected.addAll(rows.map { it.id })
                 }
             }
             manageBridge.onCancel = { exitManage() }
@@ -204,10 +212,10 @@ internal fun TrackCollectionScreen(
                 null
             },
             onSelectAll = if (managing) manageBridge?.onSelectAll else null,
-            allSelected = managing && state.tracks.isNotEmpty() && selected.size >= state.tracks.size,
+            allSelected = managing && rows.isNotEmpty() && selected.size >= rows.size,
         )
         when {
-            state.error != null && state.tracks.isEmpty() -> {
+            state.error != null && rows.isEmpty() -> {
                 Text(
                     text = state.error,
                     color = MainPalette.Secondary,
@@ -243,7 +251,7 @@ internal fun TrackCollectionScreen(
                             state = state,
                             selfProfile = home.profile,
                             onPlayAll = {
-                                if (!managing && state.tracks.isNotEmpty()) onPlayAt(0)
+                                if (!managing && rows.isNotEmpty()) onPlayAt(0)
                             },
                             onOpenCreator = if (managing) null else onOpenCreator,
                             onToggleSubscribe = if (managing) {
@@ -262,7 +270,7 @@ internal fun TrackCollectionScreen(
                         )
                         Spacer(Modifier.height(16.dp))
                     }
-                    if (state.loading && state.tracks.isEmpty()) {
+                    if (state.loading && rows.isEmpty()) {
                         item {
                             Box(
                                 Modifier
@@ -277,7 +285,7 @@ internal fun TrackCollectionScreen(
                                 )
                             }
                         }
-                    } else if (state.tracks.isEmpty() && !emptyHint.isNullOrBlank()) {
+                    } else if (rows.isEmpty() && !emptyHint.isNullOrBlank()) {
                         item {
                             Text(
                                 text = emptyHint,
@@ -288,7 +296,7 @@ internal fun TrackCollectionScreen(
                             )
                         }
                     }
-                    itemsIndexed(state.tracks, key = { _, t ->
+                    itemsIndexed(rows, key = { _, t ->
                         t.localFolder ?: t.id.toString()
                     }) { idx, t ->
                         val current = isPlaybackCurrent(
@@ -300,6 +308,11 @@ internal fun TrackCollectionScreen(
                         CatalogTrackRow(
                             index = idx + 1,
                             track = t,
+                            place = when {
+                                state.playlistId > 0L -> "playlist-${state.playlistId}"
+                                state.albumId > 0L -> "album-${state.albumId}"
+                                else -> "list"
+                            },
                             current = current,
                             playing = current && isPlaying,
                             onClick = {
@@ -314,7 +327,7 @@ internal fun TrackCollectionScreen(
                             checked = t.id in selected,
                         )
                     }
-                    if (!state.complete && state.tracks.isNotEmpty()) {
+                    if (!state.complete && rows.isNotEmpty()) {
                         item(key = "playlist-load-more") {
                             Box(
                                 Modifier
@@ -462,13 +475,18 @@ private fun CollectionHeader(
             }.joinToString("  ·  ").takeIf { it.isNotBlank() }
         }
     }
+    val headerId = if (state.isAlbum) "component/album.header" else "component/playlist.header"
     val coverSize = if (state.isAlbum) 120.dp else 104.dp
     val preview = LocalImagePreview.current
     val coverUrl = state.coverUrl ?: state.tracks.firstOrNull()?.coverUrl
+    PluginSurfaceSlot(id = headerId, modifier = Modifier.fillMaxWidth()) {
     Row(
         Modifier.fillMaxWidth(),
         verticalAlignment = Alignment.Top,
     ) {
+        PluginSurfaceSlot(
+            id = if (state.isAlbum) "component/album.cover" else "component/playlist.cover",
+        ) {
         Box(
             Modifier
                 .size(coverSize)
@@ -497,6 +515,7 @@ private fun CollectionHeader(
                 contentScale = ContentScale.Crop,
             )
         }
+        }
         Spacer(Modifier.width(14.dp))
         Column(Modifier.weight(1f)) {
             val useSelf = state.isHeartPlaylist || state.isOwnedPlaylist
@@ -511,6 +530,10 @@ private fun CollectionHeader(
             } else {
                 state.creatorAvatarUrl?.takeIf { it.isNotBlank() && it != "null" }
             }
+            PluginSurfaceSlot(
+                id = if (state.isAlbum) "component/album.creator" else "component/playlist.creator",
+                modifier = Modifier.fillMaxWidth(),
+            ) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 modifier = Modifier
@@ -567,6 +590,7 @@ private fun CollectionHeader(
                     overflow = TextOverflow.Ellipsis,
                 )
             }
+            }
             state.albumAlias?.takeIf { state.isAlbum }?.let { alias ->
                 Spacer(Modifier.height(4.dp))
                 Text(
@@ -604,17 +628,22 @@ private fun CollectionHeader(
             }
             val sub = onToggleSubscribe
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                PluginSurfaceSlot(id = "component/collection.play") {
                 CollectionPlayAllButton(onClick = onPlayAll)
+                }
                 if (sub != null && state.canSubscribe) {
+                    PluginSurfaceSlot(id = "component/collection.subscribe") {
                     CollectionSubscribeButton(
                         subscribed = state.subscribed,
                         busy = state.subscribeBusy,
                         isAlbum = state.isAlbum,
                         onClick = sub,
                     )
+                    }
                 }
             }
         }
+    }
     }
 }
 
@@ -706,6 +735,28 @@ private fun CollectionSubscribeButton(
     }
 }
 
+private fun pluginInjectedTracks(raw: Any?): List<TrackRow>? {
+    val list = when (raw) {
+        is Map<*, *> -> raw["tracks"]
+        is List<*> -> raw
+        else -> null
+    } as? List<*> ?: return null
+    if (list.isEmpty()) return emptyList()
+    return list.mapNotNull { item ->
+        val map = item as? Map<*, *> ?: return@mapNotNull null
+        val id = (map["id"] as? Number)?.toLong() ?: return@mapNotNull null
+        val name = map["name"] as? String ?: return@mapNotNull null
+        TrackRow(
+            id = id,
+            name = name,
+            artists = map["artists"] as? String ?: "",
+            album = map["album"] as? String,
+            durationMs = (map["durationMs"] as? Number)?.toLong() ?: 0L,
+            coverUrl = map["coverUrl"] as? String,
+        )
+    }
+}
+
 @Composable
 internal fun CatalogTrackRow(
     index: Int,
@@ -716,9 +767,15 @@ internal fun CatalogTrackRow(
     onMore: () -> Unit,
     managing: Boolean = false,
     checked: Boolean = false,
+    place: String = "list",
 ) {
     val rowClick = remember { MutableInteractionSource() }
     val moreClick = remember { MutableInteractionSource() }
+    val injected = LocalPluginSurfaceInject.current as? Map<*, *>
+    val title = injected?.get("name") as? String ?: track.name
+    val artists = injected?.get("artists") as? String ?: track.artists
+    PluginSurfaceSlot(id = "row/track") {
+    PluginSurfaceSlot(id = "row/track/$place/${track.id}") {
     Row(
         Modifier
             .fillMaxWidth()
@@ -774,58 +831,68 @@ internal fun CatalogTrackRow(
                     )
                 }
             }
-            UrlImage(
-                url = track.coverUrl,
-                contentDescription = null,
-                modifier = Modifier
-                    .size(48.dp)
-                    .clip(RoundedCornerShape(8.dp))
-                    .pluginSurface(
-                        PluginSurfaces.TRACK_COVER,
-                        PluginUiTarget.track(track),
-                    ),
-                contentScale = ContentScale.Crop,
-            )
+            PluginSurfaceSlot(id = "component/row.track.cover") {
+                UrlImage(
+                    url = track.coverUrl,
+                    contentDescription = null,
+                    modifier = Modifier
+                        .size(48.dp)
+                        .clip(RoundedCornerShape(8.dp))
+                        .pluginSurface(
+                            PluginSurfaces.TRACK_COVER,
+                            PluginUiTarget.track(track),
+                        ),
+                    contentScale = ContentScale.Crop,
+                )
+            }
             Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f)) {
-                SongTitleLine(
-                    name = track.name,
-                    vip = track.isVipSong,
-                    color = if (current) MainPalette.Accent else MainPalette.Ink,
-                    fontSize = 15.sp,
-                    fontWeight = if (current) FontWeight.SemiBold else FontWeight.Medium,
-                )
-                Text(
-                    text = track.artists,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    style = TextStyle(
-                        color = if (current) MainPalette.Accent.copy(alpha = 0.72f) else MainPalette.Secondary,
-                        fontSize = 12.sp,
-                    ),
-                )
+                PluginSurfaceSlot(id = "component/row.track.title") {
+                    SongTitleLine(
+                        name = title,
+                        vip = track.isVipSong,
+                        color = if (current) MainPalette.Accent else MainPalette.Ink,
+                        fontSize = 15.sp,
+                        fontWeight = if (current) FontWeight.SemiBold else FontWeight.Medium,
+                    )
+                }
+                PluginSurfaceSlot(id = "component/row.track.artists") {
+                    Text(
+                        text = artists,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        style = TextStyle(
+                            color = if (current) MainPalette.Accent.copy(alpha = 0.72f) else MainPalette.Secondary,
+                            fontSize = 12.sp,
+                        ),
+                    )
+                }
             }
         }
         if (!managing) {
-            Box(
-                Modifier
-                    .size(40.dp)
-                    .clip(CircleShape)
-                    .clickable(
-                        interactionSource = moreClick,
-                        indication = null,
-                        onClick = onMore,
-                    ),
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(
-                    imageVector = ZIcons.More,
-                    contentDescription = t("更多"),
-                    tint = if (current) MainPalette.Accent.copy(alpha = 0.72f) else MainPalette.Hint,
-                    modifier = Modifier.size(22.dp),
-                )
+            PluginSurfaceSlot(id = "component/row.track.overflow") {
+                Box(
+                    Modifier
+                        .size(40.dp)
+                        .clip(CircleShape)
+                        .clickable(
+                            interactionSource = moreClick,
+                            indication = null,
+                            onClick = onMore,
+                        ),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        imageVector = ZIcons.More,
+                        contentDescription = t("更多"),
+                        tint = if (current) MainPalette.Accent.copy(alpha = 0.72f) else MainPalette.Hint,
+                        modifier = Modifier.size(22.dp),
+                    )
+                }
             }
         }
+    }
+    }
     }
 }
 

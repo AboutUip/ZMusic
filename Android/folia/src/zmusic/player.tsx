@@ -27,6 +27,7 @@ import { useThemeSettingsStore } from '../stores/useThemeSettingsStore';
 import { useTypographySettingsStore } from '../stores/useTypographySettingsStore';
 import { useSceneSettingsStore } from '../components/scenes/settings/useSceneSettingsStore';
 import { useVisualizerSettingsStore } from '../stores/useVisualizerSettingsStore';
+import { useRandomVisualizerMode } from '../hooks/useRandomVisualizerMode';
 import { liveBeatEffects } from '../components/visualizer/beatClockTargets';
 import { beatEffectPartId, resolveBeatEffectPartStrength, resolveBeatEffectSetting, smartBeatActive } from '../services/beatFx/beatEffects';
 import { PlayerState, type Line, type LyricData, type SongResult, type Theme, type Word } from '../types';
@@ -97,7 +98,9 @@ type HostMessage =
     | { type: 'beats'; payload: { songKey: string; events: BeatFxEvent[] } }
     | { type: 'queue'; payload: HostQueue }
     /** 宿主的返回手势：有关闭着的覆盖层就由它来关，而不是退出播放页。 */
-    | { type: 'back' };
+    | { type: 'back' }
+    /** 右上角沉浸开关。开时收起底栏和右下角按钮。 */
+    | { type: 'immersive'; payload: { open: boolean } };
 
 declare global {
     interface Window {
@@ -198,6 +201,8 @@ const ZMusicFoliaPlayer: React.FC = () => {
     const { t } = useTranslation();
     const visualizerMode = useVisualizerSettingsStore(state => state.visualizerMode);
     const setVisualizerMode = useVisualizerSettingsStore(state => state.handleSetVisualizerMode);
+    const randomVisualizerModePerSong = useVisualizerSettingsStore(state => state.randomVisualizerModePerSong);
+    const randomVisualizerModes = useVisualizerSettingsStore(state => state.randomVisualizerModes);
     const visualizerTunings = useVisualizerTunings();
     const storedBackground = useVisualizerBackgroundConfig();
     const lyricsFontScale = useTypographySettingsStore(state => state.lyricsFontScale);
@@ -222,9 +227,23 @@ const ZMusicFoliaPlayer: React.FC = () => {
     const wallOpenRef = useRef(false);
     wallOpenRef.current = wallOpen;
     // 歌曲墙、设置抽屉展开时不把下滑当成退出。取手势按下那一帧，抽屉随后被点外侧关掉也不改判。
+    const [immersive, setImmersive] = useState(false);
+    const immersiveRef = useRef(false);
+    immersiveRef.current = immersive;
     const dismissBlockedRef = useRef(false);
     dismissBlockedRef.current = wallOpen || drawerOpen;
-    useSwipeDownDismiss(dismissBlockedRef, () => send({ type: 'dismiss' }));
+    useSwipeDownDismiss(dismissBlockedRef, () => {
+        if (immersiveRef.current) {
+            send({ type: 'immersiveBlocked' });
+            return;
+        }
+        send({ type: 'dismiss' });
+    });
+    useEffect(() => {
+        if (!immersive) return;
+        setDrawerOpen(false);
+        setWallOpen(false);
+    }, [immersive]);
     // 队列墙不画频谱场景。告诉宿主停掉这路，免得每 100ms 往这条主线程塞一次频谱。
     useEffect(() => {
         send({ type: 'wall', open: wallOpen });
@@ -239,6 +258,7 @@ const ZMusicFoliaPlayer: React.FC = () => {
     const anchorRef = useRef({ positionMs: 0, at: performance.now(), playing: false });
     // 点进度后本地先停在落点。宿主还会再送一两帧跳转前的位置，接住就会闪一下回去。
     const seekGuardRef = useRef<{ targetMs: number; fromMs: number; until: number } | null>(null);
+    const songKeyRef = useRef('');
     const currentTime = useMotionValue(0);
     const audioPower = useMotionValue(0);
     const bass = useMotionValue(0);
@@ -334,9 +354,23 @@ const ZMusicFoliaPlayer: React.FC = () => {
                 setDrawerOpen(false);
                 return;
             }
+            if (message.type === 'immersive') {
+                setImmersive(message.payload.open);
+                return;
+            }
             if (message.type === 'config') {
+                const songChanged = message.payload.songKey !== songKeyRef.current;
+                songKeyRef.current = message.payload.songKey;
+                const anchor = anchorRef.current;
+                // 配置比时钟先到。换歌时上一首的进度不能拿来对新词，否则会先闪出靠近结尾的一句。
+                const seconds = songChanged
+                    ? 0
+                    : anchor.positionMs / 1000 + (anchor.playing ? (performance.now() - anchor.at) / 1000 : 0);
+                if (songChanged) {
+                    anchorRef.current = { positionMs: 0, at: performance.now(), playing: anchor.playing };
+                }
                 setConfig(message.payload);
-                setLineIndex(-1);
+                setLineIndex(activeLine(toLines(message.payload.lines), seconds));
                 beginBeatFxTrack(message.payload.songKey);
                 return;
             }
@@ -369,6 +403,13 @@ const ZMusicFoliaPlayer: React.FC = () => {
                 if (!next.playing || !anchor.playing || jump > 400) {
                     anchorRef.current = {
                         positionMs: next.positionMs,
+                        at: performance.now(),
+                        playing: next.playing,
+                    };
+                } else if (jump > 0.5) {
+                    // 小误差贴回去。400ms 才猛跳会让词和鼓一起晚一截，然后突然拽回。
+                    anchorRef.current = {
+                        positionMs: predicted + (next.positionMs - predicted) * 0.2,
                         at: performance.now(),
                         playing: next.playing,
                     };
@@ -451,6 +492,14 @@ const ZMusicFoliaPlayer: React.FC = () => {
     const currentQueueSong = useMemo(() => (
         queueSongs.find(song => String(song.id) === songKey) ?? queueSongs[queueIndex] ?? null
     ), [queueIndex, queueSongs, songKey]);
+    // 桌面在 App 里按切歌重抽歌词动画。这页不走 App，只打开随机开关不会换样式。
+    useRandomVisualizerMode({
+        currentSong: currentQueueSong,
+        enabled: randomVisualizerModePerSong,
+        modes: randomVisualizerModes,
+        visualizerMode,
+        setVisualizerMode,
+    });
     const lyrics: LyricData = useMemo(() => ({ lines }), [lines]);
     const playQueueSong = (song: SongResult) => {
         const index = queueSongs.findIndex(item => getPlaybackSongKey(item) === getPlaybackSongKey(song));
@@ -502,10 +551,16 @@ const ZMusicFoliaPlayer: React.FC = () => {
     return (
         <div style={{ position: 'absolute', left: 0, top: 0, width: 'var(--zmusic-w, 100%)', height: 'var(--zmusic-h, 100%)', overflow: 'hidden', background: '#09090b', color: '#f4f4f5' }}>
             {/* 抽屉开着时整块舞台左移半个抽屉宽：歌词落在左边空地的正中，改设置时看得见结果。 */}
-            <div className="zl-stage-shift" data-drawer-open={drawerOpen || undefined}>
-            {!wallOpen && <SceneHost
+            <div
+                className="zl-stage-shift"
+                data-drawer-open={drawerOpen || undefined}
+                style={wallOpen ? { visibility: 'hidden', contentVisibility: 'hidden' } : undefined}
+            >
+            <SceneHost
                 mode={visualizerMode}
                 animateStyleSwitch
+                styleSwitchBlur={false}
+                suspended={wallOpen}
                 currentTime={currentTime}
                 duration={clock.durationMs / 1000}
                 currentLineIndex={lineIndex}
@@ -537,7 +592,7 @@ const ZMusicFoliaPlayer: React.FC = () => {
                 background={{ ...storedBackground, transparent }}
                 onBack={() => send({ type: 'dismiss' })}
                 onLyricLineSeek={seekPlayback}
-            />}
+            />
             {!wallOpen && <FloatingPlayerControls
                 currentSong={config ? { name: config.title } : null}
                 playerState={playing ? PlayerState.PLAYING : PlayerState.PAUSED}
@@ -587,6 +642,7 @@ const ZMusicFoliaPlayer: React.FC = () => {
                     canInvokeCommandById: () => false,
                 }}
                 onCommitBottomBarOffset={() => undefined}
+                isHidden={immersive}
             />}
             </div>
             <LandscapeSettingsDrawer
@@ -713,7 +769,7 @@ const ZMusicFoliaPlayer: React.FC = () => {
                 // 抽屉自己带关闭键：开着的时候这个圆钮收起来，免得两个关闭叠在一起。
                 showOpenPanelCloseButton={false}
                 isPanelGuideHotspotActive={false}
-                hideToggleButton={drawerOpen}
+                hideToggleButton={drawerOpen || immersive}
                 onOpenCommandPalette={() => setDrawerOpen(true)}
                 isCommandPaletteOpen={false}
             />

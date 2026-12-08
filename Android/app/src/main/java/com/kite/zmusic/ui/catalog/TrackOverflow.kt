@@ -20,6 +20,7 @@ import com.kite.zmusic.data.TrackRow
 import com.kite.zmusic.ui.artist.resolveTrackArtists
 import com.kite.zmusic.ui.common.GlassActionSheet
 import com.kite.zmusic.ui.common.GlassAlertDialog
+import com.kite.zmusic.ui.plugin.PluginSurfaceSlot
 import com.kite.zmusic.ui.common.GlassSheetAction
 import com.kite.zmusic.ui.notice.showIslandNotice
 import com.kite.zmusic.ui.player.NcmShare
@@ -73,8 +74,10 @@ internal fun TrackOverflowMenu(
     LaunchedEffect(current.id) {
         app.pluginEngine.emitUiMenu(PluginSurfaces.TRACK_OVERFLOW, trackTarget)
     }
+    PluginSurfaceSlot(id = "sheet/track.overflow") {
     when {
         confirmRemove -> {
+            PluginSurfaceSlot(id = "dialog/track.remove") {
             GlassAlertDialog(
                 title = removeConfirmTitle,
                 message = removeConfirmMessage,
@@ -86,8 +89,10 @@ internal fun TrackOverflowMenu(
                 },
                 onDismiss = onDismiss,
             )
+            }
         }
         pickingExport -> {
+            PluginSurfaceSlot(id = "dialog/track.export") {
             TrackExportOptionsDialog(
                 title = t("下载"),
                 message = current.name,
@@ -97,8 +102,10 @@ internal fun TrackOverflowMenu(
                 },
                 onDismiss = { pickingExport = false },
             )
+            }
         }
         pickingArtist -> {
+            PluginSurfaceSlot(id = "sheet/track.artists") {
             GlassActionSheet(
                 title = t("查看歌手"),
                 message = current.name,
@@ -112,8 +119,10 @@ internal fun TrackOverflowMenu(
                     }
                 },
             )
+            }
         }
         pickingShare -> {
+            PluginSurfaceSlot(id = "dialog/track.share") {
             ShareSheet(
                 contentKey = "share-track-${current.id}",
                 onDismiss = onDismiss,
@@ -122,8 +131,10 @@ internal fun TrackOverflowMenu(
                     onDismiss()
                 },
             )
+            }
         }
         pickingPlaylist -> {
+            PluginSurfaceSlot(id = "sheet/track.add-playlist") {
             val targets = playlists
                 .filter { it.isOwned && it.id != currentPlaylistId }
                 .sortedWith(
@@ -154,6 +165,7 @@ internal fun TrackOverflowMenu(
                     }
                 },
             )
+            }
         }
         else -> {
             GlassActionSheet(
@@ -274,12 +286,13 @@ internal fun TrackOverflowMenu(
                     }
                 },
             )
+            }
         }
     }
 }
 
 /** 与播放页竖屏分享同一套目标与发送逻辑。走应用作用域，避免关掉菜单时把生成分享图取消掉。 */
-private fun shareTrackLikePlayer(
+internal fun shareTrackLikePlayer(
     context: Context,
     app: ZMusicApplication,
     track: TrackRow,

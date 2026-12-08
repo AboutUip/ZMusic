@@ -80,6 +80,7 @@ import com.kite.zmusic.ui.common.UrlImageCache
 import com.kite.zmusic.ui.common.LiquidUnderlineTabs
 import com.kite.zmusic.ui.common.animateLiquidTabTo
 import com.kite.zmusic.ui.icons.ZIcons
+import com.kite.zmusic.ui.plugin.PluginSurfaceSlot
 import com.kite.zmusic.ui.main.MainPalette
 import com.kite.zmusic.i18n.t
 import kotlinx.coroutines.delay
@@ -112,8 +113,9 @@ fun RecentPlayScreen(
         recentSlice(mvs, "", mvLoaded, ::recentMvMatches)
     }
 
+    PluginSurfaceSlot(id = "route/recent-play", modifier = modifier) {
     Column(
-        modifier
+        Modifier
             .fillMaxSize()
             .chromePage()
             .statusBarsPadding(),
@@ -168,6 +170,7 @@ fun RecentPlayScreen(
                 )
             }
         }
+    }
     }
 }
 
@@ -602,8 +605,12 @@ fun RecentPlaySearchScreen(
             focus.clearFocus(force = true)
         }
     }
+    PluginSurfaceSlot(
+        id = if (mvs) "route/recent-play-search-mv" else "route/recent-play-search",
+        modifier = modifier,
+    ) {
     Column(
-        modifier
+        Modifier
             .fillMaxSize()
             .chromePage()
             .statusBarsPadding()
@@ -724,6 +731,7 @@ fun RecentPlaySearchScreen(
                 }
             }
         }
+    }
     }
 }
 

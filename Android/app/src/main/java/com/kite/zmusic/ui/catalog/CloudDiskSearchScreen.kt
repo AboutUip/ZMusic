@@ -57,6 +57,7 @@ import com.kite.zmusic.data.TrackRow
 import com.kite.zmusic.ui.chrome.chromePage
 import com.kite.zmusic.ui.common.GlassAlertDialog
 import com.kite.zmusic.ui.icons.ZIcons
+import com.kite.zmusic.ui.plugin.PluginSurfaceSlot
 import com.kite.zmusic.ui.main.MainOverlay
 import com.kite.zmusic.ui.main.MainPalette
 import kotlinx.coroutines.delay
@@ -122,6 +123,7 @@ internal fun CloudDiskSearchScreen(
             focus.clearFocus(force = true)
         }
     }
+    PluginSurfaceSlot(id = "route/cloud-disk-search") {
     Column(
         Modifier
             .fillMaxSize()
@@ -238,6 +240,7 @@ internal fun CloudDiskSearchScreen(
         onOpenArtist = onOpenArtist,
     )
     CloudLyricDialog(vm)
+    }
 }
 
 @Composable
@@ -294,6 +297,7 @@ internal fun CloudMatchScreen(
             focus.clearFocus(force = true)
         }
     }
+    PluginSurfaceSlot(id = "route/cloud-match") {
     Column(
         Modifier
             .fillMaxSize()
@@ -403,6 +407,7 @@ internal fun CloudMatchScreen(
             },
             onDismiss = { pending = null },
         )
+    }
     }
 }
 

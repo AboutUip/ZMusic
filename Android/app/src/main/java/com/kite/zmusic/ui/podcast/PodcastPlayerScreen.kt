@@ -73,6 +73,7 @@ import com.kite.zmusic.ui.player.NcmShareResult
 import com.kite.zmusic.ui.player.NcmShareTarget
 import com.kite.zmusic.ui.player.PlayerProgressSlider
 import com.kite.zmusic.ui.player.ShareSheet
+import com.kite.zmusic.ui.plugin.PluginSurfaceSlot
 import com.kite.zmusic.ui.theme.MainPalette
 import com.kite.zmusic.ui.theme.TextTheme
 import kotlinx.coroutines.launch
@@ -132,8 +133,9 @@ internal fun PodcastPlayerScreen(
             shareOpen = true
         }
     }
+    PluginSurfaceSlot(id = "route/podcast/player", modifier = modifier.fillMaxSize()) {
     Box(
-        modifier
+        Modifier
             .fillMaxSize()
             .background(MainPalette.Page)
             .clickable(
@@ -338,6 +340,7 @@ internal fun PodcastPlayerScreen(
             )
         }
     }
+    }
 }
 
 @Composable
@@ -481,7 +484,8 @@ private fun PodcastProgress(
     onScrubFinished: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    Column(modifier.fillMaxWidth()) {
+    PluginSurfaceSlot(id = "component/podcast.progress", modifier = modifier.fillMaxWidth()) {
+    Column(Modifier.fillMaxWidth()) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
             Text(
                 podcastClock(if (scrubbing) (fraction * duration).toLong() else positionMs),
@@ -514,6 +518,7 @@ private fun PodcastProgress(
             ),
         )
     }
+    }
 }
 
 @Composable
@@ -528,11 +533,13 @@ private fun PodcastTransport(
     onNext: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    PluginSurfaceSlot(id = "component/podcast.transport", modifier = modifier.fillMaxWidth()) {
     Row(
-        modifier.fillMaxWidth(),
+        Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.SpaceEvenly,
         verticalAlignment = Alignment.CenterVertically,
     ) {
+        PluginSurfaceSlot(id = "component/podcast.back15") {
         Text(
             text = "−15",
             color = MainPalette.Ink,
@@ -543,6 +550,8 @@ private fun PodcastTransport(
                 indication = null,
             ) { onSeek((positionMs - 15_000L).coerceAtLeast(0L)) },
         )
+        }
+        PluginSurfaceSlot(id = "component/podcast.prev") {
         Icon(
             imageVector = ZIcons.SkipPrevious,
             contentDescription = t("上一期"),
@@ -555,6 +564,8 @@ private fun PodcastTransport(
                     onClick = onPrev,
                 ),
         )
+        }
+        PluginSurfaceSlot(id = "component/podcast.play") {
         Box(
             Modifier
                 .size(64.dp)
@@ -582,6 +593,8 @@ private fun PodcastTransport(
                 )
             }
         }
+        }
+        PluginSurfaceSlot(id = "component/podcast.next") {
         Icon(
             imageVector = ZIcons.SkipNext,
             contentDescription = t("下一期"),
@@ -594,6 +607,8 @@ private fun PodcastTransport(
                     onClick = onNext,
                 ),
         )
+        }
+        PluginSurfaceSlot(id = "component/podcast.forward15") {
         Text(
             text = "+15",
             color = MainPalette.Ink,
@@ -607,6 +622,8 @@ private fun PodcastTransport(
                 onSeek((positionMs + 15_000L).coerceAtMost(cap))
             },
         )
+        }
+    }
     }
 }
 
@@ -622,6 +639,7 @@ private fun PodcastActions(
         modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.SpaceEvenly,
     ) {
+        PluginSurfaceSlot(id = "component/podcast.like") {
         PlayerAction(
             icon = if (liked) ZIcons.Favorite else ZIcons.FavoriteBorder,
             label = if (liked) t("已喜欢") else t("喜欢"),
@@ -629,8 +647,13 @@ private fun PodcastActions(
             tint = if (liked) PodcastLiked else MainPalette.Ink,
             labelColor = if (liked) PodcastLiked else MainPalette.Secondary,
         )
+        }
+        PluginSurfaceSlot(id = "component/podcast.comments") {
         PlayerAction(ZIcons.Comments, t("评论"), onComments)
+        }
+        PluginSurfaceSlot(id = "component/podcast.share") {
         PlayerAction(ZIcons.Share, t("分享"), onClick = onShare)
+        }
     }
 }
 
@@ -653,6 +676,7 @@ private fun PlayerCopy(
         )
         if (!showName.isNullOrBlank()) {
             Spacer(Modifier.height(6.dp))
+            PluginSurfaceSlot(id = "component/podcast.show") {
             Text(
                 text = showName,
                 color = MainPalette.Accent,
@@ -665,6 +689,7 @@ private fun PlayerCopy(
                     onClick = onOpenShow,
                 ),
             )
+            }
         }
         if (!description.isNullOrBlank()) {
             Spacer(Modifier.height(14.dp))

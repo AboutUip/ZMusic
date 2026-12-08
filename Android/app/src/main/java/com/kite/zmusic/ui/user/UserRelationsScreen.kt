@@ -49,6 +49,8 @@ import com.kite.zmusic.ui.common.ZPullRefresh
 import com.kite.zmusic.ui.main.MainOverlay
 import com.kite.zmusic.ui.main.MainPalette
 import com.kite.zmusic.i18n.t
+import com.kite.zmusic.ui.plugin.PluginRowSlots
+import com.kite.zmusic.ui.plugin.PluginSurfaceSlot
 
 @Composable
 fun UserRelationsScreen(
@@ -85,8 +87,12 @@ fun UserRelationsScreen(
             vm.loadMore()
         }
     }
+    PluginSurfaceSlot(
+        id = if (overlay.fans) "route/user-fans" else "route/user-follows",
+        modifier = modifier,
+    ) {
     Column(
-        modifier
+        Modifier
             .fillMaxSize()
             .chromePage()
             .statusBarsPadding(),
@@ -168,6 +174,7 @@ fun UserRelationsScreen(
             }
         }
     }
+    }
 }
 
 @Composable
@@ -175,6 +182,11 @@ private fun UserPersonRow(
     person: FollowedUser,
     onClick: () -> Unit,
 ) {
+    PluginRowSlots(
+        templateId = "row/user",
+        instanceId = "row/user/relations/${person.id}",
+        modifier = Modifier.fillMaxWidth(),
+    ) {
     Row(
         Modifier
             .fillMaxWidth()
@@ -217,5 +229,6 @@ private fun UserPersonRow(
                 )
             }
         }
+    }
     }
 }

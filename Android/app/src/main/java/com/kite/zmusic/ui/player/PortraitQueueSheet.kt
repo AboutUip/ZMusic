@@ -78,11 +78,13 @@ import androidx.compose.ui.zIndex
 import androidx.compose.ui.unit.sp
 import com.kite.zmusic.data.TrackRow
 import com.kite.zmusic.ui.common.PlayingEqualizer
+import com.kite.zmusic.ui.plugin.PluginSurfaceSlot
 import com.kite.zmusic.ui.common.SongTitleLine
 import com.kite.zmusic.ui.common.UrlImage
 import com.kite.zmusic.ui.common.UrlImageCache
 import com.kite.zmusic.ui.common.hideSoftwareIme
 import com.kite.zmusic.ui.icons.ZIcons
+import com.kite.zmusic.ui.plugin.withPluginQueue
 import com.kite.zmusic.ui.main.MainPalette
 import com.kite.zmusic.ui.main.pageSheetHazeStyle
 import dev.chrisbanes.haze.HazeState
@@ -145,7 +147,7 @@ fun NowPlayingScoreIconButton(
  */
 @Composable
 fun PortraitQueueSheet(
-    tracks: List<TrackRow>,
+    hostTracks: List<TrackRow>,
     currentIndex: Int,
     onPlayIndex: (Int) -> Unit,
     modifier: Modifier = Modifier,
@@ -159,6 +161,7 @@ fun PortraitQueueSheet(
     panelShape: RoundedCornerShape = QueuePanelShape,
     hazeState: HazeState? = null,
 ) {
+    val tracks = hostTracks.withPluginQueue()
     val listState = rememberLazyListState()
     val context = LocalContext.current
     val activity = LocalActivity.current
@@ -396,8 +399,9 @@ fun PortraitQueueSheet(
         )
     }
 
+    PluginSurfaceSlot(id = "sheet/player.queue", modifier = modifier) {
     Box(
-        modifier
+        Modifier
             .fillMaxHeight()
             .fillMaxWidth()
             .clip(panelShape)
@@ -529,7 +533,7 @@ fun PortraitQueueSheet(
                         .fillMaxWidth()
                         .clipToBounds(),
                 ) {
-                    val canReorder = !searching && tracks.size > 1
+                    val canReorder = !searching && tracks.size > 1 && tracks === hostTracks
                     LazyColumn(
                         state = listState,
                         modifier = Modifier
@@ -589,7 +593,8 @@ fun PortraitQueueSheet(
                                 onClick = {
                                     if (swallowClick) return@PortraitQueueTrackRow
                                     dismissSearchIme()
-                                    onPlayIndex(queueIndex)
+                                    val hostAt = hostTracks.indexOfFirst { it.id == row.track.id }
+                                    onPlayIndex(if (hostAt >= 0) hostAt else queueIndex)
                                 },
                             )
                         }
@@ -629,6 +634,7 @@ fun PortraitQueueSheet(
                 }
             }
         }
+    }
     }
 }
 
@@ -725,8 +731,10 @@ private fun PortraitQueueTrackRow(
     val restBg = if (current) MainPalette.Accent.copy(alpha = 0.08f) else Color.Transparent
     val liftBg = lerp(Color.Transparent, MainPalette.Card, liftNow)
     val innerBg = lerp(restBg, Color.Transparent, liftNow)
+    PluginSurfaceSlot(id = "row/queue-track", modifier = modifier) {
+    PluginSurfaceSlot(id = "row/queue-track/player/${track.id}", modifier = Modifier.fillMaxWidth()) {
     Row(
-        modifier
+        Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(10.dp))
             .background(liftBg)
@@ -813,6 +821,8 @@ private fun PortraitQueueTrackRow(
                 tint = if (current) QueueAccent else QueueHint,
             )
         }
+    }
+    }
     }
 }
 

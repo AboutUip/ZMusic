@@ -3,8 +3,10 @@ package com.kite.zmusic.ui.player
 import android.annotation.SuppressLint
 import android.app.AlertDialog
 import android.graphics.Color
+import android.os.SystemClock
 import android.view.MotionEvent
 import android.view.View
+import android.view.ViewGroup
 import android.net.Uri
 import android.webkit.JsResult
 import android.webkit.JavascriptInterface
@@ -18,7 +20,16 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.LocalActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.expandHorizontally
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkHorizontally
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -42,16 +53,21 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.kite.zmusic.BuildConfig
 import com.kite.zmusic.ZMusicApplication
+import com.kite.zmusic.ui.common.UrlImageCache
+import com.kite.zmusic.ui.notice.LocalIslandLiveCapture
 import com.kite.zmusic.data.LrcLine
 import com.kite.zmusic.data.PlayerDisplayPrefsStore
 import com.kite.zmusic.data.TrackRow
 import com.kite.zmusic.data.pickDisplayLyricBundle
 import com.kite.zmusic.data.sanitizedForDisplay
 import com.kite.zmusic.playback.AudioSpectrumBands
+import com.kite.zmusic.playback.FoliaSpectrumHold
 import com.kite.zmusic.playback.PlaybackMode
 import com.kite.zmusic.playback.PlaybackViewModel
 import com.kite.zmusic.plugin.PluginStylePresent
 import com.kite.zmusic.plugin.PluginStyleSurface
+import com.kite.zmusic.i18n.t
+import com.kite.zmusic.ui.notice.showIslandNotice
 import com.kite.zmusic.ui.orientation.LocalSessionRotationLock
 import com.kite.zmusic.ui.orientation.SessionRotationLockStore
 import com.kite.zmusic.studio.studioLookaheadIds
@@ -63,7 +79,9 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.io.ByteArrayInputStream
 import java.io.File
+import java.util.concurrent.atomic.AtomicReference
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -76,6 +94,175 @@ internal fun foliaPagePackaged(context: android.content.Context): Boolean = try 
     true
 } catch (_: Exception) {
     false
+}
+
+/**
+ * 播放页还开着时留着同一个 WebView。转屏和展开动画只把它从树上摘下，不再 destroy 后冷启动。
+ * 播放页收起、或关掉 Folia 时由持有者 [destroy]。
+ */
+internal class FoliaWebSession {
+    var webView: WebView? = null
+        private set
+    var started: Boolean = false
+        private set
+
+    fun obtain(context: android.content.Context): WebView {
+        val existing = webView
+        if (existing != null) {
+            (existing.parent as? ViewGroup)?.removeView(existing)
+            return existing
+        }
+        return WebView(context).also { webView = it }
+    }
+
+    fun markStarted() {
+        started = true
+    }
+
+    fun destroy() {
+        started = false
+        val view = webView
+        webView = null
+        view?.destroy()
+    }
+}
+
+/** https 和 http 都由应用代拉，响应带上跨域头，封面才能被取色。content 只放行队列里出现过的地址。 */
+internal fun foliaCoverRoute(scheme: String?): String = when (scheme?.lowercase()) {
+    "https", "http" -> "proxy"
+    "content" -> "content"
+    else -> "drop"
+}
+
+private const val COVER_CACHE_BYTES = 12 * 1024 * 1024
+private const val COVER_SINGLE_MAX = 6 * 1024 * 1024
+
+private class CoverBytes(val mime: String, val bytes: ByteArray)
+
+internal object FoliaCoverGate {
+    private val allowed = AtomicReference<Set<String>>(emptySet())
+    private val cacheLock = Any()
+    private val cache = LinkedHashMap<String, CoverBytes>()
+    private var cacheBytes = 0
+
+    private fun cached(key: String): CoverBytes? = synchronized(cacheLock) {
+        val hit = cache.remove(key) ?: return null
+        cache[key] = hit
+        hit
+    }
+
+    private fun remember(key: String, stored: CoverBytes) {
+        if (stored.bytes.size >= COVER_SINGLE_MAX) return
+        synchronized(cacheLock) {
+            val previous = cache.remove(key)
+            if (previous != null) cacheBytes -= previous.bytes.size
+            cache[key] = stored
+            cacheBytes += stored.bytes.size
+            val iterator = cache.entries.iterator()
+            while (cacheBytes > COVER_CACHE_BYTES && iterator.hasNext()) {
+                val eldest = iterator.next()
+                cacheBytes -= eldest.value.bytes.size
+                iterator.remove()
+            }
+        }
+    }
+
+    fun replace(urls: Collection<String?>) {
+        val next = HashSet<String>()
+        for (url in urls) {
+            if (!url.isNullOrBlank()) next.add(url)
+        }
+        allowed.set(next)
+    }
+
+    fun allows(url: String): Boolean = url in allowed.get()
+
+    fun http(context: android.content.Context, uri: Uri): WebResourceResponse? {
+        val raw = uri.toString()
+        val target = raw.replaceFirst("http://", "https://")
+        val path = uri.path?.lowercase().orEmpty()
+        val known = isImagePath(path) ||
+            UrlImageCache.needsNeteaseReferer(target) ||
+            allows(raw) ||
+            allows(target)
+        if (!known) return null
+        cached(target)?.let { return imageResponse(it) }
+        val loaded = loadShared(context, target)
+            ?: if (target != raw) loadShared(context, raw) else null
+        if (loaded == null) return null
+        return store(target, mimeFor(path), LoadedCover(loaded, loaded.size <= COVER_SINGLE_MAX))
+    }
+
+    fun content(context: android.content.Context, uri: Uri): WebResourceResponse? {
+        val raw = uri.toString()
+        if (!allows(raw)) return null
+        cached(raw)?.let { return imageResponse(it) }
+        return try {
+            val resolver = context.contentResolver
+            val declared = resolver.getType(uri)
+            if (declared != null && !declared.startsWith("image/") && declared != "application/octet-stream") {
+                return null
+            }
+            val loaded = resolver.openInputStream(uri)?.use { it.readCover() } ?: return null
+            if (loaded.bytes.isEmpty()) return null
+            val mime = if (declared != null && declared.startsWith("image/")) declared else "image/jpeg"
+            store(raw, mime, loaded)
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    private val inflight = java.util.concurrent.ConcurrentHashMap<String, Any>()
+
+    /** 同一张图只打一次 ZMusic 缓存。歌曲墙会同时要很多张同一地址。 */
+    private fun loadShared(context: android.content.Context, url: String): ByteArray? {
+        val lock = inflight.getOrPut(url) { Any() }
+        return synchronized(lock) {
+            cached(url)?.bytes ?: UrlImageCache.loadBytesBlocking(context, url)
+        }
+    }
+
+    private fun store(key: String, mime: String, loaded: LoadedCover): WebResourceResponse {
+        val stored = CoverBytes(mime, loaded.bytes)
+        if (loaded.cacheable) remember(key, stored)
+        return imageResponse(stored)
+    }
+}
+
+private fun isImagePath(path: String): Boolean =
+    path.endsWith(".jpg") || path.endsWith(".jpeg") || path.endsWith(".png") || path.endsWith(".webp")
+
+private fun mimeFor(path: String): String = when {
+    path.endsWith(".png") -> "image/png"
+    path.endsWith(".webp") -> "image/webp"
+    else -> "image/jpeg"
+}
+
+private fun imageResponse(stored: CoverBytes): WebResourceResponse = WebResourceResponse(
+    stored.mime,
+    null,
+    200,
+    "OK",
+    mapOf(
+        "Access-Control-Allow-Origin" to "*",
+        "Cache-Control" to "max-age=86400",
+    ),
+    ByteArrayInputStream(stored.bytes),
+)
+
+private class LoadedCover(val bytes: ByteArray, val cacheable: Boolean)
+
+private fun java.io.InputStream.readCover(): LoadedCover {
+    val buffer = ByteArray(8 * 1024)
+    val out = java.io.ByteArrayOutputStream()
+    var cacheable = true
+    while (true) {
+        val count = read(buffer)
+        if (count < 0) break
+        if (cacheable && out.size() + count > COVER_SINGLE_MAX) cacheable = false
+        out.write(buffer, 0, count)
+    }
+    return LoadedCover(out.toByteArray(), cacheable)
 }
 
 /**
@@ -96,6 +283,8 @@ internal fun FoliaLandscapePlayer(
     onSeek: (Long) -> Unit,
     onPlayIndex: (Int) -> Unit,
     onDismiss: () -> Unit,
+    onImmersiveChange: (Boolean) -> Unit = {},
+    session: FoliaWebSession,
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
@@ -136,7 +325,6 @@ internal fun FoliaLandscapePlayer(
     val pickModZipRef = rememberUpdatedState(pickModZip)
     val activityRef = rememberUpdatedState(activity)
     val app = context.applicationContext as ZMusicApplication
-    val spectrum = app.playbackBridge.spectrum
     val rotationLock = LocalSessionRotationLock.current
     val rotationLocked = SessionRotationLockStore.locked
     val systemAutoRotate = rememberSystemAutoRotateEnabled()
@@ -153,12 +341,32 @@ internal fun FoliaLandscapePlayer(
     actions.dismiss = onDismiss
     // 页面里开着覆盖层（设置抽屉）时，右上角的旋转按钮要让开：它正压在抽屉的标题行上。
     var overlayOpen by remember { mutableStateOf(false) }
+    var immersive by remember { mutableStateOf(false) }
     actions.overlay = { overlayOpen = it }
+    actions.immersiveBlocked = {
+        context.showIslandNotice(t("请先手动退出沉浸式模式"))
+    }
+    DisposableEffect(Unit) {
+        onDispose { onImmersiveChange(false) }
+    }
+    val islandCapture = LocalIslandLiveCapture.current
+    DisposableEffect(islandCapture) {
+        islandCapture.holds += 1
+        onDispose { islandCapture.holds -= 1 }
+    }
 
     val page = remember { FoliaPageState() }
+    SideEffect {
+        page.immersive = immersive
+        onImmersiveChange(immersive)
+    }
     val beatsOn by app.foliaSupportStore.beats.collectAsStateWithLifecycle()
     SideEffect { page.beatsEnabled = beatsOn }
-    actions.wall = { page.wallOpen = it }
+    var wallOpen by remember { mutableStateOf(false) }
+    actions.wall = {
+        page.wallOpen = it
+        wallOpen = it
+    }
     val portraitPrefs = remember {
         PlayerDisplayPrefsStore(context, PlayerDisplayPrefsStore.PREFS_PORTRAIT).load()
     }
@@ -179,8 +387,10 @@ internal fun FoliaLandscapePlayer(
 
     val webViewHolder = remember { arrayOfNulls<WebView>(1) }
 
+    // 沉浸期间返回键不收播放页，也不做别的事。后注册的先拿到，所以写在抽屉处理之后。
+    BackHandler(enabled = immersive) { }
     // 页面里开着覆盖层（设置抽屉）时，返回手势先交给页面关掉它，而不是把整个播放页退掉。
-    BackHandler(enabled = overlayOpen) {
+    BackHandler(enabled = overlayOpen && !immersive) {
         webViewHolder[0]?.evaluateJavascript(
             "(function(){try{if(!window.foliaHost||!window.foliaHost.push)return 'no-host';" +
                 "window.foliaHost.push({type:'back'});return 'ok';}catch(e){return 'err:'+String(e);}})()",
@@ -188,23 +398,17 @@ internal fun FoliaLandscapePlayer(
         )
     }
 
-    DisposableEffect(Unit) {
-        onDispose {
-            webViewHolder[0]?.destroy()
-            webViewHolder[0] = null
-        }
-    }
-
-    // 和横屏 FL Studio 同一套预拆：当前这首优先，后面按真实播放顺序最多再拆 3 首。离开这页就停。
-    LaunchedEffect(beatsOn) {
-        if (!beatsOn) {
+    // 和横屏 FL Studio 同一套预拆：当前这首优先，后面按真实播放顺序最多再拆 3 首。
+    // 暂停、歌曲墙盖住舞台、离开这页都停。同一首在缓存里时重新 engage 不会再拆一遍。
+    LaunchedEffect(beatsOn, wallOpen) {
+        if (!beatsOn || wallOpen) {
             app.studioStore.release()
             return@LaunchedEffect
         }
         try {
             snapshotFlow {
                 val st = playback.ui.value
-                FoliaBeatWindow(
+                st.playWhenReady to FoliaBeatWindow(
                     currentId = st.currentTrack?.id ?: 0L,
                     queueIds = st.queue.map { it.id },
                     index = st.index,
@@ -212,8 +416,8 @@ internal fun FoliaLandscapePlayer(
                     peekNextId = st.peekNextTrack?.id ?: 0L,
                     radio = st.radioActive,
                 )
-            }.distinctUntilChanged().collect { window ->
-                if (window.currentId <= 0L) {
+            }.distinctUntilChanged().collect { (playing, window) ->
+                if (!playing || window.currentId <= 0L) {
                     app.studioStore.release()
                     return@collect
                 }
@@ -246,6 +450,7 @@ internal fun FoliaLandscapePlayer(
                 val track = st.currentTrack ?: return@collect
                 page.track = track
                 page.positionMs = st.lyricClockMs()
+                page.positionSampledElapsed = SystemClock.elapsedRealtime()
                 page.seekPositionMs = st.positionMs
                 // 拖进度时 ExoPlayer 会短暂报 isPlaying=false，按钮会闪成暂停再变回。
                 // 图标跟用户有没有按暂停，不跟这一下缓冲。
@@ -255,6 +460,14 @@ internal fun FoliaLandscapePlayer(
                 page.durationMs = if (st.durationMs > 0L) st.durationMs else track.durationMs
                 page.queue = st.queue
                 page.queueIndex = st.index
+                val gateKey = coverGateKey(track.coverUrl, st.queue)
+                if (gateKey != page.coverGateKey) {
+                    page.coverGateKey = gateKey
+                    FoliaCoverGate.replace(buildList {
+                        add(track.coverUrl)
+                        for (item in st.queue) add(item.coverUrl)
+                    })
+                }
                 page.liked = app.likedPlaylistRepository.isLiked(track.id) ?: false
                 val key = "${track.id}:${st.lyricTrackId}:${st.lyricLines.size}:${st.wordLyricLines.size}:${st.translatedLyricLines.size}:${st.translatedWordLyricLines.size}"
                 if (key != lyricKey) {
@@ -299,14 +512,33 @@ internal fun FoliaLandscapePlayer(
                     }
                     page.sentBeatKey = beatPush.key
                 }
+                if (page.sentImmersive != page.immersive) {
+                    view.evaluateJavascript(
+                        pushCall("immersive", JSONObject().put("open", page.immersive)),
+                        null,
+                    )
+                    page.sentImmersive = page.immersive
+                }
                 val queueKey = queueKeyOf(page)
                 if (page.sentQueueKey != queueKey) {
                     view.evaluateJavascript(pushCall("queue", queueJson(page)), null)
                     page.sentQueueKey = queueKey
                 }
-                page.spectrum = spectrum.value
-                val bands = if (page.playing && !page.wallOpen) page.spectrum else com.kite.zmusic.playback.AudioSpectrumBands.ZERO
-                view.evaluateJavascript(if (page.wallOpen) pushClock(page) else pushLive(page, bands), null)
+                val held = FoliaSpectrumHold.consume()
+                val live = page.playing && !page.wallOpen
+                val signature = clockSignature(page)
+                val clearSpectrum = !live && page.sentSpectrum
+                if (live || clearSpectrum || signature != page.sentClockSignature) {
+                    val bands = if (live) held else AudioSpectrumBands.ZERO
+                    view.evaluateJavascript(
+                        if (live || clearSpectrum) pushLive(page, bands) else pushClock(page),
+                        null,
+                    )
+                    page.sentClockSignature = signature
+                    page.sentSpectrum = live
+                }
+            } else {
+                FoliaSpectrumHold.consume()
             }
             delay(100)
         }
@@ -315,8 +547,14 @@ internal fun FoliaLandscapePlayer(
     Box(modifier.fillMaxSize()) {
         AndroidView(
             modifier = Modifier.fillMaxSize(),
+            onRelease = { web ->
+                (web.parent as? ViewGroup)?.removeView(web)
+                if (webViewHolder[0] === web) webViewHolder[0] = null
+            },
             factory = { host ->
-                WebView(host).apply {
+                session.obtain(host).apply {
+                    onResume()
+                    resumeTimers()
                     setBackgroundColor(Color.BLACK)
                     isVerticalScrollBarEnabled = false
                     isHorizontalScrollBarEnabled = false
@@ -332,6 +570,8 @@ internal fun FoliaLandscapePlayer(
                     settings.setSupportZoom(false)
                     settings.builtInZoomControls = false
                     settings.displayZoomControls = false
+                    removeJavascriptInterface("ZMusicFolia")
+                    removeJavascriptInterface("ZMusicFoliaMods")
                     addJavascriptInterface(FoliaJsBridge(actions) { page.ready = true }, "ZMusicFolia")
                     addJavascriptInterface(FoliaModsJs(modHost, installGate), "ZMusicFoliaMods")
                     playerWeb.value = this
@@ -371,7 +611,7 @@ internal fun FoliaLandscapePlayer(
                             request: WebResourceRequest,
                         ): WebResourceResponse? = modResponse(modHost, request)
                             ?: assetResponse(host, request)
-                            ?: coverResponse(request)
+                            ?: coverResponse(host, request)
                     }
                     setOnTouchListener { view, event ->
                         when (event.actionMasked) {
@@ -382,28 +622,64 @@ internal fun FoliaLandscapePlayer(
                         }
                         false
                     }
-                    loadUrl(FOLIA_PAGE)
                     webViewHolder[0] = this
+                    if (!session.started) {
+                        session.markStarted()
+                        loadUrl(FOLIA_PAGE)
+                    } else {
+                        evaluateJavascript(
+                            "(function(){return !!(window.foliaHost&&window.foliaHost.push);})()",
+                        ) { raw ->
+                            if (raw == "true") {
+                                page.ready = true
+                            } else {
+                                loadUrl(FOLIA_PAGE)
+                            }
+                        }
+                    }
                 }
             },
         )
         if (!overlayOpen) {
-            NowPlayingRotationLockButton(
-                locked = rotationLocked,
-                forceToLandscape = if (systemAutoRotate) null else false,
-                onClick = {
-                    if (systemAutoRotate) {
-                        rotationLock.toggle(activity)
-                    } else {
-                        rotationLock.forceOrientation(activity, landscape = false)
-                    }
-                },
+            Row(
                 modifier = Modifier
                     .align(Alignment.TopEnd)
                     .zIndex(2f)
                     .statusBarsPadding()
                     .padding(top = 10.dp, end = 16.dp),
-            )
+                horizontalArrangement = Arrangement.spacedBy(NowPlayingChromeIconGap),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                NowPlayingImmersiveIconButton(
+                    active = immersive,
+                    onClick = { immersive = !immersive },
+                )
+                AnimatedVisibility(
+                    visible = !immersive,
+                    enter = fadeIn(tween(280, easing = FastOutSlowInEasing)) +
+                        expandHorizontally(
+                            tween(280, easing = FastOutSlowInEasing),
+                            expandFrom = Alignment.End,
+                        ),
+                    exit = fadeOut(tween(280, easing = FastOutSlowInEasing)) +
+                        shrinkHorizontally(
+                            tween(280, easing = FastOutSlowInEasing),
+                            shrinkTowards = Alignment.End,
+                        ),
+                ) {
+                    NowPlayingRotationLockButton(
+                        locked = rotationLocked,
+                        forceToLandscape = if (systemAutoRotate) null else false,
+                        onClick = {
+                            if (systemAutoRotate) {
+                                rotationLock.toggle(activity)
+                            } else {
+                                rotationLock.forceOrientation(activity, landscape = false)
+                            }
+                        },
+                    )
+                }
+            }
         }
     }
 }
@@ -485,43 +761,18 @@ internal fun assetResponse(context: android.content.Context, request: WebResourc
     }
 }
 
-/** 封面走应用自己的网络栈。WebView 会拦页面里的 http 图片。 */
-internal fun coverResponse(request: WebResourceRequest): WebResourceResponse? {
+/** 封面字节走 ZMusic 自己的磁盘缓存。content 只放行当前队列里出现过的地址。 */
+internal fun coverResponse(
+    context: android.content.Context,
+    request: WebResourceRequest,
+): WebResourceResponse? {
     if (!request.method.equals("GET", ignoreCase = true)) return null
     val url = request.url ?: return null
-    val scheme = url.scheme ?: return null
-    if (scheme != "http" && scheme != "https") return null
-    val path = url.path?.lowercase() ?: return null
-    val image = path.endsWith(".jpg") || path.endsWith(".jpeg") || path.endsWith(".png") || path.endsWith(".webp")
-    if (!image) return null
-    val target = url.toString().replaceFirst("http://", "https://")
-    return try {
-        val connection = java.net.URL(target).openConnection() as java.net.HttpURLConnection
-        connection.instanceFollowRedirects = true
-        connection.connectTimeout = 8_000
-        connection.readTimeout = 8_000
-        connection.setRequestProperty("User-Agent", "ZMusic")
-        connection.connect()
-        val code = connection.responseCode
-        if (code !in 200..299) {
-            connection.disconnect()
-            return null
-        }
-        val type = when {
-            path.endsWith(".png") -> "image/png"
-            path.endsWith(".webp") -> "image/webp"
-            else -> "image/jpeg"
-        }
-        WebResourceResponse(
-            type,
-            null,
-            200,
-            "OK",
-            mapOf("Access-Control-Allow-Origin" to "*"),
-            connection.inputStream,
-        )
-    } catch (_: Exception) {
-        null
+    return when (foliaCoverRoute(url.scheme)) {
+        "webview" -> null
+        "proxy" -> FoliaCoverGate.http(context, url)
+        "content" -> FoliaCoverGate.content(context, url)
+        else -> null
     }
 }
 
@@ -541,6 +792,7 @@ private class FoliaPageState {
     var armed: Boolean = false
     var lines: List<LrcLine> = emptyList()
     var positionMs: Long = 0
+    var positionSampledElapsed: Long = 0
     var seekPositionMs: Long = 0
     var playing: Boolean = false
     var playbackMode: PlaybackMode = PlaybackMode.ORDER
@@ -550,11 +802,16 @@ private class FoliaPageState {
     var queue: List<TrackRow> = emptyList()
     var queueIndex: Int = -1
     var sentQueueKey: String? = null
+    var coverGateKey: Int = 0
     var beatsEnabled: Boolean = false
     var sentBeatKey: String? = null
-    var spectrum: AudioSpectrumBands = AudioSpectrumBands.ZERO
+    var sentClockSignature: String? = null
+    /** 上一拍有没有把频谱推进页面。暂停或打开歌曲墙时要再送一帧全零，否则峰值会停在画面上。 */
+    var sentSpectrum: Boolean = false
     /** 队列墙开着时不推频谱。歌词时钟仍要。 */
     var wallOpen: Boolean = false
+    var immersive: Boolean = false
+    var sentImmersive: Boolean? = null
 }
 
 private class FoliaHostActions {
@@ -572,6 +829,8 @@ private class FoliaHostActions {
     var overlay: (Boolean) -> Unit = {}
     /** 队列墙是否开着。开着时宿主不再推频谱。 */
     var wall: (Boolean) -> Unit = {}
+    /** 沉浸期间下滑退出：不收播放页，只提示先手动退出。 */
+    var immersiveBlocked: () -> Unit = {}
 }
 
 private class FoliaJsBridge(
@@ -604,6 +863,7 @@ private class FoliaJsBridge(
                 "play" -> actions.play(JSONObject(raw).optInt("index", -1))
                 "overlay" -> actions.overlay(JSONObject(raw).optBoolean("open", false))
                 "wall" -> actions.wall(JSONObject(raw).optBoolean("open", false))
+                "immersiveBlocked" -> actions.immersiveBlocked()
             }
         }
     }
@@ -661,17 +921,45 @@ private fun configJson(page: FoliaPageState): JSONObject {
         .put("lines", lyricLines)
 }
 
-private fun queueKeyOf(page: FoliaPageState): String = buildString {
-    append(page.queueIndex)
-    append('|')
-    page.queue.forEach { track ->
-        append(track.id)
-        append('\t')
-        append(track.coverUrl)
-        append('\t')
-        append(track.name)
-        append('\n')
+private fun queueKeyOf(page: FoliaPageState): String {
+    var hash = page.queueIndex.toLong()
+    hash = hash * 31 + page.queue.size
+    for (track in page.queue) {
+        hash = hash * 131 + track.id
+        hash = hash xor (track.coverUrl?.hashCode()?.toLong() ?: 0L)
+        hash = hash * 31 + track.name.hashCode()
     }
+    return hash.toString()
+}
+
+private fun coverGateKey(current: String?, queue: List<TrackRow>): Int {
+    var hash = current?.hashCode() ?: 0
+    hash = hash * 31 + queue.size
+    for (track in queue) hash = hash * 31 + (track.coverUrl?.hashCode() ?: 0)
+    return hash
+}
+
+private fun clockSignature(page: FoliaPageState): String = buildString {
+    append(page.playing)
+    append('|')
+    append(page.durationMs)
+    append('|')
+    append(page.playbackMode.name)
+    append('|')
+    append(page.radio)
+    append('|')
+    append(page.liked)
+    append('|')
+    append(page.positionMs)
+    append('|')
+    append(page.seekPositionMs)
+}
+
+private fun extrapolatedPosition(page: FoliaPageState): Long {
+    if (!page.playing) return page.positionMs
+    val age = (SystemClock.elapsedRealtime() - page.positionSampledElapsed).coerceIn(0L, 2_000L)
+    val advanced = page.positionMs + age
+    return if (page.durationMs > 0L) advanced.coerceAtMost(page.durationMs) else advanced
 }
 
 private fun queueJson(page: FoliaPageState): JSONObject {
@@ -693,7 +981,7 @@ private fun queueJson(page: FoliaPageState): JSONObject {
 }
 
 private fun clockJson(page: FoliaPageState): JSONObject = JSONObject()
-    .put("positionMs", page.positionMs)
+    .put("positionMs", extrapolatedPosition(page))
     .put("seekMs", page.seekPositionMs)
     .put("durationMs", page.durationMs)
     .put("playing", page.playing)

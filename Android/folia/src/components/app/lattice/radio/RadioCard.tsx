@@ -124,11 +124,38 @@ function RadioCard({
     const chrome = useLatticeChromeDisclosure(expanded);
     // 卡的位置逐帧从轨道算出来（useTransform 每次渲染都换上新的 position / metrics）。
     const place = (at: number) => radioCardRect(position - at, metrics);
-    const x = useTransform(rail, value => place(value).x);
-    const y = useTransform(rail, value => place(value).y);
+    // 拖动时宽高不再逐帧触发布局：外框停在按下时的尺寸，用缩放跟手。松手后回到真实宽高，封面和字号按格子重排。
+    const dragBox = useRef({ on: false, width: 0, height: 0 });
+    if (dragging) {
+        if (!dragBox.current.on) {
+            const at = place(rail.get());
+            dragBox.current = { on: true, width: at.width, height: at.height };
+        }
+    } else if (dragBox.current.on) {
+        dragBox.current = { on: false, width: 0, height: 0 };
+    }
+    const x = useTransform(rail, value => {
+        const rect = place(value);
+        const box = dragBox.current;
+        if (!box.on || box.width <= 0) return rect.x;
+        const scale = rect.width / box.width;
+        return rect.x - box.width * (1 - scale) / 2;
+    });
+    const y = useTransform(rail, value => {
+        const rect = place(value);
+        const box = dragBox.current;
+        if (!box.on || box.height <= 0) return rect.y;
+        const scale = rect.height / box.height;
+        return rect.y - box.height * (1 - scale) / 2;
+    });
     const width = useTransform(rail, value => place(value).width);
     const height = useTransform(rail, value => place(value).height);
     const rotate = useTransform(rail, value => place(value).rotate);
+    const dragScale = useTransform(rail, value => {
+        const box = dragBox.current;
+        if (!box.on || box.width <= 0) return 1;
+        return place(value).width / box.width;
+    });
     // 台线（这张卡垂到电台带上的那根线和末端的点）：长度逐帧从轨道算，端点始终落在电台带上；短到几像素以下就淡掉
     // （卡滑到正中、下沿越过电台带时）。只动 transform 和 opacity。
     const stationDrop = useTransform(rail, value => radioStationDrop(place(value), metrics));
@@ -279,7 +306,15 @@ function RadioCard({
             className={`lattice-radio-card ${isNow ? 'is-now' : `is-${role}`} ${revealed ? 'is-revealed' : ''} ${focused ? 'is-focused' : ''}`}
             data-radio-card={offset}
             {...(isNow ? { [RADIO_NOW_ATTR]: '' } : {})}
-            style={{ x, y, width, height, rotate, zIndex: 20 - Math.min(19, Math.abs(slot) * 4) }}
+            style={{
+                x,
+                y,
+                width: dragging ? dragBox.current.width : width,
+                height: dragging ? dragBox.current.height : height,
+                scale: dragging ? dragScale : 1,
+                rotate,
+                zIndex: 20 - Math.min(19, Math.abs(slot) * 4),
+            }}
             onClick={handleClick}
             onDoubleClick={handleDoubleClick}
             onKeyDown={handleKeyDown}
@@ -319,6 +354,9 @@ function RadioCard({
                                 style={{ backgroundImage: coverUrl ? `url("${coverUrl}")` : undefined }}
                                 aria-hidden={!revealed}
                             >
+                                {coverUrl && (
+                                    <img className="lattice-poster-cover" src={coverUrl} alt="" draggable={false} decoding="async" />
+                                )}
                                 {/* 揭开那一下：封面叠一层高斯模糊、略放大的自己，落定后对焦到清晰。
                                     只在揭开（背面 → 正面）时跑这一次；reduced-motion 下不叠。 */}
                                 {revealed && revealStage === 'flip' && !reducedMotion && coverUrl && (

@@ -10,6 +10,7 @@ import com.kite.zmusic.data.PlayerDisplayPrefs
 import com.kite.zmusic.data.pickDisplayLyricBundle
 import com.kite.zmusic.data.sanitizedForDisplay
 import com.kite.zmusic.playback.PlaybackUiState
+import com.kite.zmusic.ui.plugin.pluginLyricLines
 
 @Composable
 internal fun rememberDisplayLyrics(
@@ -20,10 +21,10 @@ internal fun rememberDisplayLyrics(
     val wordRender by app.lyricRenderStore.wordRender.collectAsStateWithLifecycle()
     val prefer = portraitPrefs.portraitLyricPreferTranslation
     return pickDisplayLyricBundle(
-        original = state.lyricLines.mapNotNull { it.sanitizedForDisplay() },
-        translated = state.translatedLyricLines.mapNotNull { it.sanitizedForDisplay() },
-        wordOriginal = state.wordLyricLines.mapNotNull { it.sanitizedForDisplay() },
-        wordTranslated = state.translatedWordLyricLines.mapNotNull { it.sanitizedForDisplay() },
+        original = pluginLyricLines("lyric.original", state.lyricLines).mapNotNull { it.sanitizedForDisplay() },
+        translated = pluginLyricLines("lyric.translated", state.translatedLyricLines).mapNotNull { it.sanitizedForDisplay() },
+        wordOriginal = pluginLyricLines("lyric.word", state.wordLyricLines).mapNotNull { it.sanitizedForDisplay() },
+        wordTranslated = pluginLyricLines("lyric.wordTranslated", state.translatedWordLyricLines).mapNotNull { it.sanitizedForDisplay() },
         preferTranslation = prefer,
         coexist = prefer && portraitPrefs.portraitLyricTranslationCoexist,
         wordByWord = wordRender.usesWordTiming,

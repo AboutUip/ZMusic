@@ -84,6 +84,8 @@ import com.kite.zmusic.data.ai.AiToolTrace
 import com.kite.zmusic.data.ai.resolveAiSystemPrompt
 import com.kite.zmusic.i18n.t
 import com.kite.zmusic.ui.common.GlassAlertDialog
+import com.kite.zmusic.ui.plugin.PluginRowSlots
+import com.kite.zmusic.ui.plugin.PluginSurfaceSlot
 import com.kite.zmusic.ui.icons.ZIcons
 import com.kite.zmusic.ui.main.MainPalette
 import com.kite.zmusic.ui.main.wallpaperItemChrome
@@ -574,6 +576,11 @@ private fun AiBubble(
     onToggleTool: (Long, String) -> Unit,
 ) {
     val mine = turn.role == AiChatRole.User
+    PluginRowSlots(
+        templateId = "row/ai-message",
+        instanceId = "row/ai-message/ai/${turn.id}",
+        modifier = Modifier.fillMaxWidth(),
+    ) {
     Column(
         Modifier.fillMaxWidth(),
         horizontalAlignment = if (mine) Alignment.End else Alignment.Start,
@@ -661,6 +668,7 @@ private fun AiBubble(
                 }
             }
         }
+    }
     }
 }
 

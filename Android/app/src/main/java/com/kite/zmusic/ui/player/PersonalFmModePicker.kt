@@ -1,6 +1,7 @@
 package com.kite.zmusic.ui.player
 
 import androidx.activity.compose.BackHandler
+import com.kite.zmusic.ui.plugin.PluginSurfaceSlot
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.tween
@@ -57,6 +58,7 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
 import com.kite.zmusic.data.ChromeGlassMode
 import com.kite.zmusic.data.PersonalFmModeChoice
+import com.kite.zmusic.data.pluginSurfaceId
 import com.kite.zmusic.data.personalFmModeEntries
 import com.kite.zmusic.i18n.I18n
 import com.kite.zmusic.i18n.t
@@ -122,10 +124,13 @@ internal fun PersonalFmModePickerOverlay(
     val t = reveal.value
     BackHandler(enabled = visible && !applying) { onDismiss() }
     val density = LocalDensity.current
+    PluginSurfaceSlot(
+        id = "sheet/player.fm-mode",
+        modifier = modifier.fillMaxSize().zIndex(80f),
+    ) {
     BoxWithConstraints(
-        modifier
+        Modifier
             .fillMaxSize()
-            .zIndex(80f)
             .onGloballyPositioned { coords ->
                 val b = coords.boundsInWindow()
                 hostOrigin = Offset(b.left, b.top)
@@ -235,10 +240,13 @@ internal fun PersonalFmModePickerOverlay(
                 ) {
                     items(entries, key = { "${it.choice.mode}:${it.choice.submode.orEmpty()}" }) { entry ->
                         val selected = entry.choice == current
+                        PluginSurfaceSlot(
+                            id = entry.choice.pluginSurfaceId(),
+                            modifier = Modifier.fillMaxWidth().height(CellH),
+                        ) {
                         Box(
                             Modifier
-                                .fillMaxWidth()
-                                .height(CellH)
+                                .fillMaxSize()
                                 .clip(CellShape)
                                 .background(
                                     if (selected) {
@@ -306,6 +314,7 @@ internal fun PersonalFmModePickerOverlay(
                                 }
                             }
                         }
+                        }
                     }
                 }
             }
@@ -333,5 +342,6 @@ internal fun PersonalFmModePickerOverlay(
                 }
             }
         }
+    }
     }
 }

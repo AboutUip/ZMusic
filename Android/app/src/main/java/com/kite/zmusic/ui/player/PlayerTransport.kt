@@ -70,6 +70,7 @@ import com.kite.zmusic.ui.common.rememberNetworkOnline
 import com.kite.zmusic.ui.icons.ZIconSize
 import com.kite.zmusic.ui.icons.ZIcons
 import com.kite.zmusic.ui.notice.showIslandNotice
+import com.kite.zmusic.ui.plugin.PluginSurfaceSlot
 import com.kite.zmusic.ui.theme.TextTheme
 import com.kite.zmusic.i18n.t
 
@@ -207,17 +208,26 @@ internal fun PlayerTransport(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(6.dp),
         ) {
-            PlaybackModeControl(
-                mode = playbackMode,
+            PluginSurfaceSlot(
+                id = "component/player.transport.mode",
                 modifier = Modifier.playerExpandHideExtra(),
-                onClick = onCyclePlaybackMode,
-                circleSize = skipHit,
-                tint = iconTint,
-            )
-            Box(
+            ) {
+                PlaybackModeControl(
+                    mode = playbackMode,
+                    onClick = onCyclePlaybackMode,
+                    circleSize = skipHit,
+                    tint = iconTint,
+                )
+            }
+            PluginSurfaceSlot(
+                id = "component/player.transport.prev",
                 modifier = Modifier
                     .playerExpandHideExtra()
-                    .size(skipHit)
+                    .size(skipHit),
+            ) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
                     .clip(CircleShape)
                     .clickable(
                         interactionSource = remember { MutableInteractionSource() },
@@ -228,7 +238,9 @@ internal fun PlayerTransport(
             ) {
                 TransportSkipIcon(forward = false, size = 16.dp, tint = iconTint)
             }
-            Box(
+            }
+            PluginSurfaceSlot(
+                id = "component/player.transport.play",
                 modifier = Modifier
                     .then(
                         if (reportExpandPlay) {
@@ -240,7 +252,11 @@ internal fun PlayerTransport(
                         },
                     )
                     .playerExpandPlayPulse(playPulse)
-                    .size(playSize)
+                    .size(playSize),
+            ) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
                     .clip(CircleShape)
                     .background(playFill)
                     .clickable(
@@ -257,10 +273,16 @@ internal fun PlayerTransport(
                     tint = playIcon,
                 )
             }
-            Box(
+            }
+            PluginSurfaceSlot(
+                id = "component/player.transport.next",
                 modifier = Modifier
                     .playerExpandHideExtra()
-                    .size(skipHit)
+                    .size(skipHit),
+            ) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
                     .clip(CircleShape)
                     .clickable(
                         interactionSource = remember { MutableInteractionSource() },
@@ -271,10 +293,16 @@ internal fun PlayerTransport(
             ) {
                 TransportSkipIcon(forward = true, size = 16.dp, tint = iconTint)
             }
-            Box(
+            }
+            PluginSurfaceSlot(
+                id = "component/player.transport.like",
                 modifier = Modifier
                     .playerExpandHideExtra()
-                    .size(skipHit)
+                    .size(skipHit),
+            ) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
                     .clip(CircleShape)
                     .clickable(
                         enabled = !controlsLocked,
@@ -289,6 +317,7 @@ internal fun PlayerTransport(
                     size = skipHit * 0.70f,
                     outlineTint = iconTint,
                 )
+            }
             }
 
             Text(
@@ -308,12 +337,16 @@ internal fun PlayerTransport(
                 textAlign = TextAlign.End,
                 maxLines = 1,
             )
-            Box(
-                Modifier
+            PluginSurfaceSlot(
+                id = "component/player.transport.seek",
+                modifier = Modifier
                     .weight(1f)
                     .height(sliderH)
                     .playerExpandAnchor(PlayerExpandSlot.FullProgress)
                     .playerExpandHideFull(),
+            ) {
+            Box(
+                Modifier.fillMaxSize(),
                 contentAlignment = Alignment.Center,
             ) {
                 PlayerProgressSlider(
@@ -328,6 +361,7 @@ internal fun PlayerTransport(
                     colors = sliderColors,
                     trackHeight = sliderH,
                 )
+            }
             }
             Text(
                 text = formatTimeMs(durationMs),
@@ -347,10 +381,15 @@ internal fun PlayerTransport(
                 maxLines = 1,
             )
             if (onOpenScore != null) {
-                Box(
+                PluginSurfaceSlot(
+                    id = "component/player.transport.queue",
                     modifier = Modifier
                         .playerExpandHideExtra()
-                        .size(skipHit)
+                        .size(skipHit),
+                ) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
                         .clip(CircleShape)
                         .clickable(
                             enabled = !controlsLocked,
@@ -364,6 +403,7 @@ internal fun PlayerTransport(
                         size = 16.dp,
                         tint = iconTint,
                     )
+                }
                 }
             }
         }
@@ -438,13 +478,17 @@ internal fun PlayerTransport(
                         )
                     }
                 }
-                Box(
-                    Modifier
+                PluginSurfaceSlot(
+                    id = "component/player.transport.seek",
+                    modifier = Modifier
                         .fillMaxWidth()
                         .then(rowPad)
                         .height(sliderH)
                         .playerExpandAnchor(PlayerExpandSlot.FullProgress)
                         .playerExpandHideFull(),
+                ) {
+                Box(
+                    Modifier.fillMaxSize(),
                     contentAlignment = Alignment.Center,
                 ) {
                     PlayerProgressSlider(
@@ -456,6 +500,7 @@ internal fun PlayerTransport(
                         colors = sliderColors,
                         trackHeight = sliderH,
                     )
+                }
                 }
                 Spacer(Modifier.height(16.dp))
             }
@@ -472,25 +517,36 @@ internal fun PlayerTransport(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
+                PluginSurfaceSlot(
+                    id = "component/player.transport.mode",
+                    modifier = Modifier.playerExpandHideExtra(),
+                ) {
                 PlaybackModeControl(
                     mode = playbackMode,
-                    modifier = Modifier.playerExpandHideExtra(),
                     onClick = onCyclePlaybackMode,
                     circleSize = modeGlyphSize,
                     tint = iconTint,
                     glyphFraction = if (portraitSlim) 1f else 0.625f,
                 )
-                Box(
+                }
+                PluginSurfaceSlot(
+                    id = "component/player.transport.prev",
                     modifier = Modifier
                         .playerExpandHideExtra()
-                        .size(playSize)
+                        .size(playSize),
+                ) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
                         .clip(CircleShape)
                         .clickable(onClick = onSkipPrev),
                     contentAlignment = Alignment.Center,
                 ) {
                     TransportSkipIcon(forward = false, size = transportIconSize, tint = iconTint)
                 }
-                Box(
+                }
+                PluginSurfaceSlot(
+                    id = "component/player.transport.play",
                     modifier = Modifier
                         .then(
                             if (reportExpandPlay) {
@@ -502,7 +558,11 @@ internal fun PlayerTransport(
                             },
                         )
                         .playerExpandPlayPulse(playPulse)
-                        .size(playSize)
+                        .size(playSize),
+                ) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
                         .clip(CircleShape)
                         .background(TextTheme.PlayerPlayFill)
                         .clickable(onClick = onTogglePlay),
@@ -515,20 +575,32 @@ internal fun PlayerTransport(
                         tint = TextTheme.PlayerPlayIcon,
                     )
                 }
-                Box(
+                }
+                PluginSurfaceSlot(
+                    id = "component/player.transport.next",
                     modifier = Modifier
                         .playerExpandHideExtra()
-                        .size(playSize)
+                        .size(playSize),
+                ) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
                         .clip(CircleShape)
                         .clickable(onClick = onSkipNext),
                     contentAlignment = Alignment.Center,
                 ) {
                     TransportSkipIcon(forward = true, size = transportIconSize, tint = iconTint)
                 }
-                Box(
+                }
+                PluginSurfaceSlot(
+                    id = "component/player.transport.like",
                     modifier = Modifier
                         .playerExpandHideExtra()
-                        .size(likeGlyphSize)
+                        .size(likeGlyphSize),
+                ) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
                         .clip(CircleShape)
                         .clickable(onClick = onToggleLike),
                     contentAlignment = Alignment.Center,
@@ -538,6 +610,7 @@ internal fun PlayerTransport(
                         size = likeGlyphSize,
                         outlineTint = iconTint,
                     )
+                }
                 }
             }
         }
@@ -561,6 +634,7 @@ internal fun PlayerTransport(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 if (onOpenQuality != null) {
+                    PluginSurfaceSlot(id = "component/player.transport.quality") {
                     PortraitAccessoryIcon(
                         icon = ZIcons.GraphicEq,
                         contentDescription = t("音质"),
@@ -568,8 +642,10 @@ internal fun PlayerTransport(
                         enabled = online,
                         onClick = { requireOnline(onOpenQuality) },
                     )
+                    }
                 }
                 if (onOpenComments != null) {
+                    PluginSurfaceSlot(id = "component/player.transport.comments") {
                     PortraitAccessoryIcon(
                         icon = ZIcons.Comments,
                         contentDescription = if (commentsAsChat) t("聊天室") else t("评论"),
@@ -578,30 +654,37 @@ internal fun PlayerTransport(
                         onClick = { requireOnline(onOpenComments) },
                         badge = if (commentsAsChat) commentsUnread else 0,
                     )
+                    }
                 }
                 if (onOpenShare != null) {
+                    PluginSurfaceSlot(id = "component/player.transport.share") {
                     PortraitAccessoryIcon(
                         icon = ZIcons.Share,
                         contentDescription = t("分享"),
                         tint = iconTint,
                         onClick = onOpenShare,
                     )
+                    }
                 }
                 if (onOpenScore != null) {
+                    PluginSurfaceSlot(id = "component/player.transport.queue") {
                     PortraitAccessoryIcon(
                         icon = ZIcons.Playlist,
                         contentDescription = t("曲谱"),
                         tint = iconTint,
                         onClick = onOpenScore,
                     )
+                    }
                 }
                 if (onOpenMore != null) {
+                    PluginSurfaceSlot(id = "component/player.transport.more") {
                     PortraitAccessoryIcon(
                         icon = ZIcons.MoreHoriz,
                         contentDescription = t("更多"),
                         tint = iconTint,
                         onClick = onOpenMore,
                     )
+                    }
                 }
             }
         }
@@ -669,12 +752,16 @@ internal fun PlayerTransport(
                     if (portraitSlim) {
                         PortraitTimeAndSlider(rowPad = alignPad)
                     } else {
-                        Box(
-                            Modifier
+                        PluginSurfaceSlot(
+                            id = "component/player.transport.seek",
+                            modifier = Modifier
                                 .fillMaxWidth()
                                 .height(sliderH)
                                 .playerExpandAnchor(PlayerExpandSlot.FullProgress)
                                 .playerExpandHideFull(),
+                        ) {
+                        Box(
+                            Modifier.fillMaxSize(),
                             contentAlignment = Alignment.Center,
                         ) {
                             PlayerProgressSlider(
@@ -686,6 +773,7 @@ internal fun PlayerTransport(
                                 colors = sliderColors,
                                 trackHeight = sliderH,
                             )
+                        }
                         }
                     }
                     TransportButtonsRow(rowPad = alignPad)

@@ -12,10 +12,11 @@ import { createExploreLayout } from './exploreLayout';
 import { useWallCameraPan, type LatticeCamera } from '../../wall/useWallCameraPan';
 import { useLatticePosterSelection } from './useLatticePosterSelection';
 import { useWallKeyboardFocus } from './useWallKeyboardFocus';
-import { useWallPointerPan, WALL_PINCH_SCALE_MIN } from '../../wall/useWallPointerPan';
+import { useWallPointerPan } from '../../wall/useWallPointerPan';
 import { noteWallCameraMotion } from '../../wall/wallCameraMotion';
-import { formatWorldTransform } from '../../wall/wallView';
+import { formatCameraTranslate } from '../../wall/wallView';
 import { resolveCoverSizeStep } from '../../../utils/coverUrl';
+import { warmWallPosterArtwork } from '../../wall/useWallPosterArtwork';
 import type { LatticeTile } from './latticeModel';
 import LatticePoster from './LatticePoster';
 import LatticeHeading from './LatticeHeading';
@@ -34,6 +35,29 @@ import { useLatticeSettingsStore } from '../../../stores/useLatticeSettingsStore
 import { resolveWallHandoffRole, useWallHandoffStore } from '../../../stores/useWallHandoffStore';
 import { useLatticeWallHandoff } from './useLatticeWallHandoff';
 import { wallIsLeftForPage } from './wallLayer';
+
+const growWallBounds = (current: Bounds, target: Bounds): Bounds => {
+    const width = Math.max(1, current.right - current.left);
+    const height = Math.max(1, current.bottom - current.top);
+    const expanding = target.left < current.left - 1 || target.right > current.right + 1
+        || target.top < current.top - 1 || target.bottom > current.bottom + 1;
+    if (!expanding) return target;
+    const step = (from: number, to: number, limit: number) => {
+        const delta = to - from;
+        return Math.abs(delta) <= limit ? to : from + Math.sign(delta) * limit;
+    };
+    return {
+        left: step(current.left, target.left, width * 0.75),
+        right: step(current.right, target.right, width * 0.75),
+        top: step(current.top, target.top, height * 0.75),
+        bottom: step(current.bottom, target.bottom, height * 0.75),
+    };
+};
+
+const boundsNear = (a: Bounds, b: Bounds) => Math.abs(a.left - b.left) < 0.5
+    && Math.abs(a.right - b.right) < 0.5
+    && Math.abs(a.top - b.top) < 0.5
+    && Math.abs(a.bottom - b.bottom) < 0.5;
 
 // Draggable poster field: one greedily packed block template repeats over the wall's list
 // (the play queue). The explore page's entries are laid out by the page's sections instead,
@@ -102,6 +126,7 @@ export default function PosterWall({
     countRender('PosterWall');
     const containerRef = useRef<HTMLDivElement>(null);
     const worldRef = useRef<HTMLDivElement>(null);
+    const panRef = useRef<HTMLDivElement>(null);
     const cameraRef = useRef<LatticeCamera>({ ...CAMERA_HOME, scale: 0.76 });
     const viewportRef = useRef({ width: 1280, height: 720 });
     const frameRef = useRef<number | null>(null);
@@ -111,6 +136,8 @@ export default function PosterWall({
     }>({ enabled: false, rect: null });
     const currentPosterVisibleRef = useRef(true);
     const [bounds, setBounds] = useState<Bounds>(() => getWorldBounds(cameraRef.current, viewportRef.current));
+    const boundsRef = useRef(bounds);
+    boundsRef.current = bounds;
     // Nothing is drawn until the field reports its size: the seeded camera and the default
     // viewport would otherwise place the entering wave, and the playing song, off centre.
     const [measured, setMeasured] = useState(false);
@@ -139,6 +166,9 @@ export default function PosterWall({
     devicePixelRatioRef.current = devicePixelRatio;
     const pixelScale = cameraScale * devicePixelRatio;
     const pinchingRef = useRef(false);
+    const pinchReleaseGen = useRef(0);
+    const pinchReleasePending = useRef(false);
+    const visibleCoversRef = useRef<string[]>([]);
     // className 在提交时会盖掉命令式加上的 is-pinching。绘制前按标记补回去，捏合全程保持 will-change。
     useLayoutEffect(() => {
         worldRef.current?.classList.toggle('is-pinching', pinchingRef.current);
@@ -174,17 +204,31 @@ export default function PosterWall({
     const applyCamera = useCallback((next: LatticeCamera, updateBounds = false) => {
         noteWallCameraMotion();
         cameraRef.current = next;
+        if (panRef.current) panRef.current.style.transform = formatCameraTranslate(next.x, next.y);
         if (worldRef.current) {
-            worldRef.current.style.transform = formatWorldTransform(next.x, next.y, next.scale);
+            const scale = String(next.scale);
+            if (worldRef.current.dataset.cameraScale !== scale) {
+                worldRef.current.dataset.cameraScale = scale;
+                worldRef.current.style.transform = `scale(${scale})`;
+            }
         }
         publishCurrentPosterVisibility(next);
         cameraWatchRef.current(next);
         publishArtworkScale(next.scale);
-        if (!updateBounds || frameRef.current !== null) return;
-        frameRef.current = requestAnimationFrame(() => {
-            setBounds(getWorldBounds(cameraRef.current, viewportRef.current));
+        if (!updateBounds) return;
+        if (frameRef.current !== null) return;
+        const step = () => {
             frameRef.current = null;
-        });
+            const target = getWorldBounds(cameraRef.current, viewportRef.current);
+            const nextBounds = growWallBounds(boundsRef.current, target);
+            const settled = boundsNear(nextBounds, target);
+            if (!boundsNear(nextBounds, boundsRef.current)) {
+                boundsRef.current = nextBounds;
+                setBounds(nextBounds);
+            }
+            if (!settled) frameRef.current = requestAnimationFrame(step);
+        };
+        frameRef.current = requestAnimationFrame(step);
     }, [publishArtworkScale, publishCurrentPosterVisibility]);
 
     useEffect(() => {
@@ -229,47 +273,8 @@ export default function PosterWall({
         });
     }, []);
 
-    // 手势开始时一次铺开。再大就保持现状：中途挂上几百张海报，按下的那一帧会比露一点空白更卡。
-    const GESTURE_RESERVE_AREA = 4;
-    const reserveGestureArea = useCallback((extra: Bounds) => {
-        setBounds(current => {
-            const merged = {
-                left: Math.min(current.left, extra.left),
-                right: Math.max(current.right, extra.right),
-                top: Math.min(current.top, extra.top),
-                bottom: Math.max(current.bottom, extra.bottom),
-            };
-            const currentArea = Math.max(1, (current.right - current.left) * (current.bottom - current.top));
-            const mergedArea = (merged.right - merged.left) * (merged.bottom - merged.top);
-            return mergedArea > currentArea * GESTURE_RESERVE_AREA ? current : merged;
-        });
-    }, []);
-    const reserveGesture = useCallback((kind: 'pan' | 'pinch') => {
-        const camera = cameraRef.current;
-        const view = viewportRef.current;
-        if (view.width <= 0 || view.height <= 0 || camera.scale <= 0) return;
-        if (kind === 'pinch') {
-            const centerX = (view.width / 2 - camera.x) / camera.scale;
-            const centerY = (view.height / 2 - camera.y) / camera.scale;
-            const halfW = view.width / (2 * WALL_PINCH_SCALE_MIN);
-            const halfH = view.height / (2 * WALL_PINCH_SCALE_MIN);
-            reserveGestureArea({
-                left: centerX - halfW,
-                right: centerX + halfW,
-                top: centerY - halfH,
-                bottom: centerY + halfH,
-            });
-            return;
-        }
-        const pad = Math.min(view.width, view.height) / camera.scale;
-        const visible = getWorldBounds(camera, view);
-        reserveGestureArea({
-            left: visible.left - pad,
-            right: visible.right + pad,
-            top: visible.top - pad,
-            bottom: visible.bottom + pad,
-        });
-    }, [reserveGestureArea]);
+    // 手势开始时不再一次挂上几倍视口的海报。手指移动只改平移；松手后按视口一块一块补上。
+    const reserveGesture = useCallback((_kind: 'pan' | 'pinch') => undefined, []);
 
     const { panTo, stopPan, animationRef } = useWallCameraPan({ cameraRef, viewportRef, reducedMotion, applyCamera, reserveBounds });
     const wallSections = useWallSections({ layout: wallLayout, cameraRef, viewportRef, animationRef, panTo, corner: CAMERA_HOME });
@@ -324,6 +329,10 @@ export default function PosterWall({
         return { posters: [...visible.posters, activePoster.instance], headings: visible.headings };
     }, [activePoster, bounds, wallLayout, measured, opened]);
     const instances = drawn.posters;
+    visibleCoversRef.current = instances.flatMap(instance => {
+        const cover = tiles[instance.queueIndex]?.coverUrl;
+        return cover ? [cover] : [];
+    });
 
     // World point the viewport is centred on; both the keyboard seed and playback follow need it.
     const getViewportCenter = useCallback(() => {
@@ -348,8 +357,43 @@ export default function PosterWall({
         viewportRef,
         onUserScale: () => { userScaledRef.current = true; },
         onPinchActive: active => {
+            if (active) pinchReleaseGen.current += 1;
             pinchingRef.current = active;
             worldRef.current?.classList.toggle('is-pinching', active);
+        },
+        onPinchRelease: () => {
+            const gen = pinchReleaseGen.current;
+            const scale = cameraRef.current.scale;
+            const sizePx = CELL_SIZE * scale * devicePixelRatioRef.current;
+            const step = resolveCoverSizeStep(sizePx);
+            pinchReleasePending.current = true;
+            const finish = () => {
+                if (gen !== pinchReleaseGen.current) return;
+                pinchReleasePending.current = false;
+                pinchingRef.current = false;
+                worldRef.current?.classList.toggle('is-pinching', false);
+                if (containerRef.current?.classList.contains('is-panning')) return;
+                applyCamera(cameraRef.current, true);
+            };
+            if (step === artworkStepRef.current) {
+                finish();
+                return;
+            }
+            const covers = [...new Set(visibleCoversRef.current)];
+            void Promise.race([
+                Promise.all(covers.map(cover => warmWallPosterArtwork(cover, sizePx))),
+                new Promise<void>(resolve => { window.setTimeout(resolve, 450); }),
+            ]).then(finish);
+        },
+        onPanActive: active => {
+            containerRef.current?.classList.toggle('is-panning', active);
+            // 封面档还在等解码时又开始拖：取消这次延迟重画，免得拖到一半强制重排。
+            if (active && pinchReleasePending.current) {
+                pinchReleaseGen.current += 1;
+                pinchReleasePending.current = false;
+                pinchingRef.current = false;
+                worldRef.current?.classList.toggle('is-pinching', false);
+            }
         },
         onGestureReserve: reserveGesture,
         deferCullWhileDragging: true,
@@ -506,6 +550,7 @@ export default function PosterWall({
             }}
             onClickCapture={onClickCapture}
         >
+            <div ref={panRef} className="lattice-camera">
             <div ref={worldRef} className="lattice-world">
                 {/* The explore wall's headings: tiles of the wall that are no posters. */}
                 {drawn.headings.map(heading => {
@@ -559,6 +604,7 @@ export default function PosterWall({
                         />
                     );
                 })}
+            </div>
             </div>
 
         </div>

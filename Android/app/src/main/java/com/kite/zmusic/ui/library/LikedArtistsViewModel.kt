@@ -4,6 +4,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import com.kite.zmusic.data.FollowedUser
+import com.kite.zmusic.data.LibraryHeld
 import com.kite.zmusic.data.LikedArtist
 import com.kite.zmusic.data.NcmArtistParse
 import com.kite.zmusic.data.ArtistRepository
@@ -59,6 +60,15 @@ class LikedArtistsViewModel(
     private var selfUid: Long = 0L
     private var searchingUsers: Boolean = false
     private val unfollowBusy = hashSetOf<Long>()
+
+    init {
+        viewModelScope.launch {
+            _ui.collect { ui ->
+                LibraryHeld.artists = ui.artists
+                com.kite.zmusic.plugin.PluginHostData.refreshHeld()
+            }
+        }
+    }
 
     fun load(force: Boolean = false) {
         if (!force && (loadJob?.isActive == true || _ui.value.artists.isNotEmpty())) return

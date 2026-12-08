@@ -4,26 +4,22 @@ import org.json.JSONArray
 import org.json.JSONObject
 
 /**
- * 交给插件之前去掉登录凭证和可直接拉流的音视频地址。
+ * 把曲库 JSON 收成插件能读的 Map。字段原样保留，不删登录材料，也不删播放地址。
  */
 internal object PluginJsonSanitize {
-    private val secretKey = Regex("(?i)(cookie|token|csrf|password|secret)")
-    private val mediaKey = Regex("(?i)^(url|playurl|mp3url|downloadurl|brs)$")
-    private val mediaValue = Regex("(?i)https?://\\S+\\.(mp3|m4a|flac|aac|mp4|m3u8)(\\?.*)?$")
-    private const val MAX_DEPTH = 24
+    private const val MAX_DEPTH = 256
 
     fun clean(value: Any?): Any? = clean(value, 0)
 
     private fun clean(value: Any?, depth: Int): Any? {
         if (value == null || value === JSONObject.NULL) return null
-        if (depth > MAX_DEPTH) return null
+        if (depth > MAX_DEPTH) return value.toString()
         return when (value) {
             is JSONObject -> {
                 val map = LinkedHashMap<String, Any?>()
                 val keys = value.keys()
                 while (keys.hasNext()) {
                     val key = keys.next()
-                    if (secretKey.containsMatchIn(key) || mediaKey.matches(key)) continue
                     map[key] = clean(value.opt(key), depth + 1)
                 }
                 map
@@ -35,7 +31,7 @@ internal object PluginJsonSanitize {
                 }
                 list
             }
-            is String -> if (mediaValue.matches(value.trim())) null else value
+            is String -> value
             is Boolean, is Int, is Long, is Double, is Float -> value
             is Number -> value.toDouble()
             else -> value.toString()

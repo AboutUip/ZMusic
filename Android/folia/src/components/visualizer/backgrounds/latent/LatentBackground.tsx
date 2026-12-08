@@ -322,13 +322,14 @@ const LatentBackground: React.FC<LatentBackgroundProps> = ({
 
             if (ditheringLayerRef.current) {
                 writeLayerStyle(ditheringLayerRef.current, 'opacity', showMesh
-                    ? `${Math.min(1, tuning.ditheringOpacity + smoothedBass * 0.25)}`
+                    ? Math.min(1, tuning.ditheringOpacity + smoothedBass * 0.25).toFixed(3)
                     : '1');
-                writeLayerStyle(ditheringLayerRef.current, 'transform', `scale(${1.015 + smoothedBass * 0.025})`);
+                writeLayerStyle(ditheringLayerRef.current, 'transform', `scale(${(1.015 + smoothedBass * 0.025).toFixed(3)})`);
             }
             if (meshLayerRef.current) {
-                writeLayerStyle(meshLayerRef.current, 'filter', `saturate(${1.04 + smoothedMid * 0.34}) brightness(${0.94 + smoothedPower * 0.16})`);
-                writeLayerStyle(meshLayerRef.current, 'transform', `scale(${1.025 + smoothedPower * 0.018})`);
+                // 滤镜和缩放按眼睛分不出的档量化。数值没跨档就不再把整层滤镜打脏。
+                writeLayerStyle(meshLayerRef.current, 'filter', `saturate(${(1.04 + smoothedMid * 0.34).toFixed(2)}) brightness(${(0.94 + smoothedPower * 0.16).toFixed(2)})`);
+                writeLayerStyle(meshLayerRef.current, 'transform', `scale(${(1.025 + smoothedPower * 0.018).toFixed(3)})`);
             }
         };
 

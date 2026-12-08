@@ -28,7 +28,7 @@ import { quadToMatrix3d } from './surfaceQuad';
 
 type RendererProps = React.ComponentProps<typeof VisualizerRenderer>;
 /** `songThemePair`: the song's light and dark themes (useThemeController); without one, the shown theme is both. */
-type SceneHostProps = RendererProps & { songThemePair?: DualTheme };
+type SceneHostProps = RendererProps & { songThemePair?: DualTheme; suspended?: boolean };
 
 /** How long the host waits for the scene's ready() before showing it anyway. */
 const READY_LIMIT_MS = 4000;
@@ -40,7 +40,7 @@ type StageStatus = 'loading' | 'running' | 'failed';
 const valuesOf = (sceneId: string) => useSceneSettingsStore.getState().sceneOptions[sceneId]?.values;
 
 /** Runs one scene; the user's lyric style stands in while it loads and takes over for good when it fails. */
-const SceneStage: React.FC<{ definition: SceneDefinition; rendererProps: RendererProps; songThemePair?: DualTheme }> = ({ definition, rendererProps, songThemePair }) => {
+const SceneStage: React.FC<{ definition: SceneDefinition; rendererProps: RendererProps; songThemePair?: DualTheme; suspended?: boolean }> = ({ definition, rendererProps, songThemePair, suspended = false }) => {
     const { manifest } = definition;
     const [status, setStatus] = useState<StageStatus>('loading');
     // A lost WebGL context loads the scene once more; a second loss falls back.
@@ -57,6 +57,9 @@ const SceneStage: React.FC<{ definition: SceneDefinition; rendererProps: Rendere
     const fallbackPair = useMemo(() => ({ light: rendererProps.theme, dark: rendererProps.theme }), [rendererProps.theme]);
     const livePair = songThemePair ?? fallbackPair;
     const shownPair = useShownTheme(livePair, usePlaybackStore(selectIsShowingTail), usePlaybackStore(state => selectDisplaySong(state)?.id));
+    const suspendedRef = useRef(suspended);
+    suspendedRef.current = suspended;
+    const resumeFrameRef = useRef<() => void>(() => undefined);
     const songThemes = useMemo(() => ({
         shown: withLyricFonts(shownPair, rendererProps.theme),
         incoming: withLyricFonts(livePair, rendererProps.theme),
@@ -88,6 +91,7 @@ const SceneStage: React.FC<{ definition: SceneDefinition; rendererProps: Rendere
 
         const stop = () => {
             disposed = true;
+            resumeFrameRef.current = () => undefined;
             bus.dispose();
             cancelAnimationFrame(frameRequest);
             window.clearTimeout(readyTimer);
@@ -234,6 +238,10 @@ const SceneStage: React.FC<{ definition: SceneDefinition; rendererProps: Rendere
         let previous: SceneSignalSnapshot | null = null;
         let lastNow = 0;
         const tick = (nowMs: number) => {
+            if (suspendedRef.current) {
+                frameRequest = 0;
+                return;
+            }
             frameRequest = requestAnimationFrame(tick);
             const elapsed = lastNow ? (nowMs - lastNow) / 1000 : 0;
             lastNow = nowMs;
@@ -263,6 +271,10 @@ const SceneStage: React.FC<{ definition: SceneDefinition; rendererProps: Rendere
             }
             placeSurfaces();
         };
+        resumeFrameRef.current = () => {
+            if (disposed || suspendedRef.current || frameRequest || !runtime) return;
+            frameRequest = requestAnimationFrame(tick);
+        };
 
         void (async () => {
             try {
@@ -287,6 +299,10 @@ const SceneStage: React.FC<{ definition: SceneDefinition; rendererProps: Rendere
         })();
         return stop;
     }, [definition, manifest, attempt]);
+
+    useEffect(() => {
+        if (!suspended) resumeFrameRef.current();
+    }, [suspended]);
 
     // The back button and the panel guide are the page's, not the borrowed style's: a style on a surface
     // would draw them in the surface's corner. While the scene shows they are drawn here, over all of it;
@@ -356,12 +372,12 @@ const SceneStage: React.FC<{ definition: SceneDefinition; rendererProps: Rendere
  * Where the player page mounts its visualizer. With no scene chosen (or the chosen one not registered,
  * a mod's that has not loaded), exactly the VisualizerRenderer it always was.
  */
-const SceneHost: React.FC<SceneHostProps> = ({ songThemePair, ...props }) => {
+const SceneHost: React.FC<SceneHostProps> = ({ songThemePair, suspended = false, ...props }) => {
     const reloadToken = useSceneSettingsStore(state => state.reloadToken);
     const definition = useChosenScene();
-    if (!definition) return <VisualizerRenderer {...props} />;
+    if (!definition) return <VisualizerRenderer {...props} staticMode={suspended || props.staticMode} />;
     // A new quality preset is applied in place (ctx.quality.onChange), without loading the scene again.
-    return <SceneStage key={`${definition.manifest.id}:${reloadToken}`} definition={definition} rendererProps={props} songThemePair={songThemePair} />;
+    return <SceneStage key={`${definition.manifest.id}:${reloadToken}`} definition={definition} rendererProps={{ ...props, staticMode: suspended || props.staticMode }} songThemePair={songThemePair} suspended={suspended} />;
 };
 
 export default SceneHost;

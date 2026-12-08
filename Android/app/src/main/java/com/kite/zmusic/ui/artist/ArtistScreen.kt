@@ -71,6 +71,8 @@ import com.kite.zmusic.ui.icons.ZIcons
 import com.kite.zmusic.ui.main.MainPalette
 import com.kite.zmusic.plugin.PluginSurfaces
 import com.kite.zmusic.plugin.PluginUiTarget
+import com.kite.zmusic.ui.plugin.PluginRowSlots
+import com.kite.zmusic.ui.plugin.PluginSurfaceSlot
 import com.kite.zmusic.ui.plugin.pluginSurface
 import com.kite.zmusic.i18n.t
 
@@ -109,8 +111,9 @@ fun ArtistScreen(
     var confirmUnfollow by remember { mutableStateOf(false) }
     var bioExpanded by remember(overlay.id) { mutableStateOf(false) }
 
+    PluginSurfaceSlot(id = "route/artist", modifier = modifier.fillMaxSize()) {
     Column(
-        modifier
+        Modifier
             .fillMaxSize()
             .chromePage()
             .statusBarsPadding(),
@@ -190,6 +193,7 @@ fun ArtistScreen(
         showAddToPlaylist = true,
         onOpenArtist = { id, name, cover -> onOpenArtist(id, name, cover) },
     )
+    }
 }
 
 @Composable
@@ -231,6 +235,8 @@ private fun ArtistBody(
         ui.bio?.let { bio ->
             item(key = "artist-bio") {
                 ArtistSectionTitle(
+                    surfaceId = "component/artist.bio",
+                    actionId = "component/artist.bio.toggle",
                     title = t("简介"),
                     action = if (bioNeedsExpand(bio)) {
                         if (bioExpanded) t("收起") else t("展开")
@@ -263,6 +269,8 @@ private fun ArtistBody(
         if (ui.songs.isNotEmpty()) {
             item(key = "artist-songs-title") {
                 ArtistSectionTitle(
+                    surfaceId = "component/artist.songs",
+                    actionId = "component/artist.songs.more",
                     title = t("热门歌曲"),
                     action = t("查看全部"),
                     onAction = onOpenSongs,
@@ -282,6 +290,7 @@ private fun ArtistBody(
                 CatalogTrackRow(
                     index = i + 1,
                     track = track,
+                    place = "artist",
                     current = current,
                     playing = current && isPlaying,
                     onClick = { onPlayAt(i) },
@@ -293,6 +302,8 @@ private fun ArtistBody(
         if (showAlbums) {
             item(key = "artist-albums") {
                 ArtistSectionTitle(
+                    surfaceId = "component/artist.albums",
+                    actionId = "component/artist.albums.more",
                     title = t("专辑"),
                     action = t("查看全部"),
                     onAction = onOpenAlbums,
@@ -310,6 +321,8 @@ private fun ArtistBody(
         if (showMvs) {
             item(key = "artist-mvs") {
                 ArtistSectionTitle(
+                    surfaceId = "component/artist.mvs",
+                    actionId = "component/artist.mvs.more",
                     title = "MV",
                     action = t("查看全部"),
                     onAction = onOpenMvs,
@@ -326,7 +339,10 @@ private fun ArtistBody(
         }
         if (ui.similar.isNotEmpty()) {
             item(key = "artist-similar") {
-                ArtistSectionTitle(title = t("相似歌手"))
+                ArtistSectionTitle(
+                    surfaceId = "component/artist.similar",
+                    title = t("相似歌手"),
+                )
                 Spacer(Modifier.height(12.dp))
                 ArtistSimilarStrip(
                     artists = ui.similar,
@@ -360,10 +376,12 @@ private fun ArtistHeader(
             ui.rankLabel?.let { add(it) }
         }.joinToString("  ·  ").takeIf { it.isNotBlank() }
     }
+    PluginSurfaceSlot(id = "component/artist.header", modifier = Modifier.fillMaxWidth()) {
     Row(
         Modifier.fillMaxWidth(),
         verticalAlignment = Alignment.Top,
     ) {
+        PluginSurfaceSlot(id = "component/artist.cover") {
         Box(
             Modifier
                 .size(96.dp)
@@ -388,8 +406,10 @@ private fun ArtistHeader(
                 contentScale = ContentScale.Crop,
             )
         }
+        }
         Spacer(Modifier.width(14.dp))
         Column(Modifier.weight(1f)) {
+            PluginSurfaceSlot(id = "component/artist.name", modifier = Modifier.fillMaxWidth()) {
             Text(
                 text = ui.name,
                 color = MainPalette.Ink,
@@ -398,6 +418,7 @@ private fun ArtistHeader(
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
             )
+            }
             ui.aliasLine?.let {
                 Spacer(Modifier.height(4.dp))
                 Text(
@@ -435,6 +456,7 @@ private fun ArtistHeader(
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 val canPlay = ui.songs.isNotEmpty()
+                PluginSurfaceSlot(id = "component/artist.play") {
                 Row(
                     Modifier
                         .clip(RoundedCornerShape(20.dp))
@@ -464,7 +486,9 @@ private fun ArtistHeader(
                         fontWeight = FontWeight.SemiBold,
                     )
                 }
+                }
                 val followed = ui.followed
+                PluginSurfaceSlot(id = "component/artist.follow") {
                 Row(
                     Modifier
                         .clip(RoundedCornerShape(20.dp))
@@ -503,17 +527,22 @@ private fun ArtistHeader(
                         fontWeight = FontWeight.SemiBold,
                     )
                 }
+                }
             }
         }
+    }
     }
 }
 
 @Composable
 private fun ArtistSectionTitle(
+    surfaceId: String,
     title: String,
+    actionId: String? = null,
     action: String? = null,
     onAction: (() -> Unit)? = null,
 ) {
+    PluginSurfaceSlot(id = surfaceId, modifier = Modifier.fillMaxWidth()) {
     Row(
         Modifier.fillMaxWidth(),
         verticalAlignment = Alignment.CenterVertically,
@@ -527,7 +556,8 @@ private fun ArtistSectionTitle(
                 fontWeight = FontWeight.Bold,
             ),
         )
-        if (action != null && onAction != null) {
+        if (action != null && onAction != null && actionId != null) {
+            PluginSurfaceSlot(id = actionId) {
             Text(
                 text = action,
                 color = MainPalette.Accent,
@@ -542,7 +572,9 @@ private fun ArtistSectionTitle(
                     )
                     .padding(horizontal = 6.dp, vertical = 4.dp),
             )
+            }
         }
+    }
     }
 }
 
@@ -556,9 +588,14 @@ private fun ArtistAlbumStrip(
         contentPadding = PaddingValues(end = 4.dp),
     ) {
         itemsIndexed(albums, key = { _, it -> it.id }) { _, album ->
+            PluginRowSlots(
+                templateId = "row/artist-album",
+                instanceId = "row/artist-album/artist/${album.id}",
+                modifier = Modifier.width(112.dp),
+            ) {
             Column(
                 Modifier
-                    .width(112.dp)
+                    .fillMaxWidth()
                     .clickable(
                         interactionSource = remember { MutableInteractionSource() },
                         indication = null,
@@ -594,6 +631,7 @@ private fun ArtistAlbumStrip(
                     )
                 }
             }
+            }
         }
     }
 }
@@ -608,9 +646,14 @@ private fun ArtistMvStrip(
         contentPadding = PaddingValues(end = 4.dp),
     ) {
         itemsIndexed(mvs, key = { _, mv -> mv.id }) { _, mv ->
+            PluginRowSlots(
+                templateId = "row/artist-mv",
+                instanceId = "row/artist-mv/artist/${mv.id}",
+                modifier = Modifier.width(148.dp),
+            ) {
             Column(
                 Modifier
-                    .width(148.dp)
+                    .fillMaxWidth()
                     .clickable(
                         interactionSource = remember { MutableInteractionSource() },
                         indication = null,
@@ -656,6 +699,7 @@ private fun ArtistMvStrip(
                     ),
                 )
             }
+            }
         }
     }
 }
@@ -670,6 +714,11 @@ private fun ArtistSimilarStrip(
         contentPadding = PaddingValues(end = 4.dp),
     ) {
         itemsIndexed(artists, key = { _, it -> it.id }) { _, artist ->
+            PluginRowSlots(
+                templateId = "row/artist-similar",
+                instanceId = "row/artist-similar/artist/${artist.id}",
+                modifier = Modifier.width(72.dp),
+            ) {
             Column(
                 Modifier
                     .width(72.dp)
@@ -703,6 +752,7 @@ private fun ArtistSimilarStrip(
                         lineHeight = 14.sp,
                     ),
                 )
+            }
             }
         }
     }

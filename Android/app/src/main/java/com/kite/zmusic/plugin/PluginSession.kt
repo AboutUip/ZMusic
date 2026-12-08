@@ -84,6 +84,9 @@ internal class PluginSession(
 
     fun start(sentinel: PluginCrashSentinel, gate: Semaphore? = null) {
         this.sentinel = sentinel
+        PluginHostRuntime.listen(record.id) { path, value ->
+            executor.execute { deliverData(path, value) }
+        }
         executor.execute {
             gate?.acquireUninterruptibly()
             try {
@@ -108,6 +111,7 @@ internal class PluginSession(
 
     fun stop() {
         ended = true
+        PluginHostRuntime.unlisten(record.id)
         betterncm?.close()
         http?.cancel(record.id)
         device.cancel(record.id)
@@ -314,7 +318,7 @@ internal class PluginSession(
         httpObj.setProperty("request", JSCallFunction { args -> httpRequest(args) })
         val storeObj = ctx.createNewJSObject()
         storeObj.setProperty("get", JSCallFunction { args -> storeGet(ctx, args) })
-        storeObj.setProperty("set", JSCallFunction { args -> storeSet(args) })
+        storeObj.setProperty("set", JSCallFunction { args -> storeSet(ctx, args) })
         storeObj.setProperty("remove", JSCallFunction { args -> storeRemove(args) })
         storeObj.setProperty("keys", JSCallFunction { storeKeys(ctx) })
         storeObj.setProperty("clear", JSCallFunction { storeClear() })
@@ -367,7 +371,25 @@ internal class PluginSession(
         xuan.setProperty("pack", pack)
         xuan.setProperty("player", playerObj)
         xuan.setProperty("http", httpObj)
+        val surfaceObj = ctx.createNewJSObject()
+        surfaceObj.setProperty("query", JSCallFunction { args -> surfaceQuery(ctx, args) })
+        surfaceObj.setProperty("hide", JSCallFunction { args -> surfaceOp(args, "hide") })
+        surfaceObj.setProperty("disable", JSCallFunction { args -> surfaceOp(args, "disable") })
+        surfaceObj.setProperty("replace", JSCallFunction { args -> surfaceBody(args, "replace") })
+        surfaceObj.setProperty("overlay", JSCallFunction { args -> surfaceBody(args, "overlay") })
+        surfaceObj.setProperty("inject", JSCallFunction { args -> surfaceInject(args) })
+        surfaceObj.setProperty("intercept", JSCallFunction { args -> surfaceIntercept(args) })
+        surfaceObj.setProperty("restore", JSCallFunction { args -> surfaceRestore(args) })
+        val dataObj = ctx.createNewJSObject()
+        dataObj.setProperty("get", JSCallFunction { args -> dataGet(ctx, args) })
+        dataObj.setProperty("set", JSCallFunction { args -> dataSet(ctx, args) })
+        dataObj.setProperty("subscribe", JSCallFunction { args -> dataSubscribe(args) })
+        val commandObj = ctx.createNewJSObject()
+        commandObj.setProperty("call", JSCallFunction { args -> commandCall(ctx, args) })
         xuan.setProperty("store", storeObj)
+        xuan.setProperty("surface", surfaceObj)
+        xuan.setProperty("data", dataObj)
+        xuan.setProperty("command", commandObj)
         xuan.setProperty("ui", uiObj)
         xuan.setProperty("media", mediaObj)
         xuan.setProperty("share", shareObj)
@@ -402,6 +424,9 @@ internal class PluginSession(
         slotObj.release()
         pageObj.release()
         uiObj.release()
+        commandObj.release()
+        dataObj.release()
+        surfaceObj.release()
         storeObj.release()
         httpObj.release()
         playerObj.release()
@@ -431,6 +456,9 @@ internal class PluginSession(
             Object.freeze(Xuan.player);
             Object.freeze(Xuan.http);
             Object.freeze(Xuan.store);
+            Object.freeze(Xuan.surface);
+            Object.freeze(Xuan.data);
+            Object.freeze(Xuan.command);
             Object.freeze(Xuan.ui.page);
             Object.freeze(Xuan.ui.slot);
             Object.freeze(Xuan.ui.action);
@@ -532,12 +560,23 @@ internal class PluginSession(
             rejectHost("theme.set")
             return java.lang.Boolean.FALSE
         }
-        val ok = PluginTextThemeBridge.set(record.id, args.firstOrNull())
-        if (!ok) {
+        val copied = PluginJsonable.copy(args.firstOrNull())
+        val theme = copied as? PluginJsonCopy.Ok
+        if (theme == null || !PluginTextThemeBridge.set(record.id, theme.value)) {
             journal.append(record.id, t("Xuan.theme.set 失败: 参数非法"))
             PluginLog.w(debug(), "插件 ${record.id} theme.set 失败: 参数非法")
+            return java.lang.Boolean.FALSE
         }
-        return if (ok) java.lang.Boolean.TRUE else java.lang.Boolean.FALSE
+        val raw = theme.value as? Map<*, *>
+        if (raw != null) {
+            PluginHostRuntime.rememberAppearance(
+                record.id,
+                "theme",
+                mapOf("value" to raw.entries.associate { (k, v) -> k.toString() to v }),
+                session = false,
+            )
+        }
+        return java.lang.Boolean.TRUE
     }
 
     private fun themeClear(): Any {
@@ -545,6 +584,7 @@ internal class PluginSession(
             rejectHost("theme.clear")
             return java.lang.Boolean.FALSE
         }
+        PluginHostRuntime.forgetAppearance(record.id, "theme")
         return if (PluginTextThemeBridge.clear(record.id)) {
             java.lang.Boolean.TRUE
         } else {
@@ -585,6 +625,18 @@ internal class PluginSession(
         }
         val ok = PluginLookPresent.set(record.id, region, patch)
         if (!ok) return failLookSet()
+        val raw = when (val copied = PluginJsonable.copy(args.getOrNull(1))) {
+            is PluginJsonCopy.Ok -> copied.value
+            PluginJsonCopy.Fail -> null
+        }
+        if (raw != null) {
+            PluginHostRuntime.rememberAppearance(
+                record.id,
+                "look",
+                mapOf("region" to region, "value" to raw),
+                session = false,
+            )
+        }
         return java.lang.Boolean.TRUE
     }
 
@@ -631,6 +683,12 @@ internal class PluginSession(
             is PluginJsonCopy.Ok -> copied.value
         }
         if (!PluginStylePresent.set(record.id, surface, patch)) return failStyle()
+        PluginHostRuntime.rememberAppearance(
+            record.id,
+            "style",
+            mapOf("surface" to surface, "value" to patch),
+            session = false,
+        )
         return java.lang.Boolean.TRUE
     }
 
@@ -986,6 +1044,133 @@ internal class PluginSession(
         return java.lang.Boolean.TRUE
     }
 
+    private val dataFns = LinkedHashMap<String, JSFunction>()
+
+    private fun surfaceQuery(ctx: QuickJSContext, args: Array<out Any?>): Any {
+        if (ended || !hostApiAllowed()) return ctx.parse("{}")
+        val id = args.firstOrNull() as? String ?: return ctx.parse("{}")
+        val landscape = local.orientation() == "landscape"
+        return ctx.parse(PluginJson.stringify(PluginHostRuntime.query(id, landscape)))
+    }
+
+    private fun surfaceOp(args: Array<out Any?>, op: String): Any {
+        if (ended || !hostApiAllowed()) return java.lang.Boolean.FALSE
+        val id = args.getOrNull(0) as? String ?: return java.lang.Boolean.FALSE
+        val direction = args.getOrNull(1) as? String
+        val sessionOnly = args.getOrNull(2) == true
+        val error = when (op) {
+            "hide" -> PluginHostRuntime.hide(record.id, id, direction, sessionOnly)
+            else -> PluginHostRuntime.disable(record.id, id, direction, sessionOnly)
+        }
+        return if (error == null) java.lang.Boolean.TRUE else java.lang.Boolean.FALSE
+    }
+
+    private fun surfaceBody(args: Array<out Any?>, op: String): Any {
+        if (ended || !hostApiAllowed()) return java.lang.Boolean.FALSE
+        val id = args.getOrNull(0) as? String ?: return java.lang.Boolean.FALSE
+        val body = PluginHostRuntime.parseBody(record.id, args.getOrNull(1)) ?: return java.lang.Boolean.FALSE
+        val direction = args.getOrNull(2) as? String
+        val sessionOnly = args.getOrNull(3) == true
+        val error = if (op == "replace") {
+            PluginHostRuntime.replace(record.id, id, body, direction, sessionOnly)
+        } else {
+            PluginHostRuntime.overlay(record.id, id, body, direction, sessionOnly)
+        }
+        return if (error == null) java.lang.Boolean.TRUE else java.lang.Boolean.FALSE
+    }
+
+    private fun surfaceInject(args: Array<out Any?>): Any {
+        if (ended || !hostApiAllowed()) return java.lang.Boolean.FALSE
+        val id = args.getOrNull(0) as? String ?: return java.lang.Boolean.FALSE
+        val value = when (val copied = PluginJsonable.copy(args.getOrNull(1))) {
+            PluginJsonCopy.Fail -> return java.lang.Boolean.FALSE
+            is PluginJsonCopy.Ok -> copied.value
+        }
+        val direction = args.getOrNull(2) as? String
+        val sessionOnly = args.getOrNull(3) == true
+        val error = PluginHostRuntime.inject(record.id, id, value, direction, sessionOnly)
+        return if (error == null) java.lang.Boolean.TRUE else java.lang.Boolean.FALSE
+    }
+
+    private fun surfaceIntercept(args: Array<out Any?>): Any {
+        if (ended || !hostApiAllowed()) return java.lang.Boolean.FALSE
+        val id = args.getOrNull(0) as? String ?: return java.lang.Boolean.FALSE
+        val mode = args.getOrNull(1) as? String ?: return java.lang.Boolean.FALSE
+        val direction = args.getOrNull(2) as? String
+        val sessionOnly = args.getOrNull(3) == true
+        val error = PluginHostRuntime.intercept(record.id, id, mode, direction, sessionOnly)
+        return if (error == null) java.lang.Boolean.TRUE else java.lang.Boolean.FALSE
+    }
+
+    private fun surfaceRestore(args: Array<out Any?>): Any {
+        if (ended || !hostApiAllowed()) return java.lang.Boolean.FALSE
+        val id = args.firstOrNull() as? String
+        PluginHostRuntime.restore(record.id, id)
+        return java.lang.Boolean.TRUE
+    }
+
+    private fun dataGet(ctx: QuickJSContext, args: Array<out Any?>): Any? {
+        if (ended || !hostApiAllowed()) return null
+        val path = args.firstOrNull() as? String ?: return null
+        val value = PluginHostRuntime.getData(path) ?: return null
+        return ctx.parse(PluginJson.stringify(value))
+    }
+
+    private fun dataSet(ctx: QuickJSContext, args: Array<out Any?>): Any {
+        if (ended || !hostApiAllowed()) return java.lang.Boolean.FALSE
+        val path = args.getOrNull(0) as? String ?: return java.lang.Boolean.FALSE
+        val value = when (val copied = PluginJsonable.copy(args.getOrNull(1))) {
+            PluginJsonCopy.Fail -> return java.lang.Boolean.FALSE
+            is PluginJsonCopy.Ok -> copied.value
+        }
+        val sessionOnly = args.getOrNull(2) == true
+        val error = PluginHostRuntime.setData(record.id, path, value, sessionOnly)
+        if (error == null) return java.lang.Boolean.TRUE
+        return ctx.parse(PluginJson.stringify(mapOf("ok" to false, "error" to error)))
+    }
+
+    private fun dataSubscribe(args: Array<out Any?>): Any {
+        if (ended || !hostApiAllowed()) return java.lang.Boolean.FALSE
+        val path = args.getOrNull(0) as? String ?: return java.lang.Boolean.FALSE
+        val fn = args.getOrNull(1) as? JSFunction ?: return java.lang.Boolean.FALSE
+        synchronized(dataFns) {
+            dataFns.remove(path)?.let { runCatching { it.release() } }
+            dataFns[path] = fn
+        }
+        return java.lang.Boolean.TRUE
+    }
+
+    private fun deliverData(path: String, value: Any?) {
+        if (ended || !hostApiAllowed()) return
+        val fn = synchronized(dataFns) { dataFns[path] } ?: return
+        withJsGuard("data") { ctx ->
+            invokeFn(ctx, fn, listOf(ctx.parse(PluginJson.stringify(value))))
+        }
+    }
+
+    private fun commandCall(ctx: QuickJSContext, args: Array<out Any?>): Any {
+        if (ended || !hostApiAllowed()) return java.lang.Boolean.FALSE
+        val name = args.getOrNull(0) as? String ?: return java.lang.Boolean.FALSE
+        val payload = when (val copied = PluginJsonable.copy(args.getOrNull(1))) {
+            PluginJsonCopy.Fail -> emptyMap()
+            is PluginJsonCopy.Ok -> (copied.value as? Map<*, *>)?.entries
+                ?.associate { (k, v) -> k.toString() to v } ?: emptyMap()
+        }
+        val sync = runCommand(name, payload)
+        if (sync != null) return box(sync)
+        val rewritten = rewriteCatalog(name, LinkedHashMap(payload)) ?: return java.lang.Boolean.FALSE
+        val fn = args.getOrNull(2) as? JSFunction ?: return java.lang.Boolean.FALSE
+        return box(enqueueCatalog(rewritten.first, rewritten.second, fn))
+    }
+
+    private fun runCommand(name: String, args: Map<String, Any?>): Boolean? =
+        runUserCommand(name, args, player, { request -> local.openNav(request) }, playback)
+
+    private fun rewriteCatalog(
+        name: String,
+        args: MutableMap<String, Any?>,
+    ): Pair<String, Map<String, Any?>>? = rewriteUserCatalog(name, args)
+
     private fun storeGet(ctx: QuickJSContext, args: Array<out Any?>): Any? {
         if (ended || !hostApiAllowed()) return null
         val key = args.firstOrNull() as? String ?: return null
@@ -993,14 +1178,15 @@ internal class PluginSession(
         return ctx.parse(PluginJson.stringify(value))
     }
 
-    private fun storeSet(args: Array<out Any?>): Any {
+    private fun storeSet(ctx: QuickJSContext, args: Array<out Any?>): Any {
         if (ended || !hostApiAllowed()) return java.lang.Boolean.FALSE
         val key = args.getOrNull(0) as? String ?: return java.lang.Boolean.FALSE
         val value = when (val copied = PluginJsonable.copy(args.getOrNull(1))) {
             PluginJsonCopy.Fail -> return java.lang.Boolean.FALSE
             is PluginJsonCopy.Ok -> copied.value
         }
-        return box(store.set(record.id, key, value))
+        val error = store.set(record.id, key, value) ?: return java.lang.Boolean.TRUE
+        return ctx.parse(PluginJson.stringify(mapOf("ok" to false, "error" to error)))
     }
 
     private fun storeRemove(args: Array<out Any?>): Any {
@@ -1551,6 +1737,10 @@ internal class PluginSession(
         slotFns.clear()
         actionFns.values.forEach { fn -> runCatching { fn.release() } }
         actionFns.clear()
+        synchronized(dataFns) {
+            dataFns.values.forEach { fn -> runCatching { fn.release() } }
+            dataFns.clear()
+        }
     }
 
     private fun destroyContext() {

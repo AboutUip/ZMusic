@@ -59,6 +59,7 @@ import com.kite.zmusic.ui.library.LikedArtistsSearchScreen
 import com.kite.zmusic.ui.library.ProfileEditScreen
 import com.kite.zmusic.ui.mv.MvPlayerScreen
 import com.kite.zmusic.ui.offline.OfflineEmptyPage
+import com.kite.zmusic.ui.plugin.PluginSurfaceSlot
 import com.kite.zmusic.ui.search.SearchScreen
 import com.kite.zmusic.ui.search.SearchViewModel
 import com.kite.zmusic.ui.search.SearchViewModelFactory
@@ -255,6 +256,7 @@ private fun CatalogOverlayPage(
                     contentBottomInset = contentBottomInset,
                 )
             } else {
+                PluginSurfaceSlot(id = "route/search", modifier = Modifier.fillMaxSize()) {
                 SearchScreen(
                     sessionRepository = sessionRepository,
                     contentBottomInset = contentBottomInset,
@@ -283,14 +285,17 @@ private fun CatalogOverlayPage(
                         }
                     },
                 )
+                }
             }
         }
         MainOverlay.Settings -> {
+            PluginSurfaceSlot(id = "route/settings", modifier = Modifier.fillMaxSize()) {
             SettingsScreen(
                 contentBottomInset = contentBottomInset,
                 onBack = onBack,
                 onLogout = onLogout,
             )
+            }
         }
         MainOverlay.ProfileEdit -> {
             ProfileEditScreen(

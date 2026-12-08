@@ -58,6 +58,8 @@ import com.kite.zmusic.data.PodcastShow
 import com.kite.zmusic.data.SongComment
 import com.kite.zmusic.i18n.t
 import com.kite.zmusic.ui.common.UrlImage
+import com.kite.zmusic.ui.plugin.PluginRowSlots
+import com.kite.zmusic.ui.plugin.PluginSurfaceSlot
 import com.kite.zmusic.ui.icons.ZIcons
 import com.kite.zmusic.ui.theme.MainPalette
 import kotlinx.coroutines.launch
@@ -549,7 +551,13 @@ internal fun PodcastCommentsPage(
                 }
             }
             items(comments, key = { it.commentId }) { comment ->
-                CommentCard(comment)
+                PluginRowSlots(
+                    templateId = "row/podcast-comment",
+                    instanceId = "row/podcast-comment/podcast/${comment.commentId}",
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    CommentCard(comment)
+                }
             }
             if (loadingMore) {
                 item {
@@ -563,6 +571,7 @@ internal fun PodcastCommentsPage(
                 }
             }
         }
+        PluginSurfaceSlot(id = "component/podcast.comments.composer", modifier = Modifier.fillMaxWidth()) {
         Row(
             Modifier
                 .fillMaxWidth()
@@ -614,6 +623,7 @@ internal fun PodcastCommentsPage(
                     fontWeight = FontWeight.Bold,
                 )
             }
+        }
         }
     }
 }

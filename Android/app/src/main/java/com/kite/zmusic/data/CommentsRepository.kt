@@ -65,6 +65,7 @@ class CommentsRepository(
             sortType = sortType,
             cursor = cursor,
         )
+        LibraryRawHold.notePage("comment", json, reset = pageNo <= 1)
         return NcmCommentParse.pageFromCommentNew(json)
     }
 
@@ -83,6 +84,7 @@ class CommentsRepository(
             offset = offset,
             before = before,
         )
+        LibraryRawHold.notePage("comment", json, reset = offset <= 0)
         return NcmCommentParse.pageFromCommentMusic(json, includeHotFirst = includeHotFirst)
     }
 

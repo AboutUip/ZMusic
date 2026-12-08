@@ -75,6 +75,7 @@ import com.kite.zmusic.data.TrackRow
 import com.kite.zmusic.data.tuneRowSubtitle
 import com.kite.zmusic.playback.SleepTimerUi
 import com.kite.zmusic.ui.catalog.launchTrackDownload
+import com.kite.zmusic.ui.plugin.PluginSurfaceSlot
 import com.kite.zmusic.ui.common.UrlImage
 import com.kite.zmusic.ui.icons.ZIcons
 import com.kite.zmusic.ui.common.predictiveBackLayer
@@ -179,8 +180,9 @@ fun PortraitMoreSheet(
         }
     }
 
+    PluginSurfaceSlot(id = "sheet/player.more", modifier = modifier) {
     Box(
-        modifier
+        Modifier
             .fillMaxWidth()
             .fillMaxSize()
             .clip(MorePanelShape)
@@ -252,6 +254,7 @@ fun PortraitMoreSheet(
                     .weight(1f),
             )
         }
+    }
     }
 }
 
@@ -552,6 +555,11 @@ private fun MoreNestedCover(
             }
             when (page) {
                 MorePage.AddToPlaylist -> {
+                    PluginSurfaceSlot(
+                        id = "sheet/player.more.add-playlist",
+                        modifier = Modifier.weight(1f).fillMaxWidth(),
+                    ) {
+                    Column(Modifier.fillMaxSize()) {
                     Spacer(Modifier.height(4.dp))
                     Text(
                         text = track.name,
@@ -610,8 +618,15 @@ private fun MoreNestedCover(
                             }
                         }
                     }
+                    }
+                    }
                 }
                 MorePage.Download -> {
+                    PluginSurfaceSlot(
+                        id = "sheet/player.more.download",
+                        modifier = Modifier.weight(1f).fillMaxWidth(),
+                    ) {
+                    Column(Modifier.fillMaxSize()) {
                     Spacer(Modifier.height(4.dp))
                     Text(
                         text = track.name,
@@ -632,8 +647,15 @@ private fun MoreNestedCover(
                             .verticalScroll(rememberScrollState())
                             .padding(bottom = 8.dp),
                     )
+                    }
+                    }
                 }
                 MorePage.SleepTimer -> {
+                    PluginSurfaceSlot(
+                        id = "sheet/player.more.sleep",
+                        modifier = Modifier.weight(1f).fillMaxWidth(),
+                    ) {
+                    Column(Modifier.fillMaxSize()) {
                     Spacer(Modifier.height(12.dp))
                     PortraitSleepTimerPanel(
                         timer = sleepTimer,
@@ -653,16 +675,30 @@ private fun MoreNestedCover(
                             .weight(1f)
                             .fillMaxWidth(),
                     )
+                    }
+                    }
                 }
                 MorePage.Tune -> {
+                    PluginSurfaceSlot(
+                        id = "sheet/player.more.tune",
+                        modifier = Modifier.weight(1f).fillMaxWidth(),
+                    ) {
+                    Column(Modifier.fillMaxSize()) {
                     Spacer(Modifier.height(12.dp))
                     PortraitTunePanel(
                         modifier = Modifier
                             .weight(1f)
                             .fillMaxWidth(),
                     )
+                    }
+                    }
                 }
                 MorePage.Translation -> {
+                    PluginSurfaceSlot(
+                        id = "sheet/player.more.translation",
+                        modifier = Modifier.weight(1f).fillMaxWidth(),
+                    ) {
+                    Column(Modifier.fillMaxSize()) {
                     Spacer(Modifier.height(12.dp))
                     MoreTranslationPanel(
                         prefs = displayPrefs,
@@ -673,16 +709,30 @@ private fun MoreNestedCover(
                             .verticalScroll(rememberScrollState())
                             .padding(bottom = 8.dp),
                     )
+                    }
+                    }
                 }
                 MorePage.OutputDevice -> {
+                    PluginSurfaceSlot(
+                        id = "sheet/player.more.output",
+                        modifier = Modifier.weight(1f).fillMaxWidth(),
+                    ) {
+                    Column(Modifier.fillMaxSize()) {
                     Spacer(Modifier.height(12.dp))
                     PortraitAudioOutputPanel(
                         modifier = Modifier
                             .weight(1f)
                             .fillMaxWidth(),
                     )
+                    }
+                    }
                 }
                 MorePage.PlayerMode -> {
+                    PluginSurfaceSlot(
+                        id = "sheet/player.more.mode",
+                        modifier = Modifier.weight(1f).fillMaxWidth(),
+                    ) {
+                    Column(Modifier.fillMaxSize()) {
                     Spacer(Modifier.height(12.dp))
                     MorePlayerModePanel(
                         selected = displayPrefs.portraitPlayerMode,
@@ -697,6 +747,8 @@ private fun MoreNestedCover(
                             .verticalScroll(rememberScrollState())
                             .padding(bottom = 8.dp),
                     )
+                    }
+                    }
                 }
                 MorePage.Root -> Unit
             }

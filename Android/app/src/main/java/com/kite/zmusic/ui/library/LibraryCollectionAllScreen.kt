@@ -62,6 +62,8 @@ import com.kite.zmusic.ui.common.GlassActionSheet
 import com.kite.zmusic.ui.common.GlassAlertDialog
 import com.kite.zmusic.ui.common.GlassSheetAction
 import com.kite.zmusic.ui.icons.ZIcons
+import com.kite.zmusic.ui.plugin.PluginSurfaceSlot
+import com.kite.zmusic.ui.plugin.withPluginLibrary
 import com.kite.zmusic.ui.main.MainPalette
 import com.kite.zmusic.ui.notice.showIslandNotice
 import kotlinx.coroutines.launch
@@ -89,7 +91,8 @@ internal fun LibraryCollectionAllScreen(
             app.libraryHomeRepository,
         ),
     )
-    val ui by vm.ui.collectAsStateWithLifecycle()
+    val source by vm.ui.collectAsStateWithLifecycle()
+    val ui = source.withPluginLibrary()
     val recentPlaylists by app.recentCollectionStore.playlistIds.collectAsStateWithLifecycle()
     val recentAlbums by app.recentCollectionStore.albumIds.collectAsStateWithLifecycle()
     var query by remember { mutableStateOf("") }
@@ -143,8 +146,12 @@ internal fun LibraryCollectionAllScreen(
         }
     }
 
+    PluginSurfaceSlot(
+        id = if (albums) "route/library-collection-albums" else "route/library-collection-playlists",
+        modifier = modifier,
+    ) {
     Column(
-        modifier
+        Modifier
             .fillMaxSize()
             .chromePage()
             .statusBarsPadding()
@@ -287,6 +294,7 @@ internal fun LibraryCollectionAllScreen(
                         if (!albums) {
                             LibraryCollectionItems(
                                 region = PluginCollections.LIBRARY_COLLECTED_PLAYLISTS,
+                                surfaceId = "row/playlist",
                                 entries = playlistHits.map { pl ->
                                     LibraryCollectionEntry(
                                         title = pl.name,
@@ -296,12 +304,14 @@ internal fun LibraryCollectionAllScreen(
                                             onOpenPlaylist(pl)
                                         },
                                         onMore = { morePlaylist = pl },
+                                        instanceId = "row/playlist/library/${pl.id}",
                                     )
                                 },
                             )
                         } else {
                             LibraryCollectionItems(
                                 region = PluginCollections.LIBRARY_COLLECTED_ALBUMS,
+                                surfaceId = "row/album",
                                 entries = albumHits.map { album ->
                                     val sub = buildList {
                                         album.yearLabel?.let { add(it) }
@@ -315,6 +325,7 @@ internal fun LibraryCollectionAllScreen(
                                         onOpen = {
                                             onOpenAlbum(album)
                                         },
+                                        instanceId = "row/album/library/${album.id}",
                                     )
                                 },
                             )
@@ -371,6 +382,7 @@ internal fun LibraryCollectionAllScreen(
             },
             onDismiss = { confirmUnsub = null },
         )
+    }
     }
 }
 

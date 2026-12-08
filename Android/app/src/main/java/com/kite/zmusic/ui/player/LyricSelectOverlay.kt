@@ -3,6 +3,7 @@ package com.kite.zmusic.ui.player
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
+import com.kite.zmusic.ui.plugin.PluginSurfaceSlot
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.animateDpAsState
@@ -316,7 +317,8 @@ fun LyricSelectOverlay(
     }
     val holeShape = remember(hole, cornerPx) { LyricSelectHoleShape(hole, cornerPx) }
 
-    Box(modifier.fillMaxSize()) {
+    PluginSurfaceSlot(id = "sheet/player.lyric-select", modifier = modifier.fillMaxSize()) {
+    Box(Modifier.fillMaxSize()) {
         if (!outsideDismissArmed && selectOpen) {
             Box(
                 Modifier
@@ -435,28 +437,35 @@ fun LyricSelectOverlay(
 
                     Spacer(Modifier.weight(1f))
 
+                    PluginSurfaceSlot(id = "component/player.lyric-select.dismiss") {
                     SelectActionButton(
                         label = t("退出"),
                         onClick = onDismissUpdated,
                         icon = { SelectExitIcon() },
                     )
+                    }
                     Spacer(Modifier.height(4.dp))
+                    PluginSurfaceSlot(id = "component/player.lyric-select.clear") {
                     SelectActionButton(
                         label = t("全部取消"),
                         onClick = onClearSelection,
                         icon = { SelectClearIcon() },
                     )
+                    }
                     Spacer(Modifier.height(4.dp))
+                    PluginSurfaceSlot(id = "component/player.lyric-select.copy") {
                     SelectActionButton(
                         label = t("复制"),
                         onClick = onCopy,
                         enabled = selectedCount > 0,
                         icon = { SelectCopyIcon() },
                     )
+                    }
                 }
             }
             } // key(hazeNonce)
         }
+    }
     }
 }
 

@@ -101,7 +101,7 @@ internal class FoliaBenchmarkSession(context: Context) {
             override fun shouldInterceptRequest(
                 view: WebView,
                 request: android.webkit.WebResourceRequest,
-            ) = assetResponse(host, request) ?: coverResponse(request)
+            ) = assetResponse(host, request) ?: coverResponse(host, request)
         }
         loadUrl(FOLIA_PAGE)
         web = this

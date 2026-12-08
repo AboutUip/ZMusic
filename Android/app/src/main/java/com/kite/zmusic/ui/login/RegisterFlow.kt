@@ -42,6 +42,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
+import com.kite.zmusic.ui.plugin.PluginSurfaceSlot
 import com.kite.zmusic.ui.theme.MainPalette
 import com.kite.zmusic.i18n.t
 
@@ -122,6 +123,7 @@ internal fun RegisterFlowContent(
         }
     }
 
+    PluginSurfaceSlot(id = "component/login.register", modifier = Modifier.fillMaxSize()) {
     Box(Modifier.fillMaxSize().background(Page)) {
         AnimatedContent(
             targetState = step,
@@ -160,6 +162,7 @@ internal fun RegisterFlowContent(
                 )
             }
         }
+    }
     }
 }
 

@@ -78,6 +78,7 @@ import com.kite.zmusic.ui.common.UrlImageCache
 import com.kite.zmusic.ui.common.ZPullRefresh
 import com.kite.zmusic.ui.icons.ZIcons
 import com.kite.zmusic.ui.main.MainOverlay
+import com.kite.zmusic.ui.plugin.PluginSurfaceSlot
 import com.kite.zmusic.ui.main.MainPalette
 import com.kite.zmusic.ui.main.wallpaperItemChrome
 import androidx.compose.runtime.rememberCoroutineScope
@@ -129,8 +130,9 @@ fun UserScreen(
     }
     val listens = ui.listens
 
+    PluginSurfaceSlot(id = "route/user", modifier = modifier.fillMaxSize()) {
     Column(
-        modifier
+        Modifier
             .fillMaxSize()
             .chromePage()
             .statusBarsPadding(),
@@ -287,6 +289,7 @@ fun UserScreen(
                                 CatalogTrackRow(
                                     index = i + 1,
                                     track = hit.track,
+                                    place = "user",
                                     current = current,
                                     playing = current && isPlaying,
                                     onClick = {
@@ -331,6 +334,7 @@ fun UserScreen(
         showAddToPlaylist = true,
         onOpenArtist = { id, name, cover -> onOpenArtist(id, name, cover) },
     )
+    }
 }
 
 @Composable
@@ -673,6 +677,7 @@ private fun UserListenTabs(
     hasAll: Boolean,
     onShelf: (UserListenShelf) -> Unit,
 ) {
+    PluginSurfaceSlot(id = "component/user.listens", modifier = Modifier.fillMaxWidth()) {
     Row(
         Modifier.fillMaxWidth(),
         verticalAlignment = Alignment.CenterVertically,
@@ -699,6 +704,7 @@ private fun UserListenTabs(
                 onClick = { onShelf(UserListenShelf.All) },
             )
         }
+    }
     }
 }
 
@@ -744,6 +750,7 @@ private fun UserPlaylistPane(
             )
         }
         else -> {
+            PluginSurfaceSlot(id = "component/user.playlists", modifier = Modifier.fillMaxWidth()) {
             Column {
                 playlists.forEach { pl ->
                     Box(Modifier.padding(vertical = 5.dp)) {
@@ -754,6 +761,7 @@ private fun UserPlaylistPane(
                     }
                 }
             }
+            }
         }
     }
 }
@@ -763,6 +771,8 @@ private fun UserPlaylistRow(
     pl: PlaylistSummary,
     onClick: () -> Unit,
 ) {
+    PluginSurfaceSlot(id = "row/playlist", modifier = Modifier.fillMaxWidth()) {
+    PluginSurfaceSlot(id = "row/playlist/user/${pl.id}", modifier = Modifier.fillMaxWidth()) {
     Row(
         Modifier
             .fillMaxWidth()
@@ -806,6 +816,8 @@ private fun UserPlaylistRow(
                 style = TextStyle(color = MainPalette.Secondary, fontSize = 12.sp),
             )
         }
+    }
+    }
     }
 }
 

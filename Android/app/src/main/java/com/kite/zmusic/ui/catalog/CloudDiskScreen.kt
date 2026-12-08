@@ -18,6 +18,8 @@ import com.kite.zmusic.data.TrackRow
 import com.kite.zmusic.ui.common.GlassAlertDialog
 import com.kite.zmusic.ui.common.GlassSheetAction
 import com.kite.zmusic.ui.icons.ZIcons
+import com.kite.zmusic.ui.plugin.PluginSurfaceSlot
+import com.kite.zmusic.ui.plugin.pluginCloudTracks
 import com.kite.zmusic.ui.main.MainOverlay
 import com.kite.zmusic.ui.main.MainPalette
 import com.kite.zmusic.i18n.t
@@ -45,12 +47,15 @@ internal fun CloudDiskScreen(
         ),
     )
     LaunchedEffect(Unit) { vm.load() }
-    val ui by vm.list.collectAsStateWithLifecycle()
+    val source by vm.list.collectAsStateWithLifecycle()
+    val cloudTracks = pluginCloudTracks()
+    val ui = if (cloudTracks != null) source.copy(tracks = cloudTracks) else source
     val picker = rememberLauncherForActivityResult(
         ActivityResultContracts.OpenMultipleDocuments(),
     ) { uris ->
         if (uris.isNotEmpty()) vm.upload(uris)
     }
+    PluginSurfaceSlot(id = "route/cloud-disk") {
     TrackCollectionScreen(
         state = ui,
         contentBottomInset = contentBottomInset,
@@ -86,6 +91,7 @@ internal fun CloudDiskScreen(
         emptyHint = t("还没有云盘歌曲。点右上角上传本地音频，或在歌曲菜单里选择保存到云盘。"),
     )
     CloudLyricDialog(vm)
+    }
 }
 
 internal fun cloudOverflowExtras(

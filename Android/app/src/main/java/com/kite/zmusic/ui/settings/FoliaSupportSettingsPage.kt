@@ -39,6 +39,7 @@ import com.kite.zmusic.data.FoliaBenchRecord
 import com.kite.zmusic.data.FoliaSupportStore
 import com.kite.zmusic.i18n.t
 import com.kite.zmusic.ui.common.GlassAlertDialog
+import com.kite.zmusic.ui.plugin.PluginSurfaceSlot
 import com.kite.zmusic.ui.main.MainControls
 import com.kite.zmusic.ui.main.MainPalette
 import com.kite.zmusic.ui.main.wallpaperItemChrome
@@ -61,6 +62,8 @@ fun FoliaSupportSettingsPage(
     var askBeats by remember { mutableStateOf(false) }
     var askNode by remember { mutableStateOf(false) }
     var running by remember { mutableStateOf(false) }
+    var askRerun by remember { mutableStateOf(false) }
+    var rerun by remember { mutableStateOf(false) }
     var refused by remember { mutableStateOf<FoliaBenchRecord?>(null) }
 
     fun request(next: Boolean) {
@@ -149,6 +152,40 @@ fun FoliaSupportSettingsPage(
                         .fillMaxWidth()
                         .padding(horizontal = 4.dp),
                 )
+            }
+            Spacer(Modifier.height(12.dp))
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .wallpaperItemChrome(RoundedCornerShape(16.dp))
+                    .clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null,
+                        enabled = !running && !rerun,
+                        onClick = { askRerun = true },
+                    )
+                    .padding(horizontal = 16.dp, vertical = 14.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column(Modifier.weight(1f)) {
+                    Text(
+                        text = t("重新测评 Folia 分数"),
+                        style = TextStyle(
+                            color = MainPalette.Ink,
+                            fontSize = 15.sp,
+                            fontWeight = FontWeight.SemiBold,
+                        ),
+                    )
+                    Text(
+                        text = verdict?.let { t("当前 %d 分 · 约 2 分钟，开始后需等到结束", it.score) }
+                            ?: t("还没有测评过 · 约 2 分钟，开始后需等到结束"),
+                        style = TextStyle(
+                            color = MainPalette.Secondary,
+                            fontSize = 12.sp,
+                            lineHeight = 16.sp,
+                        ),
+                    )
+                }
             }
             Spacer(Modifier.height(20.dp))
             Row(
@@ -276,6 +313,19 @@ fun FoliaSupportSettingsPage(
             }
         }
 
+        if (askRerun) {
+            NoticeCard(
+                title = t("重新测评 Folia 分数"),
+                body = t("会再跑约 2 分钟的帧率、稳定性和发热测评，并覆盖现在的分数。开始后需要等到结束。分数不达标时，已经打开的 Folia 支持会关掉。"),
+                confirm = t("开始测评"),
+                dismiss = t("取消"),
+                onConfirm = {
+                    askRerun = false
+                    rerun = true
+                },
+                onDismiss = { askRerun = false },
+            )
+        }
         if (ask) {
             NoticeCard(
                 title = t("开启前需要测评"),
@@ -290,6 +340,7 @@ fun FoliaSupportSettingsPage(
             )
         }
         if (askBeats) {
+            PluginSurfaceSlot(id = "dialog/settings.folia-beats") {
             GlassAlertDialog(
                 title = t("开启节拍支持"),
                 message = t("横屏 Folia 会在后台拆当前这首和后面几首。整首解码，发热和耗电会上去，页面开着就会一直拆。播放不会停，画面先跟着频谱，节拍好了再接上。"),
@@ -301,8 +352,10 @@ fun FoliaSupportSettingsPage(
                 },
                 onDismiss = { askBeats = false },
             )
+            }
         }
         if (askNode) {
+            PluginSurfaceSlot(id = "dialog/settings.folia-node") {
             GlassAlertDialog(
                 title = t("开启模组支持"),
                 message = t("需要把 Node.js %s 下载到本应用里，大约 40MB。下完会校验并试运行。已经有同一版本就直接打开，不会重复下载。关掉开关不会删掉它。", com.kite.zmusic.data.FoliaNodeRuntime.VERSION),
@@ -313,6 +366,7 @@ fun FoliaSupportSettingsPage(
                 },
                 onDismiss = { askNode = false },
             )
+            }
         }
         if (refused != null) {
             NoticeCard(
@@ -324,16 +378,26 @@ fun FoliaSupportSettingsPage(
                 onDismiss = { refused = null },
             )
         }
-        if (running) {
+        if (running || rerun) {
             FoliaBenchmarkOverlay { record ->
                 store.saveBenchmark(record)
                 verdict = record
+                val opening = running
                 running = false
-                if (record.allowsEnable) {
-                    store.setEnabled(true)
-                    onNotice(t("已开启 · 横屏使用 Folia 播放页"))
-                } else {
-                    onNotice(t("未达到开启条件"))
+                rerun = false
+                when {
+                    !record.allowsEnable -> {
+                        if (enabled) {
+                            store.setEnabled(false)
+                            node.disable()
+                        }
+                        onNotice(t("未达到开启条件"))
+                    }
+                    opening -> {
+                        store.setEnabled(true)
+                        onNotice(t("已开启 · 横屏使用 Folia 播放页"))
+                    }
+                    else -> onNotice(t("测评完成 · %d 分", record.score))
                 }
             }
         }

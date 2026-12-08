@@ -22,9 +22,7 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
@@ -78,6 +76,9 @@ import com.kite.zmusic.ui.orientation.rememberSystemAutoRotateEnabled
 import com.kite.zmusic.ui.player.NowPlayingRotationLockButton
 import com.kite.zmusic.plugin.PluginSurfaces
 import com.kite.zmusic.plugin.PluginUiTarget
+import com.kite.zmusic.ui.plugin.PluginRowSlots
+import com.kite.zmusic.ui.plugin.PluginSurfaceSlot
+import com.kite.zmusic.ui.plugin.withPluginHomeFeed
 import com.kite.zmusic.ui.plugin.pluginSurface
 import kotlinx.coroutines.delay
 import java.util.Calendar
@@ -96,7 +97,8 @@ fun HomeScreen(
     val vm: HomeViewModel = viewModel(
         factory = HomeViewModelFactory(app.homeFeedRepository),
     )
-    val ui by vm.ui.collectAsStateWithLifecycle()
+    val source by vm.ui.collectAsStateWithLifecycle()
+    val ui = source.withPluginHomeFeed()
     val landscape =
         LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
     val widthDp = LocalConfiguration.current.screenWidthDp
@@ -109,7 +111,7 @@ fun HomeScreen(
     val communityQr = rememberCommunityLoginOpener(onPlaySong = onPlaySong)
     val refreshBridge = LocalHomeRefreshBridge.current
     SideEffect {
-        refreshBridge?.refreshing = ui.refreshing
+        refreshBridge?.refreshing = source.refreshing
         refreshBridge?.refresh = { vm.refreshAwait() }
     }
 
@@ -140,6 +142,10 @@ fun HomeScreen(
         }
     }
 
+    PluginSurfaceSlot(
+        id = "route/home",
+        modifier = modifier.fillMaxSize(),
+    ) {
     if (landscape) {
         HomeLandscapeBody(
             ui = ui,
@@ -149,13 +155,11 @@ fun HomeScreen(
             onPlayTracks = onPlayTracks,
             onBanner = onBanner,
             onScanCommunity = communityQr.openScanner,
-            modifier = modifier.fillMaxSize(),
+            modifier = Modifier.fillMaxSize(),
         )
-        return
-    }
-
+    } else {
     Box(
-        modifier
+        Modifier
             .fillMaxSize()
             .background(MainPalette.Page),
     ) {
@@ -164,20 +168,31 @@ fun HomeScreen(
             .fillMaxSize()
             .statusBarsPadding(),
     ) {
+        PluginSurfaceSlot(
+            id = "component/home.header",
+            modifier = Modifier
+                .padding(horizontal = padH)
+                .padding(top = MainContentPadTop),
+        ) {
         MainPageHeader(
             title = "ZMusic",
             landscape = landscape,
             showLogo = true,
-            modifier = Modifier
-                .padding(horizontal = padH)
-                .padding(top = MainContentPadTop),
             trailing = {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    HomeRotationControl(landscape = false)
-                    HomeCommunityScanButton(onClick = communityQr.openScanner)
+                    PluginSurfaceSlot(id = "component/home.rotation") {
+                        HomeRotationControl(landscape = false)
+                    }
+                    PluginSurfaceSlot(id = "component/home.scan") {
+                        HomeCommunityScanButton(onClick = communityQr.openScanner)
+                    }
+                    PluginSurfaceSlot(
+                        id = "component/home.settings",
+                        modifier = Modifier.size(40.dp),
+                    ) {
                     Box(
                         Modifier
-                            .size(40.dp)
+                            .fillMaxSize()
                             .clip(CircleShape)
                             .clickable(
                                 interactionSource = remember { MutableInteractionSource() },
@@ -193,9 +208,11 @@ fun HomeScreen(
                             modifier = Modifier.size(22.dp),
                         )
                     }
+                    }
                 }
             },
         )
+        }
             LazyColumn(
                 modifier = Modifier
                     .weight(1f)
@@ -204,9 +221,16 @@ fun HomeScreen(
                 contentPadding = PaddingValues(bottom = contentBottomInset + 12.dp),
             ) {
                 item(key = "search") {
-                    Spacer(Modifier.height(14.dp))
-                    HomeSearchEntry(onClick = { onOpenOverlay(MainOverlay.Search) })
-                    Spacer(Modifier.height(18.dp))
+                    PluginSurfaceSlot(
+                        id = "component/home.search",
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Column(Modifier.fillMaxWidth()) {
+                            Spacer(Modifier.height(14.dp))
+                            HomeSearchEntry(onClick = { onOpenOverlay(MainOverlay.Search) })
+                            Spacer(Modifier.height(18.dp))
+                        }
+                    }
                 }
                 if (ui.loading &&
                     ui.playlists.isEmpty() &&
@@ -247,112 +271,155 @@ fun HomeScreen(
                 }
                 if (ui.banners.isNotEmpty()) {
                     item(key = "banners") {
-                        HomeBannerPager(
-                            banners = ui.banners,
-                            onBanner = onBanner,
-                        )
-                        Spacer(Modifier.height(20.dp))
+                        PluginSurfaceSlot(
+                            id = "component/home.banner",
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Column(Modifier.fillMaxWidth()) {
+                                HomeBannerPager(
+                                    banners = ui.banners,
+                                    onBanner = onBanner,
+                                )
+                                Spacer(Modifier.height(20.dp))
+                            }
+                        }
                     }
                 }
                 if (ui.dailySongs.isNotEmpty()) {
                     item(key = "daily") {
-                        Row(
-                            Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(12.dp),
-                            verticalAlignment = Alignment.CenterVertically,
+                        PluginSurfaceSlot(
+                            id = "component/home.daily",
+                            modifier = Modifier.fillMaxWidth(),
                         ) {
-                            DailyRecommendCard(
-                                songs = ui.dailySongs,
-                                onPlay = { onOpenOverlay(MainOverlay.Daily) },
-                            )
-                            DailySongStrip(
-                                songs = ui.dailySongs,
-                                onPlayAt = { i -> onPlayTracks(ui.dailySongs, i, null, t("每日推荐")) },
-                                modifier = Modifier.weight(1f),
-                            )
+                            Column(Modifier.fillMaxWidth()) {
+                                Row(
+                                    Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    DailyRecommendCard(
+                                        songs = ui.dailySongs,
+                                        onPlay = { onOpenOverlay(MainOverlay.Daily) },
+                                    )
+                                    DailySongStrip(
+                                        songs = ui.dailySongs,
+                                        onPlayAt = { i -> onPlayTracks(ui.dailySongs, i, null, t("每日推荐")) },
+                                        modifier = Modifier.weight(1f),
+                                    )
+                                }
+                                Spacer(Modifier.height(22.dp))
+                            }
                         }
-                        Spacer(Modifier.height(22.dp))
                     }
                 }
                 if (ui.playlists.isNotEmpty()) {
-                    item(key = "playlists-title", contentType = "section-title") {
-                        SectionTitle(t("推荐歌单"))
-                        Spacer(Modifier.height(12.dp))
-                    }
-                    homePlaylistRowItems(
-                        keyPrefix = "pl",
-                        playlists = ui.playlists,
-                        columns = playlistCols,
-                        onOpen = { onOpenOverlay(MainOverlay.Playlist(it.id, it.name, it.coverUrl)) },
-                    )
-                }
-                if (ui.newSongs.isNotEmpty()) {
-                    item(key = "newsongs") {
-                        val items = remember(ui.newSongs) {
-                            ui.newSongs.map {
-                                CoverStripItem(
-                                    it.id,
-                                    it.name,
-                                    it.coverUrl,
-                                    it.artists,
-                                    PluginSurfaces.TRACK_COVER,
-                                    PluginUiTarget.track(it),
+                    item(key = "playlists") {
+                        PluginSurfaceSlot(
+                            id = "component/home.playlists",
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Column(Modifier.fillMaxWidth()) {
+                                SectionTitle(t("推荐歌单"))
+                                Spacer(Modifier.height(12.dp))
+                                HomePlaylistRows(
+                                    playlists = ui.playlists,
+                                    columns = playlistCols,
+                                    onOpen = { onOpenOverlay(MainOverlay.Playlist(it.id, it.name, it.coverUrl)) },
                                 )
                             }
                         }
-                        Spacer(Modifier.height(22.dp))
-                        SectionTitle(t("新歌"))
-                        Spacer(Modifier.height(12.dp))
-                        CoverStrip(
-                            items = items,
-                            onOpen = { i -> onPlayTracks(ui.newSongs, i, null, t("新歌")) },
-                        )
+                    }
+                }
+                if (ui.newSongs.isNotEmpty()) {
+                    item(key = "newsongs") {
+                        PluginSurfaceSlot(
+                            id = "component/home.new-songs",
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            val items = remember(ui.newSongs) {
+                                ui.newSongs.map {
+                                    CoverStripItem(
+                                        it.id,
+                                        it.name,
+                                        it.coverUrl,
+                                        it.artists,
+                                        PluginSurfaces.TRACK_COVER,
+                                        PluginUiTarget.track(it),
+                                    )
+                                }
+                            }
+                            Column(Modifier.fillMaxWidth()) {
+                                Spacer(Modifier.height(22.dp))
+                                SectionTitle(t("新歌"))
+                                Spacer(Modifier.height(12.dp))
+                                CoverStrip(
+                                    items = items,
+                                    onOpen = { i -> onPlayTracks(ui.newSongs, i, null, t("新歌")) },
+                                )
+                            }
+                        }
                     }
                 }
                 if (ui.mvs.isNotEmpty()) {
                     item(key = "mvs") {
-                        Spacer(Modifier.height(22.dp))
-                        SectionTitle(t("推荐 MV"))
-                        Spacer(Modifier.height(12.dp))
-                        MvStrip(
-                            mvs = ui.mvs,
-                            onOpen = {
-                                onOpenOverlay(
-                                    MainOverlay.Mv(it.id, it.name, it.coverUrl, it.artist),
+                        PluginSurfaceSlot(
+                            id = "component/home.mvs",
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Column(Modifier.fillMaxWidth()) {
+                                Spacer(Modifier.height(22.dp))
+                                SectionTitle(t("推荐 MV"))
+                                Spacer(Modifier.height(12.dp))
+                                MvStrip(
+                                    mvs = ui.mvs,
+                                    onOpen = {
+                                        onOpenOverlay(
+                                            MainOverlay.Mv(it.id, it.name, it.coverUrl, it.artist),
+                                        )
+                                    },
                                 )
-                            },
-                        )
+                            }
+                        }
                     }
                 }
                 if (ui.dailyPlaylists.isNotEmpty()) {
                     item(key = "dailyPlaylists") {
-                        val items = remember(ui.dailyPlaylists) {
-                            ui.dailyPlaylists.map {
-                                CoverStripItem(
-                                    it.id,
-                                    it.name,
-                                    it.coverUrl,
-                                    null,
-                                    PluginSurfaces.PLAYLIST_COVER,
-                                    PluginUiTarget.playlist(it),
+                        PluginSurfaceSlot(
+                            id = "component/home.daily-playlists",
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            val items = remember(ui.dailyPlaylists) {
+                                ui.dailyPlaylists.map {
+                                    CoverStripItem(
+                                        it.id,
+                                        it.name,
+                                        it.coverUrl,
+                                        null,
+                                        PluginSurfaces.PLAYLIST_COVER,
+                                        PluginUiTarget.playlist(it),
+                                    )
+                                }
+                            }
+                            Column(Modifier.fillMaxWidth()) {
+                                Spacer(Modifier.height(22.dp))
+                                SectionTitle(t("每日歌单"))
+                                Spacer(Modifier.height(12.dp))
+                                CoverStrip(
+                                    items = items,
+                                    cardWidth = 100.dp,
+                                    onOpen = { i ->
+                                        val pl = ui.dailyPlaylists[i]
+                                        onOpenOverlay(MainOverlay.Playlist(pl.id, pl.name, pl.coverUrl))
+                                    },
                                 )
                             }
                         }
-                        Spacer(Modifier.height(22.dp))
-                        SectionTitle(t("每日歌单"))
-                        Spacer(Modifier.height(12.dp))
-                        CoverStrip(
-                            items = items,
-                            cardWidth = 100.dp,
-                            onOpen = { i ->
-                                val pl = ui.dailyPlaylists[i]
-                                onOpenOverlay(MainOverlay.Playlist(pl.id, pl.name, pl.coverUrl))
-                            },
-                        )
                     }
                 }
             }
         }
+    }
+    }
     }
 }
 
@@ -474,6 +541,12 @@ private fun HomeBannerPager(
                 .homeStageHorizontalContent(),
         ) { page ->
             val b = banners[bannerLoopPage(page, count)]
+            PluginRowSlots(
+                templateId = "row/home-banner",
+                instanceId = "row/home-banner/home/${b.targetType}-${b.targetId}",
+                modifier = Modifier.fillMaxSize(),
+                instanceModifier = Modifier.fillMaxSize(),
+            ) {
             Box(
                 Modifier
                     .fillMaxSize()
@@ -504,6 +577,7 @@ private fun HomeBannerPager(
                             .padding(horizontal = 6.dp, vertical = 2.dp),
                     )
                 }
+            }
             }
         }
         if (dotsOverlay && looped) {
@@ -679,25 +753,23 @@ private fun HomePlaylistRow(
     }
 }
 
-private fun LazyListScope.homePlaylistRowItems(
-    keyPrefix: String,
+@Composable
+private fun HomePlaylistRows(
     playlists: List<RecommendPlaylistCard>,
     columns: Int,
     onOpen: (RecommendPlaylistCard) -> Unit,
 ) {
     val rows = (playlists.size + columns - 1) / columns
-    items(
-        count = rows,
-        key = { row -> "$keyPrefix-$row" },
-        contentType = { "playlist-row" },
-    ) { row ->
-        HomePlaylistRow(
-            playlists = playlists,
-            columns = columns,
-            row = row,
-            onOpen = onOpen,
-            modifier = Modifier.padding(bottom = 14.dp),
-        )
+    Column(Modifier.fillMaxWidth()) {
+        repeat(rows) { row ->
+            HomePlaylistRow(
+                playlists = playlists,
+                columns = columns,
+                row = row,
+                onOpen = onOpen,
+                modifier = Modifier.padding(bottom = 14.dp),
+            )
+        }
     }
 }
 
@@ -804,6 +876,11 @@ private fun MvTeaser(
     mv: RecommendMvCard,
     onOpen: () -> Unit,
 ) {
+    PluginRowSlots(
+        templateId = "row/mv",
+        instanceId = "row/mv/home/${mv.id}",
+        modifier = Modifier.fillMaxWidth(),
+    ) {
     Column(
         Modifier.clickable(
             interactionSource = remember { MutableInteractionSource() },
@@ -863,6 +940,7 @@ private fun MvTeaser(
             ),
         )
     }
+    }
 }
 
 @Composable
@@ -871,8 +949,13 @@ private fun PlaylistTile(
     onOpen: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    PluginRowSlots(
+        templateId = "row/home-playlist",
+        instanceId = "row/home-playlist/home/${pl.id}",
+        modifier = modifier,
+    ) {
     Column(
-        modifier.clickable(
+        Modifier.clickable(
             interactionSource = remember { MutableInteractionSource() },
             indication = null,
             onClick = onOpen,
@@ -916,6 +999,7 @@ private fun PlaylistTile(
             ),
         )
     }
+    }
 }
 
 @Composable
@@ -942,22 +1026,28 @@ private fun HomeLandscapeBody(
                     .fillMaxWidth()
                     .height(40.dp),
             ) {
-                HomeSearchEntry(
-                    onClick = { onOpenOverlay(MainOverlay.Search) },
+                PluginSurfaceSlot(
+                    id = "component/home.search",
                     modifier = Modifier
                         .align(Alignment.CenterStart)
-                        .then(
-                            Modifier.padding(end = if (showRotation) 96.dp else 48.dp),
-                        )
+                        .padding(end = if (showRotation) 96.dp else 48.dp)
                         .widthIn(max = 420.dp)
                         .fillMaxWidth(),
-                )
+                ) {
+                    HomeSearchEntry(
+                        onClick = { onOpenOverlay(MainOverlay.Search) },
+                    )
+                }
                 Row(
                     Modifier.align(Alignment.CenterEnd),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    HomeRotationControl(landscape = true)
-                    HomeCommunityScanButton(onClick = onScanCommunity)
+                    PluginSurfaceSlot(id = "component/home.rotation") {
+                        HomeRotationControl(landscape = true)
+                    }
+                    PluginSurfaceSlot(id = "component/home.scan") {
+                        HomeCommunityScanButton(onClick = onScanCommunity)
+                    }
                 }
             }
             Spacer(Modifier.height(20.dp))
@@ -1005,93 +1095,129 @@ private fun HomeLandscapeBody(
                     horizontalArrangement = Arrangement.spacedBy(20.dp),
                 ) {
                     if (ui.banners.isNotEmpty()) {
-                        HomeBannerPager(
-                            banners = ui.banners,
-                            onBanner = onBanner,
+                        PluginSurfaceSlot(
+                            id = "component/home.banner",
                             modifier = Modifier
                                 .weight(1.15f)
-                                .fillMaxHeight()
-                                .clip(RoundedCornerShape(16.dp)),
-                            dotsOverlay = true,
-                        )
+                                .fillMaxHeight(),
+                        ) {
+                            HomeBannerPager(
+                                banners = ui.banners,
+                                onBanner = onBanner,
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .clip(RoundedCornerShape(16.dp)),
+                                dotsOverlay = true,
+                            )
+                        }
                     }
                     if (ui.dailySongs.isNotEmpty()) {
-                        LandscapeDailyPanel(
-                            songs = ui.dailySongs,
-                            onOpenDaily = { onOpenOverlay(MainOverlay.Daily) },
-                            onPlayAt = { i -> onPlayTracks(ui.dailySongs, i, null, t("每日推荐")) },
+                        PluginSurfaceSlot(
+                            id = "component/home.daily",
                             modifier = Modifier
                                 .weight(0.85f)
                                 .fillMaxHeight(),
-                        )
+                        ) {
+                            LandscapeDailyPanel(
+                                songs = ui.dailySongs,
+                                onOpenDaily = { onOpenOverlay(MainOverlay.Daily) },
+                                onPlayAt = { i -> onPlayTracks(ui.dailySongs, i, null, t("每日推荐")) },
+                                modifier = Modifier.fillMaxSize(),
+                            )
+                        }
                     }
                 }
                 Spacer(Modifier.height(28.dp))
             }
             }
             if (ui.playlists.isNotEmpty()) {
-                item(key = "playlists-title", contentType = "section-title") {
-                    SectionTitle(t("推荐歌单"))
-                    Spacer(Modifier.height(14.dp))
+                item(key = "playlists") {
+                    PluginSurfaceSlot(
+                        id = "component/home.playlists",
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Column(Modifier.fillMaxWidth()) {
+                            SectionTitle(t("推荐歌单"))
+                            Spacer(Modifier.height(14.dp))
+                            HomePlaylistRows(
+                                playlists = ui.playlists,
+                                columns = 5,
+                                onOpen = { onOpenOverlay(MainOverlay.Playlist(it.id, it.name, it.coverUrl)) },
+                            )
+                        }
+                    }
                 }
-                homePlaylistRowItems(
-                    keyPrefix = "pl",
-                    playlists = ui.playlists,
-                    columns = 5,
-                    onOpen = { onOpenOverlay(MainOverlay.Playlist(it.id, it.name, it.coverUrl)) },
-                )
             }
 
             if (ui.newSongs.isNotEmpty()) {
-                item(key = "newsongs-title", contentType = "section-title") {
-                    Spacer(Modifier.height(28.dp))
-                    SectionTitle(t("新歌"))
-                    Spacer(Modifier.height(14.dp))
+                item(key = "newsongs") {
+                    PluginSurfaceSlot(
+                        id = "component/home.new-songs",
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Column(Modifier.fillMaxWidth()) {
+                            Spacer(Modifier.height(28.dp))
+                            SectionTitle(t("新歌"))
+                            Spacer(Modifier.height(14.dp))
+                            HomePlaylistRows(
+                                playlists = ui.newSongs.map {
+                                    RecommendPlaylistCard(
+                                        id = it.id,
+                                        name = it.name,
+                                        coverUrl = it.coverUrl,
+                                        playCount = 0L,
+                                    )
+                                },
+                                columns = 6,
+                                onOpen = { card ->
+                                    val i = ui.newSongs.indexOfFirst { it.id == card.id }.coerceAtLeast(0)
+                                    onPlayTracks(ui.newSongs, i, null, t("新歌"))
+                                },
+                            )
+                        }
+                    }
                 }
-                homePlaylistRowItems(
-                    keyPrefix = "ns",
-                    playlists = ui.newSongs.map {
-                        RecommendPlaylistCard(
-                            id = it.id,
-                            name = it.name,
-                            coverUrl = it.coverUrl,
-                            playCount = 0L,
-                        )
-                    },
-                    columns = 6,
-                    onOpen = { card ->
-                        val i = ui.newSongs.indexOfFirst { it.id == card.id }.coerceAtLeast(0)
-                        onPlayTracks(ui.newSongs, i, null, t("新歌"))
-                    },
-                )
             }
 
             if (ui.mvs.isNotEmpty()) {
                 item(key = "mvs") {
-                Spacer(Modifier.height(28.dp))
-                SectionTitle(t("推荐 MV"))
-                Spacer(Modifier.height(14.dp))
-                LandscapeMvGrid(
-                    mvs = ui.mvs,
-                    onOpen = {
-                        onOpenOverlay(MainOverlay.Mv(it.id, it.name, it.coverUrl, it.artist))
-                    },
-                )
+                    PluginSurfaceSlot(
+                        id = "component/home.mvs",
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Column(Modifier.fillMaxWidth()) {
+                            Spacer(Modifier.height(28.dp))
+                            SectionTitle(t("推荐 MV"))
+                            Spacer(Modifier.height(14.dp))
+                            LandscapeMvGrid(
+                                mvs = ui.mvs,
+                                onOpen = {
+                                    onOpenOverlay(MainOverlay.Mv(it.id, it.name, it.coverUrl, it.artist))
+                                },
+                            )
+                        }
+                    }
                 }
             }
 
             if (ui.dailyPlaylists.isNotEmpty()) {
-                item(key = "dailyPlaylists-title", contentType = "section-title") {
-                    Spacer(Modifier.height(28.dp))
-                    SectionTitle(t("每日歌单"))
-                    Spacer(Modifier.height(14.dp))
+                item(key = "dailyPlaylists") {
+                    PluginSurfaceSlot(
+                        id = "component/home.daily-playlists",
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Column(Modifier.fillMaxWidth()) {
+                            Spacer(Modifier.height(28.dp))
+                            SectionTitle(t("每日歌单"))
+                            Spacer(Modifier.height(14.dp))
+                            HomePlaylistRows(
+                                playlists = ui.dailyPlaylists,
+                                columns = 5,
+                                onOpen = { onOpenOverlay(MainOverlay.Playlist(it.id, it.name, it.coverUrl)) },
+                            )
+                        }
+                    }
                 }
-                homePlaylistRowItems(
-                    keyPrefix = "dpl",
-                    playlists = ui.dailyPlaylists,
-                    columns = 5,
-                    onOpen = { onOpenOverlay(MainOverlay.Playlist(it.id, it.name, it.coverUrl)) },
-                )
             }
         }
 }
