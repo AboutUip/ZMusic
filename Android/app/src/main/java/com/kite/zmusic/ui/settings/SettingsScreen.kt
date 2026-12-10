@@ -110,6 +110,7 @@ import com.kite.zmusic.i18n.t
 import com.kite.zmusic.plugin.PluginEngineVersion
 import com.kite.zmusic.plugin.PluginSettingsNav
 import com.kite.zmusic.ui.plugin.PluginSurfaceSlot
+import com.kite.zmusic.ui.common.BACK_EDGE_RIGHT
 import com.kite.zmusic.ui.common.GlassAlertDialog
 import com.kite.zmusic.ui.common.GlassPromptField
 import com.kite.zmusic.ui.icons.ZIcons
@@ -2013,7 +2014,11 @@ internal fun SettingsDrillHost(
         exit = if (landscape) {
             LandscapeCoverExit
         } else {
-            slideOutHorizontally(DrillSlideSpec) { it } + fadeOut(DrillFadeSpec)
+            // 退场方向跟随手势边缘：右缘侧滑时页面已推向左侧，退场也须向左，
+            // 否则固定向右的退场会把离屏页面横扫回屏内（快滑末尾残影）。
+            // 手势提交后 progress 停在 1，按钮关闭时 progress 为 0，据此区分两种关闭。
+            val exitDir = if (backUi.swipeEdge == BACK_EDGE_RIGHT && backUi.progress > 0f) -1f else 1f
+            slideOutHorizontally(DrillSlideSpec) { (exitDir * it).toInt() } + fadeOut(DrillFadeSpec)
         },
     ) {
         Box(
