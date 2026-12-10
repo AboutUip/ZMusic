@@ -76,7 +76,7 @@ import com.kite.zmusic.data.tuneRowSubtitle
 import com.kite.zmusic.playback.SleepTimerUi
 import com.kite.zmusic.ui.catalog.launchTrackDownload
 import com.kite.zmusic.ui.plugin.PluginSurfaceSlot
-import com.kite.zmusic.ui.common.BACK_EDGE_RIGHT
+import com.kite.zmusic.ui.common.predictiveBackExitOffset
 import com.kite.zmusic.ui.common.UrlImage
 import com.kite.zmusic.ui.icons.ZIcons
 import com.kite.zmusic.ui.common.predictiveBackLayer
@@ -440,9 +440,8 @@ private fun MorePageStack(
                 .zIndex(1f)
                 .predictiveBackLayer(backUi),
             enter = slideInHorizontally(MoreDrillSlide) { it } + fadeIn(MoreDrillFade),
-                        // 退场方向跟随手势边缘（同 SettingsDrillHost，防右缘快滑末尾横扫回屏）。
-            exit = slideOutHorizontally(MoreDrillSlide) {
-                if (backUi.swipeEdge == BACK_EDGE_RIGHT && backUi.progress > 0f) -it else it
+            exit = slideOutHorizontally(MoreDrillSlide) { width ->
+                predictiveBackExitOffset(backUi.swipeEdge, backUi.progress, width)
             } + fadeOut(MoreDrillFade),
         ) {
             MoreNestedCover(

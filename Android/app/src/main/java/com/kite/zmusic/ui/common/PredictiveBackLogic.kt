@@ -46,6 +46,16 @@ internal data class PredictiveBackLayerParams(
 
 internal fun lockSwipeEdge(locked: Int?, incoming: Int): Int = locked ?: incoming
 
+/** 左边缘向右，右边缘向左。跟手位移和手势退场共用这一个符号。 */
+internal fun predictiveBackHorizontalSign(swipeEdge: Int): Int =
+    if (swipeEdge == BACK_EDGE_RIGHT) -1 else 1
+
+/**
+ * 手势进行中，退场方向与跟手相同。进度为 0 是按钮或其他路径关闭，仍向右滑出。
+ */
+internal fun predictiveBackExitOffset(swipeEdge: Int, progress: Float, fullWidth: Int): Int =
+    if (progress > 0f) predictiveBackHorizontalSign(swipeEdge) * fullWidth else fullWidth
+
 internal fun predictiveHandlerEnabled(
     settingOn: Boolean,
     wantsBack: Boolean,
@@ -76,7 +86,7 @@ internal fun predictiveBackLayerParams(
     val alpha = 1f - 0.06f * p
     return when (axis) {
         PredictiveBackAxis.Horizontal -> {
-            val dir = if (swipeEdge == BACK_EDGE_RIGHT) -1f else 1f
+            val dir = predictiveBackHorizontalSign(swipeEdge).toFloat()
             PredictiveBackLayerParams(
                 translationX = dir * p * width,
                 translationY = 0f,

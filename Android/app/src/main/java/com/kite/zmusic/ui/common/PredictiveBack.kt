@@ -1,12 +1,12 @@
 package com.kite.zmusic.ui.common
 
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.PredictiveBackHandler
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.Easing
 import androidx.compose.animation.core.FastOutLinearInEasing
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
-import androidx.activity.compose.PredictiveBackHandler
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -31,6 +31,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 
 internal val LocalPredictiveBackEnabled = compositionLocalOf { false }
+
 @Stable
 internal class PredictiveBackUi(private val scope: CoroutineScope) {
     var progress by mutableFloatStateOf(0f)
@@ -38,7 +39,6 @@ internal class PredictiveBackUi(private val scope: CoroutineScope) {
     var swipeEdge by mutableIntStateOf(BACK_EDGE_LEFT)
         internal set
 
-    // 提交后标记置位，期间禁用取消回弹与 instant 清零，避免把已推出屏幕的页拉回原位
     private var committing = false
     private var settleJob: Job? = null
     private val animatable = Animatable(0f)
@@ -48,33 +48,36 @@ internal class PredictiveBackUi(private val scope: CoroutineScope) {
         settleJob = null
     }
 
-    private fun animateSettle(from: Float, to: Float, duration: Int, easing: Easing, onEnd: suspend () -> Unit = {}) {
+    private fun animateSettle(from: Float, to: Float, durationMillis: Int, easing: Easing, onEnd: () -> Unit = {}) {
         stopSettle()
         settleJob = scope.launch {
             animatable.snapTo(from)
             val collector = launch {
                 snapshotFlow { animatable.value }.collect { progress = it }
             }
-            animatable.animateTo(to, tween(duration, easing = easing))
-            collector.cancel()
+            try {
+                animatable.animateTo(to, tween(durationMillis, easing = easing))
+            } finally {
+                collector.cancel()
+            }
+            progress = to
             onEnd()
         }
     }
 
-    /** 手势开始：终止遗留 settle，接管 progress。 */
+    /** 新手势开始，停掉上一次收尾。 */
     fun beginGesture() {
         stopSettle()
         committing = false
-        swipeEdge = BACK_EDGE_LEFT
     }
 
-    /** 提交：补完位移出屏后保持离屏；宿主退场卸载内容，重进时 onReset 归零，不与退场时长耦合。 */
+    /** 松手提交：补到完全离屏并保持，直到页面重新进入。 */
     fun settleCommit() {
         committing = true
         animateSettle(progress.coerceIn(0f, 1f), 1f, 140, FastOutLinearInEasing)
     }
 
-    /** 取消：沿原边弹回原位（动画替代瞬跳）。 */
+    /** 手势取消：沿原边缘回到原位。提交过程中不拉回。 */
     fun settleCancel() {
         if (committing) return
         animateSettle(progress.coerceIn(0f, 1f), 0f, 240, FastOutSlowInEasing) {
@@ -149,14 +152,7 @@ internal fun rememberPredictiveBackUi(
     val predictiveOn = predictiveHandlerEnabled(settingOn, enabled, isTop)
     val instantOn = instantHandlerEnabled(settingOn, enabled, isTop)
     LaunchedEffect(predictiveOn) {
-        if (!predictiveOn) {
-            ui.onDisabled()
-        }
-    }
-    LaunchedEffect(predictiveOn) {
-        if (predictiveOn) {
-            ui.onReset()
-        }
+        if (predictiveOn) ui.onReset() else ui.onDisabled()
     }
     PredictiveBackHandler(enabled = predictiveOn) { events ->
         var maxP = 0f

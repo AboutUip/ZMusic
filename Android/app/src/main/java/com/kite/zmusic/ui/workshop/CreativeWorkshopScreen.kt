@@ -86,7 +86,7 @@ import com.kite.zmusic.plugin.PluginRecord
 import com.kite.zmusic.ui.catalog.CatalogTopBar
 import com.kite.zmusic.ui.chrome.ChromeWallpaperBackdrop
 import com.kite.zmusic.ui.chrome.chromePage
-import com.kite.zmusic.ui.common.BACK_EDGE_RIGHT
+import com.kite.zmusic.ui.common.predictiveBackExitOffset
 import com.kite.zmusic.ui.common.GlassActionSheet
 import com.kite.zmusic.ui.common.LiquidUnderlineTabs
 import com.kite.zmusic.ui.common.animateLiquidTabTo
@@ -291,9 +291,9 @@ private fun WorkshopDrillLayer(
         exit = if (landscape) {
             LandscapeCoverExit
         } else {
-            // 退场方向跟随手势边缘（同 SettingsDrillHost，防右缘快滑末尾横扫回屏）。
-            val exitDir = if (backUi.swipeEdge == BACK_EDGE_RIGHT && backUi.progress > 0f) -1f else 1f
-            slideOutHorizontally(DrillSlideSpec) { (exitDir * it).toInt() } + fadeOut(DrillFadeSpec)
+            slideOutHorizontally(DrillSlideSpec) { width ->
+                predictiveBackExitOffset(backUi.swipeEdge, backUi.progress, width)
+            } + fadeOut(DrillFadeSpec)
         },
     ) {
         Box(

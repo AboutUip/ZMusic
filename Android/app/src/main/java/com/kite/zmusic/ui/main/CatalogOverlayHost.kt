@@ -49,7 +49,7 @@ import com.kite.zmusic.ui.catalog.PlaylistManageBridge
 import com.kite.zmusic.ui.catalog.PlaylistSearchScreen
 import com.kite.zmusic.ui.chrome.ChromeWallpaperBackdrop
 import com.kite.zmusic.ui.chrome.chromePage
-import com.kite.zmusic.ui.common.BACK_EDGE_RIGHT
+import com.kite.zmusic.ui.common.predictiveBackExitOffset
 import com.kite.zmusic.ui.common.predictiveBackLayer
 import com.kite.zmusic.ui.common.rememberPredictiveBackUi
 import com.kite.zmusic.ui.library.LibraryCollectionAllScreen
@@ -145,11 +145,10 @@ fun CatalogOverlayHost(
     }
     val landscape =
         LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
-    // 退场方向跟随手势边缘（右缘侧滑页面被推向左侧，退场也须向左，避免横扫回屏）；
-    // 手势提交后 progress 停在 1，按钮/其他路径关闭时 progress 为 0。
-    val exitDir = if (backUi.swipeEdge == BACK_EDGE_RIGHT && backUi.progress > 0f) -1f else 1f
     val enter = slideInHorizontally(OverlaySlideSpec) { it } + fadeIn(OverlayFadeSpec)
-    val exit = slideOutHorizontally(OverlaySlideSpec) { (exitDir * it).toInt() } + fadeOut(OverlayFadeSpec)
+    val exit = slideOutHorizontally(OverlaySlideSpec) { width ->
+        predictiveBackExitOffset(backUi.swipeEdge, backUi.progress, width)
+    } + fadeOut(OverlayFadeSpec)
     if (render.isEmpty()) return
     Box(modifier.fillMaxSize()) {
         render.forEachIndexed { index, item ->
