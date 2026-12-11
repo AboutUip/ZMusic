@@ -433,6 +433,7 @@ private fun MorePageStack(
                 onClick = onOpenSettings,
             )
         }
+        val exitSign = predictiveBackExitOffset(backUi.swipeEdge, backUi.progress, 1)
         AnimateVisibility(
             visibleState = nestedVisible,
             modifier = Modifier
@@ -440,9 +441,7 @@ private fun MorePageStack(
                 .zIndex(1f)
                 .predictiveBackLayer(backUi),
             enter = slideInHorizontally(MoreDrillSlide) { it } + fadeIn(MoreDrillFade),
-            exit = slideOutHorizontally(MoreDrillSlide) { width ->
-                predictiveBackExitOffset(backUi.swipeEdge, backUi.progress, width)
-            } + fadeOut(MoreDrillFade),
+            exit = slideOutHorizontally(MoreDrillSlide) { exitSign * it } + fadeOut(MoreDrillFade),
         ) {
             MoreNestedCover(
                 page = heldNested,

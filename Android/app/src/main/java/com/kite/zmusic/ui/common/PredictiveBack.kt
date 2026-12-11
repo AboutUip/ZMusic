@@ -48,27 +48,30 @@ internal class PredictiveBackUi(private val scope: CoroutineScope) {
         settleJob = null
     }
 
-    private fun animateSettle(from: Float, to: Float, durationMillis: Int, easing: Easing, onEnd: () -> Unit = {}) {
+    private fun animateSettle(
+        from: Float,
+        to: Float,
+        durationMillis: Int,
+        easing: Easing,
+        onEnd: suspend () -> Unit = {},
+    ) {
         stopSettle()
         settleJob = scope.launch {
             animatable.snapTo(from)
             val collector = launch {
                 snapshotFlow { animatable.value }.collect { progress = it }
             }
-            try {
-                animatable.animateTo(to, tween(durationMillis, easing = easing))
-            } finally {
-                collector.cancel()
-            }
-            progress = to
+            animatable.animateTo(to, tween(durationMillis, easing = easing))
+            collector.cancel()
             onEnd()
         }
     }
 
-    /** 新手势开始，停掉上一次收尾。 */
+    /** 新手势开始。先把边缘收回左侧，这一帧里随后的事件会写成真正的边缘。 */
     fun beginGesture() {
         stopSettle()
         committing = false
+        swipeEdge = BACK_EDGE_LEFT
     }
 
     /** 松手提交：补到完全离屏并保持，直到页面重新进入。 */
@@ -152,7 +155,10 @@ internal fun rememberPredictiveBackUi(
     val predictiveOn = predictiveHandlerEnabled(settingOn, enabled, isTop)
     val instantOn = instantHandlerEnabled(settingOn, enabled, isTop)
     LaunchedEffect(predictiveOn) {
-        if (predictiveOn) ui.onReset() else ui.onDisabled()
+        if (!predictiveOn) ui.onDisabled()
+    }
+    LaunchedEffect(predictiveOn) {
+        if (predictiveOn) ui.onReset()
     }
     PredictiveBackHandler(enabled = predictiveOn) { events ->
         var maxP = 0f

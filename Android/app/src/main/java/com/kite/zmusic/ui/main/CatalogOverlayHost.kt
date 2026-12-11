@@ -145,10 +145,9 @@ fun CatalogOverlayHost(
     }
     val landscape =
         LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
+    val exitSign = predictiveBackExitOffset(backUi.swipeEdge, backUi.progress, 1)
     val enter = slideInHorizontally(OverlaySlideSpec) { it } + fadeIn(OverlayFadeSpec)
-    val exit = slideOutHorizontally(OverlaySlideSpec) { width ->
-        predictiveBackExitOffset(backUi.swipeEdge, backUi.progress, width)
-    } + fadeOut(OverlayFadeSpec)
+    val exit = slideOutHorizontally(OverlaySlideSpec) { exitSign * it } + fadeOut(OverlayFadeSpec)
     if (render.isEmpty()) return
     Box(modifier.fillMaxSize()) {
         render.forEachIndexed { index, item ->

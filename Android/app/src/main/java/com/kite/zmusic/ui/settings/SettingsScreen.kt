@@ -2014,9 +2014,8 @@ internal fun SettingsDrillHost(
         exit = if (landscape) {
             LandscapeCoverExit
         } else {
-            slideOutHorizontally(DrillSlideSpec) { width ->
-                predictiveBackExitOffset(backUi.swipeEdge, backUi.progress, width)
-            } + fadeOut(DrillFadeSpec)
+            val exitSign = predictiveBackExitOffset(backUi.swipeEdge, backUi.progress, 1)
+            slideOutHorizontally(DrillSlideSpec) { exitSign * it } + fadeOut(DrillFadeSpec)
         },
     ) {
         Box(
