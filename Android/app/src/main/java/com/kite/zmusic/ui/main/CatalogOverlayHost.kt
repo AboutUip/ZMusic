@@ -112,6 +112,7 @@ fun CatalogOverlayHost(
             app.likedPlaylistRepository,
             app.musicPlatformStore,
             app.openMusicCatalog,
+            app.qishuiCatalog,
         ),
     )
     val keyboard = LocalSoftwareKeyboardController.current

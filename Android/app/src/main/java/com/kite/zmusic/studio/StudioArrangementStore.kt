@@ -110,6 +110,20 @@ class StudioArrangementStore(
         commands.trySend(Unit)
     }
 
+    fun cachedArrangement(trackId: Long): StudioArrangement? =
+        synchronized(lock) { cache[trackId] }
+
+    /** 陪伴要高潮点、舞台还没拆过这首时，按现成的音频地址拆一次。 */
+    suspend fun analyzeForCompanion(trackId: Long): StudioArrangement? {
+        cachedArrangement(trackId)?.let { return it }
+        if (trackId <= 0L) return null
+        val uri = resolveUri(trackId)
+        if (uri.isNullOrBlank()) return null
+        val result = StudioAnalyzer.analyze(context, httpClient, uri, trackId) ?: return null
+        rememberArrangement(trackId, result)
+        return result
+    }
+
     /** 离开横屏 FL Studio 舞台：停掉解码，已经拆好的表留着。 */
     fun release() {
         synchronized(lock) {

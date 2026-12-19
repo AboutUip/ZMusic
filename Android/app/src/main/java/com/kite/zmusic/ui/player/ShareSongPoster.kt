@@ -113,7 +113,11 @@ internal object ShareSongPoster {
             val ncmMark = drawableBitmap(app, R.drawable.ic_ncm_mark, 96)
             val zMark = decodeResourceBitmap(app, R.drawable.ic_logo_vinyl_z, 160)
                 ?: drawableBitmap(app, R.mipmap.ic_launcher, 96)
-            val ncmUrl = NcmShare.songPageUrl(track.id)
+            val ncmUrl = if (app.musicPlatformStore.current == com.kite.zmusic.data.platform.MusicPlatform.QISHUI) {
+                ZMusicSongLink.format(track.id)
+            } else {
+                NcmShare.songPageUrl(track.id)
+            }
             if (ncmUrl == null) {
                 cover?.recycleQuiet()
                 avatar?.recycleQuiet()

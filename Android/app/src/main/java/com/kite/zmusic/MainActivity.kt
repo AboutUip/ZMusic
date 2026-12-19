@@ -44,6 +44,7 @@ class MainActivity : ComponentActivity() {
         OrientationLockApplier.applyTo(this)
         // 尽早应用已持久化的服务器地址，供后续 OkHttp 请求读取
         ServerConfigRepository(applicationContext)
+        (application as ZMusicApplication).qishuiServerStore.applyToRuntime()
         enableEdgeToEdge()
         (application as ZMusicApplication).container.bncmBridge.attach(this, bncmFilePick)
         // edge-to-edge 可能改系统栏，按用户外观再刷一次

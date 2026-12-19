@@ -225,6 +225,8 @@ fun IslandNoticeRoot(
             PluginSheetHost()
             PluginContextMenuHost()
             AppUpdateHost()
+            com.kite.zmusic.ui.settings.CrashWatchHost()
+            com.kite.zmusic.ui.player.AiCompanionDialogHost()
             ListenMatchHost()
             MjEasterEggHost(
                 modifier = Modifier.align(Alignment.TopCenter),

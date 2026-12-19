@@ -8,6 +8,7 @@ import com.kite.zmusic.data.LikedPlaylistRepository
 import com.kite.zmusic.data.PlaylistCollectionRepository
 import com.kite.zmusic.data.PlaylistTracksCache
 import com.kite.zmusic.data.SessionRepository
+import com.kite.zmusic.data.platform.MusicPlatformStore
 import com.kite.zmusic.ui.notice.IslandNoticeCenter
 
 class DailyFmViewModel(
@@ -20,6 +21,7 @@ class DailyFmViewModel(
     albumCollection: AlbumCollectionRepository,
     islandNotices: IslandNoticeCenter,
     catalog: CatalogRepository,
+    platformStore: MusicPlatformStore,
 ) : CatalogViewModel(
     sessionRepository,
     playlistTracksCache,
@@ -30,6 +32,7 @@ class DailyFmViewModel(
     albumCollection,
     islandNotices,
     catalog,
+    platformStore,
 )
 
 class PlaylistDetailViewModel(
@@ -42,6 +45,7 @@ class PlaylistDetailViewModel(
     albumCollection: AlbumCollectionRepository,
     islandNotices: IslandNoticeCenter,
     catalog: CatalogRepository,
+    platformStore: MusicPlatformStore,
 ) : CatalogViewModel(
     sessionRepository,
     playlistTracksCache,
@@ -52,6 +56,7 @@ class PlaylistDetailViewModel(
     albumCollection,
     islandNotices,
     catalog,
+    platformStore,
 )
 
 class AlbumDetailViewModel(
@@ -64,6 +69,7 @@ class AlbumDetailViewModel(
     albumCollection: AlbumCollectionRepository,
     islandNotices: IslandNoticeCenter,
     catalog: CatalogRepository,
+    platformStore: MusicPlatformStore,
 ) : CatalogViewModel(
     sessionRepository,
     playlistTracksCache,
@@ -74,6 +80,7 @@ class AlbumDetailViewModel(
     albumCollection,
     islandNotices,
     catalog,
+    platformStore,
 )
 
 class ChartsCatalogViewModel(
@@ -86,6 +93,7 @@ class ChartsCatalogViewModel(
     albumCollection: AlbumCollectionRepository,
     islandNotices: IslandNoticeCenter,
     catalog: CatalogRepository,
+    platformStore: MusicPlatformStore,
 ) : CatalogViewModel(
     sessionRepository,
     playlistTracksCache,
@@ -96,4 +104,5 @@ class ChartsCatalogViewModel(
     albumCollection,
     islandNotices,
     catalog,
+    platformStore,
 )

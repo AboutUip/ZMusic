@@ -58,6 +58,7 @@ class ListenTogetherController(
     private val session: SessionRepository,
     private val notices: IslandNoticeCenter,
     private val uapiPro: UApiProClient,
+    private val companionOccupied: () -> Boolean = { false },
 ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val opMutex = Mutex()
@@ -116,13 +117,15 @@ class ListenTogetherController(
         playback.setQueueReorderListener { tracks -> publishQueueOrder(tracks) }
         scope.launch {
             auth.session.collectLatest { sess ->
-                _ui.update { it.copy(selfUid = sess?.uid.orEmpty()) }
+                _ui.update { cur ->
+                    if (cur.companionLocal) cur else cur.copy(selfUid = sess?.uid.orEmpty())
+                }
                 val pending = _ui.value.pendingJoinId
                 if (sess != null && pending != null && !_ui.value.inRoom) {
                     join(pending, notice = true)
                 }
                 if (sess == null) {
-                    if (_ui.value.inRoom) dropLocal(t("社区登录已失效"))
+                    if (_ui.value.inRoom && !_ui.value.companionLocal) dropLocal(t("社区登录已失效"))
                     clearMatchState(clearIncoming = true)
                     matchSkipUntil.clear()
                     incomingQuietUntil = 0L
@@ -142,13 +145,13 @@ class ListenTogetherController(
             }
         }
         scope.launch {
-            _ui.map { it.inRoom }.distinctUntilChanged().collect { locked ->
+            _ui.map { it.inRoom && !it.companionLocal }.distinctUntilChanged().collect { locked ->
                 playback.setPlaybackClockLocked(locked)
                 playback.setListenTogetherActive(locked)
             }
         }
         scope.launch {
-            _ui.map { ListenTogetherClock.followRemoteAdvance(it.inRoom, it.hosting) }
+            _ui.map { ListenTogetherClock.followRemoteAdvance(it.inRoom && !it.companionLocal, it.hosting) }
                 .distinctUntilChanged()
                 .collect { playback.setListenFollowRemoteAdvance(it) }
         }
@@ -202,6 +205,7 @@ class ListenTogetherController(
     }
 
     fun startMatch() {
+        if (refuseCompanion()) return
         if (!auth.hasToken()) {
             notices.show(t("请先授权登录社区"))
             return
@@ -341,6 +345,7 @@ class ListenTogetherController(
     }
 
     fun continueMatch() {
+        if (refuseCompanion()) return
         _ui.update { it.copy(rejectedInvite = null, matching = true) }
         if (matchJob?.isActive != true) startMatch()
     }
@@ -360,6 +365,7 @@ class ListenTogetherController(
 
     fun respondInvite(accept: Boolean, today: Boolean) {
         val inv = _ui.value.incomingInvite ?: return
+        if (accept && refuseCompanion()) return
         scope.launch {
             try {
                 if (accept) {
@@ -515,6 +521,7 @@ class ListenTogetherController(
     }
 
     private fun startChatHistory(older: Boolean) {
+        if (_ui.value.companionLocal) return
         val room = _ui.value.room ?: return
         if (room.closed || room.id.isBlank()) return
         if (historyRoomId != room.id) {
@@ -631,6 +638,7 @@ class ListenTogetherController(
     }
 
     private fun publishChatRead(roomId: String, upTo: Long, force: Boolean = false) {
+        if (_ui.value.companionLocal) return
         val id = roomId.trim()
         if (id.isEmpty() || upTo <= 0L || leavingRoom) return
         if (postedChatReadRoom != id) {
@@ -697,6 +705,7 @@ class ListenTogetherController(
      * source_lang 不传；style=academic / context=general / preserve_format=true。
      */
     fun translateChat(msg: ListenChatMsg) {
+        if (_ui.value.companionLocal) return
         val body = msg.text.trim()
         if (body.isEmpty()) return
         val key = listenChatToastKey(msg)
@@ -773,10 +782,117 @@ class ListenTogetherController(
         _chatTranslations.value = emptyMap()
     }
 
+    var onCompanionUserChat: ((String) -> Unit)? = null
+    var onCompanionLeave: (() -> Unit)? = null
+    private val peerChatSeq = java.util.concurrent.atomic.AtomicLong(1)
+
+    fun syncCompanionRoom(selfName: String, selfAvatar: String) {
+        val uid = auth.current()?.uid.orEmpty().ifBlank { _ui.value.selfUid }.ifBlank { "me" }
+        val self = ListenMember(
+            uid = uid,
+            nickname = selfName.ifBlank { t("我") },
+            avatarUrl = selfAvatar,
+            host = true,
+        )
+        val peer = ListenMember(
+            uid = "xiaoxuan",
+            nickname = com.kite.zmusic.data.ai.AI_COMPANION_NAME,
+            avatarUrl = com.kite.zmusic.data.ai.AI_COMPANION_AVATAR,
+            host = false,
+        )
+        _ui.update { cur ->
+            val existing = cur.room?.takeIf { cur.companionLocal && !it.closed }
+            val room = (existing ?: ListenRoomSnapshot(
+                id = "local-companion",
+                hostUid = uid,
+                maxMembers = 2,
+                members = listOf(self, peer),
+                clock = ListenPlaybackClock(),
+                rev = 0L,
+                serverNow = 0L,
+                closed = false,
+                qrText = "",
+            )).copy(
+                hostUid = uid,
+                members = listOf(self, peer),
+                closed = false,
+                maxMembers = 2,
+            )
+            cur.copy(room = room, selfUid = uid, companionLocal = true, matching = false)
+        }
+    }
+
+    fun dismissCompanion() {
+        if (!_ui.value.companionLocal && _ui.value.room?.id != "local-companion") return
+        pollJob?.cancel()
+        val uid = auth.current()?.uid.orEmpty()
+        _ui.update {
+            it.copy(
+                room = null,
+                selfUid = uid,
+                companionLocal = false,
+                chatToasts = emptyList(),
+                matching = false,
+                matchPeer = null,
+            )
+        }
+    }
+
+    fun appendCompanionPeer(text: String, svg: String?) {
+        if (!_ui.value.companionLocal) return
+        val clean = text.trim()
+        if (clean.isEmpty() && svg.isNullOrBlank()) return
+        val msg = ListenChatMsg(
+            id = peerChatSeq.incrementAndGet(),
+            uid = "xiaoxuan",
+            nickname = com.kite.zmusic.data.ai.AI_COMPANION_NAME,
+            avatarUrl = com.kite.zmusic.data.ai.AI_COMPANION_AVATAR,
+            text = clean,
+            at = System.currentTimeMillis(),
+            svg = svg,
+        )
+        _ui.update { cur ->
+            val room = cur.room ?: return@update cur
+            if (!cur.companionLocal) return@update cur
+            cur.copy(
+                room = room.copy(chat = room.chat + msg),
+                chatToasts = if (chatForeground) {
+                    cur.chatToasts
+                } else {
+                    pushListenChatToasts(cur.chatToasts, listOf(msg))
+                },
+            )
+        }
+    }
+
+    private fun appendLocalSelf(room: ListenRoomSnapshot, body: String) {
+        val self = _ui.value.selfUid.ifBlank { room.hostUid }
+        val me = room.members.firstOrNull { listenChatUidEquals(it.uid, self) }
+        val localId = -localChatSeq.incrementAndGet()
+        val local = ListenChatMsg(
+            id = localId,
+            uid = self,
+            nickname = me?.nickname.orEmpty(),
+            avatarUrl = me?.avatarUrl.orEmpty(),
+            text = body,
+            at = System.currentTimeMillis(),
+        )
+        _ui.update { cur ->
+            val current = cur.room ?: return@update cur
+            if (current.id != room.id) return@update cur
+            cur.copy(room = current.copy(chat = current.chat + local))
+        }
+    }
+
     fun sendChat(text: String) {
         val body = text.trim()
         if (body.isEmpty()) return
         val room = _ui.value.room ?: return
+        if (_ui.value.companionLocal) {
+            appendLocalSelf(room, body)
+            onCompanionUserChat?.invoke(body)
+            return
+        }
         val self = auth.current()?.uid.orEmpty().ifBlank { _ui.value.selfUid }.trim()
         val me = room.members.firstOrNull { listenChatUidEquals(it.uid, self) }
         val localId = -localChatSeq.incrementAndGet()
@@ -842,6 +958,7 @@ class ListenTogetherController(
     }
 
     suspend fun enable(): Boolean {
+        if (refuseCompanion()) return false
         if (!auth.hasToken()) return false
         val seats = _ui.value.draftSeats
         return opMutex.withLock {
@@ -861,6 +978,7 @@ class ListenTogetherController(
     }
 
     suspend fun join(roomId: String, notice: Boolean = true): Boolean {
+        if (refuseCompanion()) return false
         val id = ZMusicListenLink.parse(roomId) ?: roomId.trim().takeIf { ZMusicListenLink.validId(it) }
             ?: return false
         if (!auth.hasToken()) {
@@ -892,7 +1010,18 @@ class ListenTogetherController(
         scope.launch { runCatching { stop() } }
     }
 
+    private fun refuseCompanion(): Boolean {
+        if (!companionOccupied()) return false
+        notices.show(t("AI 陪伴占用了一起听。需要一起听时，请关闭 AI 陪伴。"))
+        return true
+    }
+
     suspend fun stop(hostEnd: Boolean = _ui.value.hosting) {
+        if (_ui.value.companionLocal) {
+            dismissCompanion()
+            onCompanionLeave?.invoke()
+            return
+        }
         val room = _ui.value.room ?: return
         freezeLocalPlayback()
         opMutex.withLock {
@@ -1234,6 +1363,7 @@ class ListenTogetherController(
     }
 
     private fun onPlayback(snap: PlaybackUiState) {
+        if (_ui.value.companionLocal) return
         val now = SystemClock.elapsedRealtime()
         val local = snap.toListenLocalSnap()
         if (leavingRoom) {
@@ -1284,7 +1414,7 @@ class ListenTogetherController(
     }
 
     private fun publishQueueOrder(tracks: List<TrackRow>) {
-        if (leavingRoom || !_ui.value.inRoom) return
+        if (leavingRoom || !_ui.value.inRoom || _ui.value.companionLocal) return
         val body = listenQueueOpJson(tracks) ?: return
         synchronized(pendingLock) { pendingQueue = body }
         scope.launch { drainOps() }
@@ -1500,13 +1630,25 @@ class ListenTogetherController(
         }
     }
 
-    suspend fun listStickers(): List<ListenSticker> = client.listStickers()
+    suspend fun listStickers(): List<ListenSticker> {
+        if (_ui.value.companionLocal) return emptyList()
+        return client.listStickers()
+    }
 
-    suspend fun uploadSticker(bytes: ByteArray): ListenSticker = client.uploadSticker(bytes)
+    suspend fun uploadSticker(bytes: ByteArray): ListenSticker {
+        if (refuseCompanion()) throw CancellationException()
+        return client.uploadSticker(bytes)
+    }
 
-    suspend fun saveSticker(id: String): ListenSticker = client.saveSticker(id)
+    suspend fun saveSticker(id: String): ListenSticker {
+        if (refuseCompanion()) throw CancellationException()
+        return client.saveSticker(id)
+    }
 
-    suspend fun deleteSticker(id: String) = client.deleteSticker(id)
+    suspend fun deleteSticker(id: String) {
+        if (refuseCompanion()) return
+        client.deleteSticker(id)
+    }
 
     suspend fun cachedStickerFile(id: String): File? = stickerFileMutex.withLock {
         withContext(Dispatchers.IO) {

@@ -134,6 +134,7 @@ fun SearchScreen(
             app.likedPlaylistRepository,
             app.musicPlatformStore,
             app.openMusicCatalog,
+            app.qishuiCatalog,
         ),
     )
     val ui by vm.ui.collectAsStateWithLifecycle()
@@ -409,6 +410,7 @@ private fun FieldIconButton(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun HistoryBlock(
     history: List<String>,
@@ -448,7 +450,6 @@ private fun HistoryBlock(
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.Start),
         verticalArrangement = Arrangement.spacedBy(8.dp),
-        itemVerticalAlignment = Alignment.CenterVertically,
     ) {
         history.forEach { word ->
             HistoryCapsule(

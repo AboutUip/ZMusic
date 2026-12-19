@@ -1,248 +1,322 @@
 package com.kite.zmusic.data.platform
 
-import android.content.Context
-import android.os.Build
+import com.kite.zmusic.config.QishuiApiConfig
 import com.kite.zmusic.data.PlaylistSummary
 import com.kite.zmusic.data.RecommendPlaylistCard
 import com.kite.zmusic.data.TrackRow
 import com.kite.zmusic.data.UserProfileBrief
+import com.kite.zmusic.data.VipKind
+import com.kite.zmusic.i18n.t
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-import okhttp3.FormBody
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
 import org.json.JSONObject
-import java.net.URLEncoder
-import java.util.concurrent.ConcurrentHashMap
-import kotlin.random.Random
 
+/**
+ * 汽水只访问本机配置的车机服务，不再直连汽水或抖音开放接口。
+ * 登录凭证留在服务端，这里只保存服务发下的会话令牌。
+ */
 class QishuiCatalog(
     private val http: OkHttpClient,
     private val session: QishuiSessionStore,
-    context: Context,
 ) {
-    private val deviceId: String
-    private val installId: String
-    private val computerName: String
-
-    init {
-        val prefs = context.applicationContext.getSharedPreferences(DEVICE_PREFS, Context.MODE_PRIVATE)
-        var did = prefs.getString(KEY_DID, null).orEmpty()
-        var iid = prefs.getString(KEY_IID, null).orEmpty()
-        if (did.length < 10 || iid.length < 10) {
-            did = randomInstallId()
-            iid = randomInstallId()
-            prefs.edit().putString(KEY_DID, did).putString(KEY_IID, iid).apply()
+    suspend fun recommendPlaylists(): List<RecommendPlaylistCard> = withContext(Dispatchers.IO) {
+        val list = get("/v1/home").optJSONObject("data")?.optJSONArray("playlists")
+        val out = ArrayList<RecommendPlaylistCard>()
+        if (list == null) return@withContext out
+        for (i in 0 until list.length()) {
+            val item = list.optJSONObject(i) ?: continue
+            val id = item.optString("id").toLongOrNull() ?: continue
+            out.add(
+                RecommendPlaylistCard(
+                    id = id,
+                    name = item.optString("name").ifBlank { t("场景电台") },
+                    coverUrl = item.optString("coverUrl").takeIf { it.startsWith("http") },
+                    playCount = item.optLong("playCount", 0L),
+                    sceneId = item.optString("sceneId").takeIf { it.isNotBlank() },
+                ),
+            )
         }
-        deviceId = did
-        installId = iid
-        computerName = Build.MODEL?.trim().orEmpty().ifBlank { "Android" }
+        out
     }
-    private val songCache = ConcurrentHashMap<Long, JSONObject>()
 
-    suspend fun recommendPlaylists(count: Int = 12): List<RecommendPlaylistCard> = withContext(Dispatchers.IO) {
-        val body = postLuna("/luna/discover/mix", JSONObject().put("count", count))
-        QishuiJson.recommendPlaylists(body)
+    suspend fun sceneTracks(sceneId: String, first: Boolean = true): List<TrackRow> = withContext(Dispatchers.IO) {
+        val id = sceneId.trim()
+        if (!id.all { it.isDigit() }) error(t("暂时无法打开"))
+        val auth = !session.cookie.isNullOrBlank()
+        tracks(get("/v1/scene/$id/tracks?first=${if (first) 1 else 0}", auth = auth))
     }
 
     suspend fun playlistTracks(playlistId: Long): List<TrackRow> = withContext(Dispatchers.IO) {
-        val body = postLuna(
-            "/luna/playlist/detail",
-            JSONObject().put("playlist_id", playlistId.toString()).put("count", 40),
+        tracks(get("/v1/playlist/$playlistId/tracks", auth = true))
+    }
+
+    suspend fun searchSongs(query: String, offset: Int = 0): List<TrackRow> = withContext(Dispatchers.IO) {
+        val q = java.net.URLEncoder.encode(query.trim(), Charsets.UTF_8.name())
+        tracks(get("/v1/search?q=$q&type=track&offset=$offset"))
+    }
+
+    suspend fun searchArtists(query: String, offset: Int = 0): List<com.kite.zmusic.data.SearchArtistHit> = withContext(Dispatchers.IO) {
+        val q = java.net.URLEncoder.encode(query.trim(), Charsets.UTF_8.name())
+        val list = get("/v1/search?q=$q&type=artist&offset=$offset").optJSONObject("data")?.optJSONArray("artists")
+        val out = ArrayList<com.kite.zmusic.data.SearchArtistHit>()
+        if (list == null) return@withContext out
+        for (i in 0 until list.length()) {
+            val item = list.optJSONObject(i) ?: continue
+            val id = item.optString("id").toLongOrNull() ?: continue
+            out.add(
+                com.kite.zmusic.data.SearchArtistHit(
+                    id = id,
+                    name = item.optString("name").ifBlank { t("歌手") },
+                    coverUrl = item.optString("coverUrl").takeIf { it.startsWith("http") },
+                ),
+            )
+        }
+        out
+    }
+
+    suspend fun artistDetail(artistId: Long): QishuiArtistDetail? = withContext(Dispatchers.IO) {
+        if (artistId <= 0L) return@withContext null
+        val data = get("/v1/artist/$artistId").optJSONObject("data") ?: return@withContext null
+        val id = data.optString("id").toLongOrNull() ?: return@withContext null
+        QishuiArtistDetail(
+            id = id,
+            name = data.optString("name").ifBlank { t("歌手") },
+            coverUrl = data.optString("coverUrl").takeIf { it.startsWith("http") },
+            alias = data.optString("alias").takeIf { it.isNotBlank() },
+            translation = data.optString("translation").takeIf { it.isNotBlank() },
+            intro = data.optString("intro").takeIf { it.isNotBlank() },
+            trackCount = data.optInt("trackCount", 0),
+            albumCount = data.optInt("albumCount", 0),
         )
-        QishuiJson.playlistTracks(body)
+    }
+
+    suspend fun artistSongs(artistId: Long): List<TrackRow> = withContext(Dispatchers.IO) {
+        if (artistId <= 0L) return@withContext emptyList()
+        tracks(get("/v1/artist/$artistId/tracks"))
+    }
+
+    suspend fun searchPlaylists(query: String, offset: Int = 0): List<com.kite.zmusic.data.SearchPlaylistHit> = withContext(Dispatchers.IO) {
+        val q = java.net.URLEncoder.encode(query.trim(), Charsets.UTF_8.name())
+        val list = get("/v1/search?q=$q&type=playlist&offset=$offset").optJSONObject("data")?.optJSONArray("playlists")
+        val out = ArrayList<com.kite.zmusic.data.SearchPlaylistHit>()
+        if (list == null) return@withContext out
+        for (i in 0 until list.length()) {
+            val item = list.optJSONObject(i) ?: continue
+            val id = item.optString("id").toLongOrNull() ?: continue
+            out.add(
+                com.kite.zmusic.data.SearchPlaylistHit(
+                    id = id,
+                    name = item.optString("name").ifBlank { t("歌单") },
+                    coverUrl = item.optString("coverUrl").takeIf { it.startsWith("http") },
+                    playCount = 0L,
+                    trackCount = item.optInt("trackCount", 0),
+                    creator = null,
+                ),
+            )
+        }
+        out
+    }
+
+    suspend fun editPlaylist(playlistId: Long, trackIds: List<Long>, add: Boolean): Boolean = withContext(Dispatchers.IO) {
+        val ids = org.json.JSONArray()
+        trackIds.filter { it > 0L }.forEach { ids.put(it.toString()) }
+        if (ids.length() == 0) return@withContext false
+        post(
+            "/v1/playlist/$playlistId/tracks",
+            JSONObject().put("op", if (add) "add" else "remove").put("ids", ids),
+            auth = true,
+        )
+        true
     }
 
     suspend fun playUrl(trackId: Long): String? = withContext(Dispatchers.IO) {
-        QishuiJson.seoPlayUrl(song(trackId))
+        val data = get("/v1/track/$trackId/audio").optJSONObject("data") ?: return@withContext null
+        data.optString("url").takeIf { it.startsWith("http") }
     }
 
     suspend fun lyric(trackId: Long): String? = withContext(Dispatchers.IO) {
-        QishuiJson.seoLyric(song(trackId))
+        get("/v1/track/$trackId/lyric").optJSONObject("data")?.optString("text")?.takeIf { it.isNotBlank() }
+    }
+
+    suspend fun likeSong(trackId: Long, liked: Boolean): Boolean = withContext(Dispatchers.IO) {
+        if (trackId <= 0L) return@withContext false
+        post("/v1/track/$trackId/like", JSONObject().put("liked", liked), auth = true)
+        true
+    }
+
+    suspend fun likedIds(): Set<Long> = withContext(Dispatchers.IO) {
+        val list = get("/v1/liked-ids", auth = true).optJSONObject("data")?.optJSONArray("ids")
+            ?: return@withContext emptySet()
+        buildSet {
+            for (i in 0 until list.length()) {
+                list.optString(i).toLongOrNull()?.takeIf { it > 0L }?.let(::add)
+            }
+        }
     }
 
     suspend fun profile(): UserProfileBrief? = withContext(Dispatchers.IO) {
-        val cookie = session.cookie ?: return@withContext null
-        val body = getPc("/luna/pc/me", cookie)
-        QishuiJson.profile(body, session.label() ?: "汽水用户")
+        val data = get("/v1/me", auth = true).optJSONObject("data") ?: return@withContext null
+        val rawId = data.optString("id")
+        if (rawId.isBlank()) return@withContext null
+        UserProfileBrief(
+            userId = qishuiUserId(rawId),
+            nickname = data.optString("nickname").ifBlank { t("汽水音乐") },
+            avatarUrl = data.optString("avatar").takeIf { it.startsWith("http") },
+            signature = null,
+            level = null,
+            listenSongs = null,
+            vipKind = if (data.optBoolean("isVip")) VipKind.Vip else VipKind.None,
+        )
     }
 
     suspend fun myPlaylists(): List<PlaylistSummary> = withContext(Dispatchers.IO) {
-        val cookie = session.cookie ?: return@withContext emptyList()
-        val body = getPc("/luna/pc/me/playlist", cookie)
-        QishuiJson.myPlaylists(body)
+        val list = get("/v1/playlists", auth = true).optJSONObject("data")?.optJSONArray("playlists")
+        val out = ArrayList<PlaylistSummary>()
+        if (list == null) return@withContext out
+        for (i in 0 until list.length()) {
+            val item = list.optJSONObject(i) ?: continue
+            val id = item.optString("id").toLongOrNull() ?: continue
+            val heart = item.optBoolean("isHeart")
+            out.add(
+                PlaylistSummary(
+                    id = id,
+                    name = item.optString("name").ifBlank { t("歌单") },
+                    coverUrl = item.optString("coverUrl").takeIf { it.startsWith("http") },
+                    trackCount = item.optInt("trackCount", 0),
+                    isHeartPlaylist = heart,
+                    isOwned = item.optBoolean("isOwned", true),
+                    isSubscribed = !item.optBoolean("isOwned", true) && !heart,
+                    playCount = 0L,
+                ),
+            )
+        }
+        out
     }
 
     suspend fun startQr(): QrTicket = withContext(Dispatchers.IO) {
-        val response = http.newCall(
-            Request.Builder().url(passportUrl("/passport/web/get_qrcode/", mapOf(
-                "next" to "https://api.qishui.com",
-                "need_logo" to "false",
-                "need_short_url" to "false",
-                "is_new_login" to "1",
-            ))).header("User-Agent", WEB_UA).get().build(),
-        ).execute()
-        response.use { resp ->
-            val text = resp.body?.string().orEmpty()
-            if (!resp.isSuccessful) error("二维码请求失败")
-            val json = JSONObject(text)
-            val data = json.optJSONObject("data") ?: json
-            val token = data.optString("token")
-            if (token.isBlank()) error("没有拿到登录二维码")
-            QrTicket(
-                token = token,
-                scanUrl = scanLoginUrl(token),
-                frontier = data.optBoolean("is_frontier", false),
-                cookieHeader = cookieHeader(resp.headers("Set-Cookie")),
-            )
-        }
+        val data = post("/v1/login/start", JSONObject()).optJSONObject("data")
+            ?: error(t("二维码请求失败"))
+        val loginId = data.optString("loginId")
+        val image = data.optString("imageBase64")
+        if (loginId.isBlank() || image.isBlank()) error(t("没有拿到登录二维码"))
+        QrTicket(loginId = loginId, imageBase64 = image)
     }
 
     suspend fun pollQr(ticket: QrTicket): QrPoll = withContext(Dispatchers.IO) {
-        val form = FormBody.Builder()
-            .add("need_logo", "false")
-            .add("need_short_url", "false")
-            .add("is_frontier", ticket.frontier.toString())
-            .add("token", ticket.token)
-            .add("is_new_login", "1")
-            .add("next", "https://api.qishui.com")
-            .build()
-        val request = Request.Builder()
-            .url(passportUrl("/passport/web/check_qrconnect/"))
-            .header("User-Agent", WEB_UA)
-            .header("Content-Type", "application/x-www-form-urlencoded")
-            .apply { if (ticket.cookieHeader.isNotBlank()) header("Cookie", ticket.cookieHeader) }
-            .post(form)
-            .build()
-        http.newCall(request).execute().use { resp ->
-            val text = resp.body?.string().orEmpty()
-            val json = runCatching { JSONObject(text) }.getOrNull()
-            val data = json?.optJSONObject("data") ?: json
-            ticket.cookieHeader = mergeCookies(ticket.cookieHeader, resp.headers("Set-Cookie"))
-            val sessionId = resp.headers("Set-Cookie").firstNotNullOfOrNull { header ->
-                Regex("(?:^|[;,]\\s*)sessionid=([^;,\\s]+)", RegexOption.IGNORE_CASE)
-                    .find(header)?.groupValues?.getOrNull(1)
-            }.orEmpty()
-            QrPoll(
-                status = data?.optString("status").orEmpty(),
-                sessionCookie = sessionId.takeIf { it.isNotBlank() }?.let { "sessionid=$it" },
-                description = data?.optString("description").orEmpty(),
-                errorCode = data?.optInt("error_code") ?: 0,
+        val data = post("/v1/login/poll", JSONObject().put("loginId", ticket.loginId)).optJSONObject("data")
+            ?: return@withContext QrPoll(status = "error", sessionToken = null)
+        val state = data.optString("state")
+        QrPoll(
+            status = state,
+            sessionToken = data.optString("sessionToken").takeIf { it.isNotBlank() },
+            description = data.optJSONObject("user")?.optString("nickname").orEmpty(),
+        )
+    }
+
+    /** 汽水账号 id 不是纯数字。资料页要一个正的 Long，这里收成稳定值。 */
+    private fun qishuiUserId(raw: String): Long {
+        raw.toLongOrNull()?.takeIf { it > 0L }?.let { return it }
+        var hash = 1125899906842597L
+        for (ch in raw) hash = 31L * hash + ch.code
+        val positive = hash and Long.MAX_VALUE
+        return if (positive == 0L) 1L else positive
+    }
+
+    private fun tracks(body: JSONObject): List<TrackRow> {
+        val list = body.optJSONObject("data")?.optJSONArray("tracks") ?: return emptyList()
+        val out = ArrayList<TrackRow>()
+        for (i in 0 until list.length()) {
+            val item = list.optJSONObject(i) ?: continue
+            val id = item.optString("id").toLongOrNull() ?: continue
+            val refs = ArrayList<com.kite.zmusic.data.TrackArtist>()
+            val rawRefs = item.optJSONArray("artistRefs")
+            if (rawRefs != null) {
+                for (r in 0 until rawRefs.length()) {
+                    val ref = rawRefs.optJSONObject(r) ?: continue
+                    val artistId = ref.optString("id").toLongOrNull() ?: continue
+                    val artistName = ref.optString("name").trim()
+                    if (artistId > 0L && artistName.isNotBlank()) {
+                        refs.add(com.kite.zmusic.data.TrackArtist(artistId, artistName))
+                    }
+                }
+            }
+            out.add(
+                TrackRow(
+                    id = id,
+                    name = item.optString("name").ifBlank { t("未命名") },
+                    artists = item.optString("artists").ifBlank { t("未知艺术家") },
+                    album = item.optString("album").takeIf { it.isNotBlank() && it != "null" },
+                    durationMs = item.optLong("durationMs", 0L),
+                    coverUrl = item.optString("coverUrl").takeIf { it.startsWith("http") },
+                    sourceId = item.optString("id"),
+                    artistRefs = refs,
+                ),
             )
         }
+        return out
     }
 
-    private fun passportUrl(path: String, extra: Map<String, String> = emptyMap()): String {
-        val query = linkedMapOf(
-            "passport_jssdk_version" to PASSPORT_SDK,
-            "passport_jssdk_type" to "lite",
-            "is_from_ttaccountsdk" to "1",
-            "aid" to AID,
-            "language" to "zh",
-            "device_id" to deviceId,
-            "install_id" to installId,
-            "did" to deviceId,
-            "iid" to installId,
-            "device_platform" to "PC",
-            "version_code" to PASSPORT_VERSION,
-        )
-        query.putAll(extra)
-        val encoded = query.entries.joinToString("&") { (key, value) ->
-            "$key=${URLEncoder.encode(value, Charsets.UTF_8.name())}"
+    private fun get(path: String, auth: Boolean = false): JSONObject = exchange("GET", path, null, auth)
+
+    private fun post(path: String, body: JSONObject, auth: Boolean = false): JSONObject =
+        exchange("POST", path, body, auth)
+
+    private fun exchange(method: String, path: String, body: JSONObject?, auth: Boolean): JSONObject {
+        val root = QishuiApiConfig.baseUrl.trim().trimEnd('/')
+        if (root.isBlank()) error(t("未配置汽水音乐服务器"))
+        val request = Request.Builder()
+            .url(root + path)
+            .header("Accept", "application/json")
+            .header("X-ZMusic-Client", session.clientId)
+        if (auth) {
+            val token = session.cookie?.trim().orEmpty()
+            if (token.isBlank()) error(t("请先登录"))
+            request.header("Authorization", "Bearer $token")
         }
-        return "$PC$path?$encoded"
-    }
-
-    private fun scanLoginUrl(token: String): String {
-        val name = URLEncoder.encode(computerName, Charsets.UTF_8.name()).replace("+", "%20")
-        val encodedToken = URLEncoder.encode(token, Charsets.UTF_8.name())
-        return "https://bff-pc.qishui.com/light/invoke/scan_login?token=$encodedToken&os=Android&computer_name=$name"
-    }
-
-    private fun song(trackId: Long): JSONObject {
-        songCache[trackId]?.let { return it }
-        val body = getLuna("/luna/h5/seo_track?track_id=$trackId&device_platform=web")
-        songCache[trackId] = body
-        return body
-    }
-
-    private fun postLuna(path: String, payload: JSONObject): JSONObject {
-        val request = Request.Builder()
-            .url("$LUNA$path")
-            .header("User-Agent", "Luna/19.1.0 Android")
-            .header("Content-Type", "application/json; charset=utf-8")
-            .post(payload.toString().toRequestBody(JSON))
-            .build()
-        return execute(request)
-    }
-
-    private fun getLuna(url: String): JSONObject {
-        val request = Request.Builder().url("$LUNA$url").header("User-Agent", WEB_UA).get().build()
-        return execute(request)
-    }
-
-    private fun getPc(path: String, cookie: String): JSONObject {
-        val request = Request.Builder()
-            .url("$PC$path?aid=$AID")
-            .header("User-Agent", "LunaPC/3.0.0(290101097)")
-            .header("Cookie", cookie)
-            .get()
-            .build()
-        return execute(request)
-    }
-
-    private fun execute(request: Request): JSONObject {
-        http.newCall(request).execute().use { resp ->
-            val text = resp.body?.string().orEmpty()
-            if (!resp.isSuccessful) error("汽水接口失败 ${resp.code}")
-            return JSONObject(text.ifBlank { "{}" })
+        if (method == "POST") {
+            request.post((body ?: JSONObject()).toString().toRequestBody(JSON))
+        } else {
+            request.get()
+        }
+        http.newCall(request.build()).execute().use { response ->
+            val text = response.body?.string().orEmpty()
+            val json = runCatching { JSONObject(text) }.getOrNull()
+            if (!response.isSuccessful || json?.optBoolean("ok") == false) {
+                val message = json?.optJSONObject("error")?.optString("message").orEmpty()
+                error(message.ifBlank { t("汽水音乐服务器无响应") })
+            }
+            return json ?: error(t("汽水音乐服务器无响应"))
         }
     }
+
+    data class QishuiArtistDetail(
+        val id: Long,
+        val name: String,
+        val coverUrl: String?,
+        val alias: String?,
+        val translation: String?,
+        val intro: String?,
+        val trackCount: Int,
+        val albumCount: Int,
+    )
 
     data class QrTicket(
-        val token: String,
-        val scanUrl: String,
-        val frontier: Boolean,
-        var cookieHeader: String,
+        val loginId: String,
+        val imageBase64: String,
     )
+
     data class QrPoll(
         val status: String,
-        val sessionCookie: String?,
+        val sessionToken: String?,
         val description: String = "",
         val errorCode: Int = 0,
     )
 
     companion object {
-        private const val LUNA = "https://beta-luna.douyin.com"
-        private const val PC = "https://api.qishui.com"
-        private const val AID = "386088"
-        private const val PASSPORT_SDK = "4.2.3"
-        private const val PASSPORT_VERSION = "3.5.1"
-        private const val DEVICE_PREFS = "zmusic_qishui_device"
-        private const val KEY_DID = "did"
-        private const val KEY_IID = "iid"
-
-        private fun randomInstallId(): String =
-            Random.nextLong(1_000_000_000_000_000L, 9_999_999_999_999_999L).toString()
-
-        private fun cookieHeader(headers: List<String>): String =
-            headers.map { it.substringBefore(';').trim() }.filter { it.contains('=') }.joinToString("; ")
-
-        private fun mergeCookies(existing: String, headers: List<String>): String {
-            val map = linkedMapOf<String, String>()
-            fun add(pair: String) {
-                val item = pair.substringBefore(';').trim()
-                val name = item.substringBefore('=').trim()
-                if (name.isNotEmpty() && item.contains('=')) map[name] = item
-            }
-            existing.split(';').forEach { add(it) }
-            headers.forEach { add(it) }
-            return map.values.joinToString("; ")
-        }
-        private const val WEB_UA =
-            "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120 Safari/537.36"
         private val JSON = "application/json; charset=utf-8".toMediaType()
 
         val homeUnavailable = setOf(
@@ -253,6 +327,6 @@ class QishuiCatalog(
             HomeBlock.Mvs,
         )
 
-        val libraryUnavailable = listOf("我喜欢的音乐", "收藏的专辑", "听歌时长", "关注与粉丝")
+        val libraryUnavailable = listOf("收藏的专辑", "听歌时长", "关注与粉丝")
     }
 }

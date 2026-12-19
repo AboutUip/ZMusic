@@ -216,8 +216,7 @@ fun NowPlayingScreen(
             if (liked != null) {
                 trackLiked = liked
             } else {
-                val session = app.sessionRepository.session.value
-                if (session == null || session.isGuest) trackLiked = false
+                if (!likedRepo.canSubmitLike()) trackLiked = false
             }
         }
         paintFromCache()
@@ -231,8 +230,7 @@ fun NowPlayingScreen(
     }
 
     fun toggleTrackLike() {
-        val session = app.sessionRepository.session.value
-        if (session == null || session.isGuest || session.cookie.isBlank()) {
+        if (!likedRepo.canSubmitLike()) {
             context.showIslandNotice(t("请先登录"))
             return
         }
@@ -240,7 +238,7 @@ fun NowPlayingScreen(
         val next = !trackLiked
         trackLiked = next
         likedRepo.applyLocalLike(likedTrack, liked = next)
-        likedRepo.submitLike(likedTrack, next, session.cookie)
+        likedRepo.submitLike(likedTrack, next, likedRepo.likeCredential())
     }
 
     val lyricSeekHoldState = remember { mutableLongStateOf(-1L) }

@@ -89,8 +89,12 @@ class PlaylistTracksCache(
     }
 
     suspend fun openArtistSongs(artistId: Long): List<TrackRow>? {
-        if (platformStore.current != MusicPlatform.KUGOU || artistId <= 0L) return null
-        return withContext(Dispatchers.IO) { openCatalog.artistSongs(MusicPlatform.KUGOU, artistId) }
+        if (artistId <= 0L) return null
+        return when (platformStore.current) {
+            MusicPlatform.KUGOU -> withContext(Dispatchers.IO) { openCatalog.artistSongs(MusicPlatform.KUGOU, artistId) }
+            MusicPlatform.QISHUI -> qishui.artistSongs(artistId)
+            else -> null
+        }
     }
 
     fun attachSubscribeMeta(playlistId: Long, meta: PlaylistSubscribeMeta) {
@@ -220,6 +224,13 @@ class PlaylistTracksCache(
         title: String,
         cookie: String,
     ): Entry = fetchAndStore(playlistId, title, cookie, force = true)
+
+    fun usesNeteaseCookie(): Boolean = platformStore.current == MusicPlatform.NETEASE
+
+    suspend fun editQishuiTracks(playlistId: Long, trackIds: List<Long>, add: Boolean): Boolean {
+        if (platformStore.current != MusicPlatform.QISHUI) return false
+        return qishui.editPlaylist(playlistId, trackIds, add)
+    }
 
     suspend fun removeTrack(playlistId: Long, trackId: Long): Entry? =
         removeTracks(playlistId, listOf(trackId))

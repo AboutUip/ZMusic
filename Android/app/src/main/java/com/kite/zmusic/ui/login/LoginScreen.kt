@@ -86,7 +86,7 @@ fun LoginScreen(
         LoginQrExternal(
             image = qishuiImage,
             hint = qishuiHint,
-            caption = t("请用汽水音乐扫码"),
+            caption = t("请用抖音扫码"),
             onRefresh = { qishuiRefresh += 1 },
         )
     }
@@ -207,23 +207,23 @@ fun LoginScreen(
             qishuiHint = it.message ?: t("二维码请求失败")
             return@LaunchedEffect
         }
-        qishuiImage = PlayerDisplayQr.encodeBitmap(next.scanUrl, 720).asImageBitmap()
-        qishuiHint = t("请用汽水音乐扫码")
+        qishuiImage = decodeQrPng(next.imageBase64)
+        qishuiHint = t("请用抖音扫码")
         val deadline = System.currentTimeMillis() + 120_000
         var waitMs = 3_000L
         while (System.currentTimeMillis() < deadline) {
             delay(waitMs)
             val poll = runCatching { app.qishuiCatalog.pollQr(next) }.getOrNull() ?: continue
-            val cookie = poll.sessionCookie
+            val cookie = poll.sessionToken
             if (!cookie.isNullOrBlank()) {
-                app.qishuiSessionStore.persist(cookie, t("汽水音乐"))
+                app.qishuiSessionStore.persist(cookie, poll.description.ifBlank { t("汽水音乐") })
                 onLoggedIn()
                 return@LaunchedEffect
             }
             val status = poll.status
             when {
                 status.equals("scanned", ignoreCase = true) || status == "2" -> {
-                    qishuiHint = t("已扫码，请在汽水音乐中确认")
+                    qishuiHint = t("已扫码，请在抖音中确认")
                     waitMs = 3_000L
                 }
                 status.contains("expire", ignoreCase = true) ||
@@ -246,15 +246,15 @@ fun LoginScreen(
     }
 }
 
-@Composable
-internal fun rememberQrBitmap(b64: String?): ImageBitmap? {
-    return remember(b64) {
-        if (b64.isNullOrBlank()) return@remember null
-        try {
-            val bytes = Base64.decode(b64, Base64.DEFAULT)
-            BitmapFactory.decodeByteArray(bytes, 0, bytes.size)?.asImageBitmap()
-        } catch (_: Exception) {
-            null
-        }
+internal fun decodeQrPng(b64: String?): ImageBitmap? {
+    if (b64.isNullOrBlank()) return null
+    return try {
+        val bytes = Base64.decode(b64, Base64.DEFAULT)
+        BitmapFactory.decodeByteArray(bytes, 0, bytes.size)?.asImageBitmap()
+    } catch (_: Exception) {
+        null
     }
 }
+
+@Composable
+internal fun rememberQrBitmap(b64: String?): ImageBitmap? = remember(b64) { decodeQrPng(b64) }

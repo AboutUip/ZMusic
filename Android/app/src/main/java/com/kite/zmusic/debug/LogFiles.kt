@@ -5,7 +5,7 @@ import android.os.Build
 import java.io.File
 
 internal class LogFiles(context: Context) {
-    private val root = File(context.applicationContext.filesDir, "debug-logs")
+    internal val root = File(context.applicationContext.filesDir, "debug-logs")
     val recording: File = File(root, "recording.log")
     val last: File = File(root, "last.log")
     val active: File = File(root, "active")
@@ -48,11 +48,15 @@ internal class LogFiles(context: Context) {
         return System.currentTimeMillis() - raw > maxAgeMs
     }
 
-    /** 把未正常结束的记录收成上一次。采集进程还在写时不要动文件。 */
-    fun recoverIfAbandoned() {
-        if (!active.exists() || !recording.exists()) return
-        if (!beatStale()) return
+    /**
+     * 把未正常结束的记录收成上一次。采集进程还在写时不要动文件。
+     * 返回 true 表示这次确实把 recording 收成了 last。
+     */
+    fun recoverIfAbandoned(): Boolean {
+        if (!active.exists() || !recording.exists()) return false
+        if (!beatStale()) return false
         finishRecording()
+        return last.isFile && last.length() > 0L
     }
 
     fun finishRecording() {

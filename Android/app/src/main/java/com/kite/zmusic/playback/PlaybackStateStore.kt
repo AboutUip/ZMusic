@@ -32,6 +32,8 @@ class PlaybackStateStore(
                 .putString(KEY_SOURCE_TITLE, state.sourcePlaylistTitle)
                 .putBoolean(KEY_FM, state.fmActive)
                 .putBoolean(KEY_INTEL, state.intelligenceActive)
+                .putBoolean(KEY_SCENE, state.sceneActive)
+                .putString(KEY_SCENE_ID, state.sceneId)
                 .putBoolean(KEY_PLAY, state.playWhenReady)
                 .apply()
         }.onFailure { Log.w(TAG, "save failed", it) }
@@ -67,6 +69,8 @@ class PlaybackStateStore(
                 sourcePlaylistTitle = prefs.getString(KEY_SOURCE_TITLE, null),
                 fmActive = prefs.getBoolean(KEY_FM, false),
                 intelligenceActive = prefs.getBoolean(KEY_INTEL, false),
+                sceneActive = prefs.getBoolean(KEY_SCENE, false),
+                sceneId = prefs.getString(KEY_SCENE_ID, null)?.takeIf { it.isNotBlank() },
             ).withHydratedPeeks()
         }.onFailure { Log.w(TAG, "load failed", it) }.getOrNull()
     }
@@ -98,6 +102,8 @@ class PlaybackStateStore(
         private const val KEY_SOURCE_TITLE = "source_title"
         private const val KEY_FM = "fm_active"
         private const val KEY_INTEL = "intelligence_active"
+        private const val KEY_SCENE = "scene_active"
+        private const val KEY_SCENE_ID = "scene_id"
         private const val KEY_PLAY = "play_when_ready"
     }
 }

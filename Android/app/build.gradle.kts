@@ -6,6 +6,7 @@ import org.gradle.api.DefaultTask
 import org.gradle.api.file.ConfigurableFileCollection
 import org.gradle.api.file.DirectoryProperty
 import org.gradle.api.file.RegularFileProperty
+import org.gradle.api.provider.Property
 import org.gradle.api.tasks.InputFile
 import org.gradle.api.tasks.InputFiles
 import org.gradle.api.tasks.OutputDirectory
@@ -35,9 +36,17 @@ fun Project.foliaPlayerRequested(): Boolean {
     }
 }
 
+fun androidInstallChannel(buildType: String): String = when (buildType.lowercase()) {
+    "release" -> "Release"
+    "uncompressed" -> "Release-Uncompressed"
+    else -> "Test"
+}
+
+fun androidInstallFileName(versionName: String, buildType: String, ext: String): String =
+    "ZMusic-Android-Version-$versionName-${androidInstallChannel(buildType)}.$ext"
+
 plugins {
     alias(libs.plugins.android.application)
-    alias(libs.plugins.kotlin.android)
     alias(libs.plugins.kotlin.compose)
 }
 
@@ -77,6 +86,8 @@ if (hasReleaseSigning) {
  */
 val ncmApiBaseUrl: String =
     localProperties.getProperty("ncm.api.base.url")?.trim()?.trimEnd('/').orEmpty()
+val qishuiApiBaseUrl: String =
+    localProperties.getProperty("qishui.api.base.url")?.trim()?.trimEnd('/').orEmpty()
 val communityServerHost: String =
     localProperties.getProperty("community.server.host")?.trim().orEmpty()
 val communityServerPort: Int =
@@ -116,13 +127,14 @@ android {
         applicationId = "com.kite.zmusic"
         minSdk = 29
         targetSdk = 36
-        versionCode = 25
-        versionName = "1.5.2"
+        versionCode = 26
+        versionName = "1.5.3"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
         fun escapeBc(s: String): String = s.replace("\\", "\\\\").replace("\"", "\\\"")
         buildConfigField("String", "NCM_API_BASE_URL", "\"${escapeBc(ncmApiBaseUrl)}\"")
+        buildConfigField("String", "QISHUI_API_BASE_URL", "\"${escapeBc(qishuiApiBaseUrl)}\"")
         buildConfigField("String", "COMMUNITY_SERVER_HOST", "\"${escapeBc(communityServerHost)}\"")
         buildConfigField("int", "COMMUNITY_SERVER_PORT", "$communityServerPort")
         buildConfigField("String", "UAPIPRO_BASE_URL", "\"${escapeBc(uapiProBaseUrl)}\"")
@@ -205,13 +217,9 @@ android {
         compose = true
         buildConfig = true
     }
-    sourceSets.getByName("main").assets.srcDir(layout.buildDirectory.dir("generated/pluginProbe"))
-    if (foliaPlayerRequested()) {
-        sourceSets.getByName("main").assets.srcDir(layout.buildDirectory.dir("generated/foliaAssets"))
-    }
-    sourceSets.getByName("test").java.srcDir("src/testShared/java")
-    sourceSets.getByName("test").java.srcDir("src/sharedTest/java")
-    sourceSets.getByName("androidTest").java.srcDir("src/sharedTest/java")
+    sourceSets.getByName("test").kotlin.directories.add("src/testShared/java")
+    sourceSets.getByName("test").kotlin.directories.add("src/sharedTest/java")
+    sourceSets.getByName("androidTest").kotlin.directories.add("src/sharedTest/java")
     testOptions {
         unitTests.isReturnDefaultValues = true
         animationsDisabled = true
@@ -223,6 +231,10 @@ android {
             val compressEntries = !variant.name.equals("uncompressed", ignoreCase = true)
             variant.packaging.jniLibs.useLegacyPackaging.set(compressEntries)
             variant.packaging.dex.useLegacyPackaging.set(compressEntries)
+            val version = android.defaultConfig.versionName ?: "0.0"
+            variant.outputs.forEach { output ->
+                output.outputFileName.set(androidInstallFileName(version, variant.name, "apk"))
+            }
         }
     }
 }
@@ -357,12 +369,43 @@ val buildFoliaPlayer = tasks.register<BuildFoliaPlayerTask>("buildFoliaPlayer") 
     onlyIf { foliaPlayerRequested() }
 }
 
-val stageFoliaAssets = tasks.register<Sync>("stageFoliaAssets") {
+/** AGP 9 不允许把 Provider 目录直接塞进 sourceSet。输出目录由变体 API 指定，里面的相对路径原样进 assets。 */
+abstract class PlaceGeneratedAssets : DefaultTask() {
+    @get:InputFiles
+    @get:SkipWhenEmpty
+    @get:PathSensitive(PathSensitivity.RELATIVE)
+    abstract val sources: ConfigurableFileCollection
+
+    @get:Input
+    abstract val relativeDir: Property<String>
+
+    @get:OutputDirectory
+    abstract val assetRoot: DirectoryProperty
+
+    @TaskAction
+    fun place() {
+        val dest = assetRoot.get().asFile.resolve(relativeDir.get())
+        if (dest.exists()) dest.deleteRecursively()
+        dest.mkdirs()
+        sources.files.forEach { file ->
+            if (file.isDirectory) file.copyRecursively(dest, overwrite = true)
+            else file.copyTo(dest.resolve(file.name), overwrite = true)
+        }
+    }
+}
+
+val placePluginProbe = tasks.register<PlaceGeneratedAssets>("placePluginProbe") {
+    group = "plugin"
+    description = "把 probe.zpp 放到 assets/plugin-engine/。"
+    sources.from(packPluginProbe.flatMap { it.archiveFile })
+    relativeDir.set("plugin-engine")
+}
+
+val placeFoliaAssets = tasks.register<PlaceGeneratedAssets>("placeFoliaAssets") {
     group = "folia"
     description = "把 Folia 播放页构建结果放进 generated assets，路径仍是 assets/folia/。"
-    dependsOn(buildFoliaPlayer)
-    from(foliaSourceDir.dir("dist"))
-    into(layout.buildDirectory.dir("generated/foliaAssets/folia"))
+    sources.from(buildFoliaPlayer.flatMap { it.distDir })
+    relativeDir.set("folia")
     onlyIf { foliaPlayerRequested() }
 }
 
@@ -372,18 +415,28 @@ tasks.register("assembleFoliaDebug") {
     dependsOn("assembleDebug")
 }
 
-tasks.named("preBuild") {
-    dependsOn(packPluginProbe)
-    if (foliaPlayerRequested()) {
-        dependsOn(stageFoliaAssets)
+androidComponents {
+    onVariants { variant ->
+        variant.sources.assets?.addGeneratedSourceDirectory(
+            placePluginProbe,
+            PlaceGeneratedAssets::assetRoot,
+        )
+        if (foliaPlayerRequested()) {
+            variant.sources.assets?.addGeneratedSourceDirectory(
+                placeFoliaAssets,
+                PlaceGeneratedAssets::assetRoot,
+            )
+        }
     }
 }
 
-tasks.matching { it.name.startsWith("merge") && it.name.endsWith("Assets") }.configureEach {
-    dependsOn(packPluginProbe)
-    if (foliaPlayerRequested()) {
-        dependsOn(stageFoliaAssets)
-    }
+configurations.configureEach {
+    resolutionStrategy.force(
+        "androidx.compose.foundation:foundation:1.7.6",
+        "androidx.compose.foundation:foundation-layout:1.7.6",
+        "androidx.compose.foundation:foundation-android:1.7.6",
+        "androidx.compose.foundation:foundation-layout-android:1.7.6",
+    )
 }
 
 dependencies {
@@ -451,24 +504,6 @@ dependencies {
 // ---------------------------------------------------------------------------
 val releaseArtifactsDir = rootProject.file("../artifacts/android")
 val releaseVersionName = android.defaultConfig.versionName ?: "0.0"
-
-fun androidInstallChannel(buildType: String): String = when (buildType.lowercase()) {
-    "release" -> "Release"
-    "uncompressed" -> "Release-Uncompressed"
-    else -> "Test"
-}
-
-fun androidInstallFileName(versionName: String, buildType: String, ext: String): String =
-    "ZMusic-Android-Version-$versionName-${androidInstallChannel(buildType)}.$ext"
-
-android.applicationVariants.configureEach {
-    val version = versionName ?: releaseVersionName
-    val typeName = buildType.name
-    outputs.configureEach {
-        (this as com.android.build.gradle.internal.api.BaseVariantOutputImpl).outputFileName =
-            androidInstallFileName(version, typeName, "apk")
-    }
-}
 
 fun copyBuiltApkToArtifacts(buildType: String) {
     val srcDir = layout.buildDirectory.dir("outputs/apk/$buildType").get().asFile

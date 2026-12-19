@@ -23,6 +23,10 @@ import java.io.File
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
+import com.kite.zmusic.data.platform.MusicPlatform
+import com.kite.zmusic.data.platform.MusicPlatformStore
+import com.kite.zmusic.data.platform.QishuiCatalog
+import com.kite.zmusic.data.platform.QishuiSessionStore
 import com.kite.zmusic.ui.notice.showIslandNotice
 import com.kite.zmusic.i18n.t
 
@@ -38,6 +42,9 @@ class LikedPlaylistRepository(
     private val sessionRepository: SessionRepository,
     private val authClient: NcmAuthClient,
     private val userClient: NcmUserClient,
+    private val platformStore: MusicPlatformStore,
+    private val qishui: QishuiCatalog,
+    private val qishuiSession: QishuiSessionStore,
 ) {
     data class Snapshot(
         val playlistId: Long,
@@ -130,10 +137,28 @@ class LikedPlaylistRepository(
     fun isLiked(trackId: Long): Boolean? {
         if (pendingAdds.containsKey(trackId)) return true
         if (pendingRemoves.contains(trackId)) return false
-        val snap = _snapshot.value
-        if (snap != null && snap.likedIds.contains(trackId)) return true
+        if (!qishuiLikes()) {
+            val snap = _snapshot.value
+            if (snap != null && snap.likedIds.contains(trackId)) return true
+        }
         return _checkedLikes.value[trackId]
     }
+
+    /** 当前平台已登录，可以提交喜欢或取消喜欢。 */
+    fun canSubmitLike(): Boolean {
+        if (qishuiLikes()) return !qishuiSession.cookie.isNullOrBlank()
+        val session = sessionRepository.session.value ?: return false
+        return !session.isGuest && session.cookie.isNotBlank()
+    }
+
+    suspend fun qishuiLikedIds(): List<Long> = qishui.likedIds().toList()
+
+    fun likeCredential(): String {
+        if (qishuiLikes()) return qishuiSession.cookie.orEmpty()
+        return sessionRepository.session.value?.cookie.orEmpty()
+    }
+
+    private fun qishuiLikes(): Boolean = platformStore.current == MusicPlatform.QISHUI
 
     fun recordLikeStatus(track: TrackRow, liked: Boolean) {
         if (track.id <= 0L) return
@@ -158,6 +183,10 @@ class LikedPlaylistRepository(
      * 已有结论或本地待同步的跳过。
      */
     fun prefetchLikeStatuses(tracks: List<TrackRow>) {
+        if (qishuiLikes()) {
+            prefetchQishuiLikes(tracks)
+            return
+        }
         val session = sessionRepository.session.value ?: return
         if (session.isGuest) return
         val cookie = session.cookie
@@ -179,6 +208,20 @@ class LikedPlaylistRepository(
                     recordLikeStatuses(still, likedIds)
                 }.onFailure { Log.w(TAG, "prefetch like status failed", it) }
             }
+        }
+    }
+
+    private fun prefetchQishuiLikes(tracks: List<TrackRow>) {
+        if (qishuiSession.cookie.isNullOrBlank()) return
+        val need = tracks.filter { it.id > 0L && isLiked(it.id) == null }.distinctBy { it.id }
+        if (need.isEmpty()) return
+        val gen = generation.get()
+        scope.launch(Dispatchers.IO) {
+            runCatching {
+                val ids = qishui.likedIds()
+                if (generation.get() != gen || !qishuiLikes()) return@runCatching
+                recordLikeStatuses(need, ids)
+            }.onFailure { Log.w(TAG, "prefetch qishui like status failed", it) }
         }
     }
 
@@ -225,9 +268,10 @@ class LikedPlaylistRepository(
             if ((likeEpoch[track.id] ?: 0) != expectedEpoch) return@withLock true
             repeat(LIKE_ATTEMPTS) { attempt ->
                 if ((likeEpoch[track.id] ?: 0) != expectedEpoch) return@withLock true
-                if (sessionRepository.session.value?.cookie != cookie) return@withLock true
+                if (likeCredential() != cookie) return@withLock true
                 val ok = runCatching {
-                    NcmJson.apiCode(userClient.likeSong(track.id, liked, cookie)) == 200
+                    if (qishuiLikes()) qishui.likeSong(track.id, liked)
+                    else NcmJson.apiCode(userClient.likeSong(track.id, liked, cookie)) == 200
                 }.getOrDefault(false)
                 if (ok) {
                     if ((likeEpoch[track.id] ?: 0) == expectedEpoch) {
@@ -248,6 +292,7 @@ class LikedPlaylistRepository(
     }
 
     fun prefetchOnAppReady() {
+        if (qishuiLikes()) return
         val session = sessionRepository.session.value ?: return
         if (session.isGuest) return
         if (prefetchJob?.isActive == true) return
@@ -279,6 +324,11 @@ class LikedPlaylistRepository(
         mergeCheckedLikes(mapOf(track.id to liked), persist = false)
         statusPersistJob?.cancel()
         scope.launch(Dispatchers.IO) { persistLikeStatusFile() }
+        if (qishuiLikes()) {
+            if (liked) pendingAdds[track.id] = track else pendingAdds.remove(track.id)
+            if (liked) pendingRemoves.remove(track.id) else pendingRemoves.add(track.id)
+            return null
+        }
         val current = _snapshot.value
         if (current == null && !liked) {
             if (scheduleSync) scheduleDeferredSync()
@@ -374,6 +424,7 @@ class LikedPlaylistRepository(
     }
 
     private suspend fun refreshFromNetwork(force: Boolean): Snapshot? {
+        if (qishuiLikes()) return null
         val session = sessionRepository.session.value ?: return _snapshot.value
         if (session.isGuest) return _snapshot.value
         if (!force) {

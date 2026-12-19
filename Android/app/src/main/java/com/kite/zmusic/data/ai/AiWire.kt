@@ -79,7 +79,7 @@ fun buildOpenAiChatBody(
         )
     }
     for (turn in coalesceAiTurns(turns)) {
-        messages.put(openAiMessage(turn))
+        messages.put(openAiMessage(turn, thinking))
     }
     val body = JSONObject()
         .put("model", model)
@@ -88,7 +88,8 @@ fun buildOpenAiChatBody(
     if (tools.isNotEmpty()) body.put("tools", openAiTools(tools))
     if (thinking) {
         body.put("reasoning_effort", effort.wire)
-        body.put("max_completion_tokens", if (probe) 64 else 8192)
+        // 思考和工具调用共用这一额度。留出工具参数的位置，避免想完就没额度去搜歌、放歌。
+        body.put("max_completion_tokens", if (probe) 64 else 16_384)
     } else {
         body.put("max_tokens", if (probe) 16 else 4096)
     }
@@ -201,14 +202,18 @@ fun parseOpenAiSseData(data: String): List<AiStreamPiece> {
     val root = runCatching { JSONObject(payload) }.getOrNull()
         ?: return listOf(AiStreamPiece.Failure("响应无法解析"))
     jsonError(root)?.let { return listOf(AiStreamPiece.Failure(it)) }
-    val delta = root.optJSONArray("choices")?.optJSONObject(0)?.optJSONObject("delta")
-        ?: return emptyList()
-    val pieces = ArrayList<AiStreamPiece>(2)
-    val thinking = jsonLooseText(delta.opt("reasoning"))
-        .ifEmpty { jsonLooseText(delta.opt("reasoning_content")) }
-    val text = jsonLooseText(delta.opt("content"))
-    if (thinking.isNotEmpty()) pieces.add(AiStreamPiece.Thinking(thinking))
-    if (text.isNotEmpty()) pieces.add(AiStreamPiece.Text(text))
+    val choice = root.optJSONArray("choices")?.optJSONObject(0) ?: return emptyList()
+    val delta = choice.optJSONObject("delta")
+    val pieces = ArrayList<AiStreamPiece>(3)
+    if (delta != null) {
+        val thinking = jsonLooseText(delta.opt("reasoning"))
+            .ifEmpty { jsonLooseText(delta.opt("reasoning_content")) }
+        val text = jsonLooseText(delta.opt("content"))
+        if (thinking.isNotEmpty()) pieces.add(AiStreamPiece.Thinking(thinking))
+        if (text.isNotEmpty()) pieces.add(AiStreamPiece.Text(text))
+    }
+    val reason = choice.optString("finish_reason")
+    if (reason.isNotEmpty() && reason != "null") pieces.add(AiStreamPiece.Stop)
     return pieces
 }
 
@@ -270,16 +275,18 @@ class OpenAiToolAssembler {
     private val tools = sortedMapOf<Int, ToolAcc>()
 
     fun accept(root: JSONObject) {
-        val delta = root.optJSONArray("choices")?.optJSONObject(0)?.optJSONObject("delta") ?: return
-        val calls = delta.optJSONArray("tool_calls") ?: return
+        val choice = root.optJSONArray("choices")?.optJSONObject(0) ?: return
+        val holder = choice.optJSONObject("delta") ?: choice.optJSONObject("message") ?: return
+        val calls = holder.optJSONArray("tool_calls") ?: return
         for (index in 0 until calls.length()) {
             val call = calls.optJSONObject(index) ?: continue
-            val at = call.optInt("index", index)
+            val at = if (call.has("index") && !call.isNull("index")) call.optInt("index") else index
             val acc = tools.getOrPut(at) { ToolAcc("", "") }
             call.optString("id").takeIf { it.isNotBlank() }?.let { acc.id = it }
             val function = call.optJSONObject("function") ?: continue
             function.optString("name").takeIf { it.isNotBlank() }?.let { acc.name = it }
-            acc.args.append(function.optString("arguments"))
+            val piece = function.opt("arguments")
+            if (piece != null && piece != JSONObject.NULL) acc.args.append(piece.toString())
         }
     }
 
@@ -302,6 +309,10 @@ private fun anthropicDelta(root: JSONObject, assembler: AnthropicSseAssembler): 
         "thinking_delta" -> {
             val thinking = delta.optString("thinking")
             if (thinking.isEmpty()) emptyList() else listOf(AiStreamPiece.Thinking(thinking))
+        }
+        "signature_delta" -> {
+            val signature = delta.optString("signature")
+            if (signature.isEmpty()) emptyList() else listOf(AiStreamPiece.Signature(signature))
         }
         else -> emptyList()
     }
@@ -383,7 +394,7 @@ private fun anthropicToolCall(block: JSONObject): AiToolCall {
     )
 }
 
-private fun openAiMessage(turn: AiOutgoingTurn): JSONObject {
+private fun openAiMessage(turn: AiOutgoingTurn, thinking: Boolean): JSONObject {
     val result = turn.toolResult
     if (result != null) {
         return JSONObject()
@@ -414,6 +425,11 @@ private fun openAiMessage(turn: AiOutgoingTurn): JSONObject {
             )
         }
         message.put("tool_calls", calls)
+    }
+    if (turn.role == AiChatRole.Assistant && thinking &&
+        (turn.reasoning.isNotEmpty() || turn.toolCalls.isNotEmpty())
+    ) {
+        message.put("reasoning_content", turn.reasoning)
     }
     return message
 }
@@ -451,6 +467,14 @@ private fun anthropicMessage(turn: AiOutgoingTurn): JSONObject {
     }
     if (turn.role == AiChatRole.Assistant && turn.toolCalls.isNotEmpty()) {
         val blocks = JSONArray()
+        if (turn.reasoning.isNotBlank() && turn.reasoningSignature.isNotBlank()) {
+            blocks.put(
+                JSONObject()
+                    .put("type", "thinking")
+                    .put("thinking", turn.reasoning)
+                    .put("signature", turn.reasoningSignature),
+            )
+        }
         if (turn.text.isNotBlank()) {
             blocks.put(JSONObject().put("type", "text").put("text", turn.text))
         }

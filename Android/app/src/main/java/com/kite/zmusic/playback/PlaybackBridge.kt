@@ -258,6 +258,8 @@ class PlaybackBridge(
         sourcePlaylistTitle: String? = null,
         fmSession: Boolean = false,
         intelligenceSession: Boolean = false,
+        sceneSession: Boolean = false,
+        sceneId: String? = null,
     ) {
         musicWillPlay?.invoke()
         runOnCoordinator {
@@ -268,6 +270,8 @@ class PlaybackBridge(
                 sourcePlaylistTitle,
                 fmSession,
                 intelligenceSession,
+                sceneSession,
+                sceneId,
             )
         }
     }
@@ -343,13 +347,14 @@ class PlaybackBridge(
 
     /** 歌单缓存补全后同步扩展当前播放队列（同源 playlistId）。 */
     fun expandQueueFromSourcePlaylist(playlistId: Long, tracks: List<TrackRow>) {
-        if (_ui.value.intelligenceActive) return
+        if (_ui.value.intelligenceActive || _ui.value.sceneActive) return
         runOnCoordinator { it.expandQueueFromSourcePlaylist(playlistId, tracks) }
         // Service 未起时：仅改 Bridge 快照，保证曲谱列表先变完整
         val ui = _ui.value
         if (coordinator == null &&
             ui.hasQueue &&
             !ui.intelligenceActive &&
+            !ui.sceneActive &&
             ui.sourcePlaylistId == playlistId &&
             tracks.size > ui.queue.size
         ) {
@@ -472,7 +477,7 @@ class PlaybackBridge(
     fun cyclePlaybackMode() = runOnCoordinator { it.cyclePlaybackMode() }
 
     fun setPlaybackMode(mode: PlaybackMode): Boolean {
-        if ((_ui.value.fmActive || _ui.value.intelligenceActive) && mode == PlaybackMode.SHUFFLE) {
+        if (_ui.value.radioActive && mode == PlaybackMode.SHUFFLE) {
             return false
         }
         runOnCoordinator { it.setPlaybackMode(mode) }

@@ -139,7 +139,8 @@ class AiChatClient(
         val openAiTools = OpenAiToolAssembler()
         var sawSse = false
         var failure: String? = null
-        while (!source.exhausted()) {
+        var stop = false
+        while (!source.exhausted() && !stop) {
             coroutineContext.ensureActive()
             val line = source.readUtf8Line() ?: break
             if (line.startsWith("data:")) sawSse = true
@@ -158,12 +159,13 @@ class AiChatClient(
                 when (piece) {
                     is AiStreamPiece.Failure -> {
                         failure = piece.message
-                        break
+                        stop = true
                     }
+                    AiStreamPiece.Done, AiStreamPiece.Stop -> stop = true
                     else -> onEvent(piece)
                 }
+                if (stop) break
             }
-            if (failure != null) break
         }
         if (failure != null) {
             return AiRemote.Err(redactAiSecret(failure, profile.apiKey).take(160))

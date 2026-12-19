@@ -137,6 +137,8 @@ import com.kite.zmusic.ui.player.lyricMotionLabel
 import com.kite.zmusic.ui.player.lyricMotionListSubtitle
 import com.kite.zmusic.ui.server.CommunityServerViewModel
 import com.kite.zmusic.ui.server.CommunityServerViewModelFactory
+import com.kite.zmusic.ui.server.QishuiServerViewModel
+import com.kite.zmusic.ui.server.QishuiServerViewModelFactory
 import com.kite.zmusic.ui.server.ServerConfigViewModel
 import com.kite.zmusic.ui.server.ServerConfigViewModelFactory
 import kotlinx.coroutines.delay
@@ -178,6 +180,13 @@ fun SettingsScreen(
         key = "settings-community-server",
         factory = CommunityServerViewModelFactory(communityStore),
     )
+    val qishuiStore = remember {
+        (context.applicationContext as ZMusicApplication).qishuiServerStore
+    }
+    val qishuiVm: QishuiServerViewModel = viewModel(
+        key = "settings-qishui-server",
+        factory = QishuiServerViewModelFactory(qishuiStore),
+    )
     val uapiProStore = remember {
         (context.applicationContext as ZMusicApplication).uapiProStore
     }
@@ -189,6 +198,11 @@ fun SettingsScreen(
     }
     val aiModels by aiModelStore.models.collectAsStateWithLifecycle()
     val aiVisible = remember { MutableTransitionState(false) }
+    val aiCompanionStore = remember {
+        (context.applicationContext as ZMusicApplication).aiCompanionStore
+    }
+    val aiCompanion by aiCompanionStore.enabled.collectAsStateWithLifecycle()
+    val aiCompanionVisible = remember { MutableTransitionState(false) }
     val betterNcmMarketStore = remember {
         (context.applicationContext as ZMusicApplication).betterNcmMarketStore
     }
@@ -198,6 +212,9 @@ fun SettingsScreen(
     var communityLabel by remember {
         mutableStateOf(maskEndpoint(communityStore.current()))
     }
+    var qishuiLabel by remember {
+        mutableStateOf(qishuiEndpointLabel(qishuiStore.current()))
+    }
     var uapiProSubtitle by remember {
         mutableStateOf(uapiProRowSubtitle(uapiProStore.current()))
     }
@@ -206,7 +223,9 @@ fun SettingsScreen(
     }
     var editServer by remember { mutableStateOf(false) }
     var editCommunity by remember { mutableStateOf(false) }
+    var editQishui by remember { mutableStateOf(false) }
     var confirmLogout by remember { mutableStateOf(false) }
+    var aiCompanionNotice by remember { mutableStateOf(false) }
     var pendingPlatform by remember { mutableStateOf<MusicPlatform?>(null) }
     val platformStore = remember {
         (context.applicationContext as ZMusicApplication).musicPlatformStore
@@ -350,6 +369,7 @@ fun SettingsScreen(
             "uapipro" -> uapiProVisible.targetState = true
             "betterncm" -> betterNcmVisible.targetState = true
             "ai-models" -> aiVisible.targetState = true
+            "ai-companion" -> aiCompanionVisible.targetState = true
             "quality" -> qualityVisible.targetState = true
             "persistent" -> persistentPlaybackVisible.targetState = true
             "word-lyric" -> wordLyricVisible.targetState = true
@@ -511,6 +531,20 @@ fun SettingsScreen(
                     )
                     add(
                         SettingsIndexItem(
+                            key = "qishui-server",
+                            title = t("汽水音乐服务器"),
+                            subtitle = qishuiLabel,
+                            icon = ZIcons.Server,
+                            tint = Color(0xFF3DB8A0),
+                            keywords = t("汽水 抖音 接口"),
+                            onClick = {
+                                qishuiVm.reloadFromStore()
+                                editQishui = true
+                            },
+                        ),
+                    )
+                    add(
+                        SettingsIndexItem(
                             key = "community-server",
                             title = t("社区服务器"),
                             subtitle = communityLabel,
@@ -563,6 +597,17 @@ fun SettingsScreen(
                             tint = Color(0xFF3B6FD8),
                             keywords = t("对话 模型"),
                             onClick = { aiVisible.targetState = true },
+                        ),
+                    )
+                    add(
+                        SettingsIndexItem(
+                            key = "ai-companion",
+                            title = t("AI 陪伴"),
+                            subtitle = aiCompanionIndexSubtitle(aiCompanion, aiModels),
+                            icon = ZIcons.Favorite,
+                            tint = Color(0xFFD4537E),
+                            keywords = t("陪伴 模型 密钥"),
+                            onClick = { aiCompanionVisible.targetState = true },
                         ),
                     )
                 }
@@ -1015,6 +1060,32 @@ fun SettingsScreen(
             client = aiChatClient,
             contentBottomInset = contentBottomInset,
         )
+        SettingsDrillHost(
+            visibleState = aiCompanionVisible,
+            pageKey = "ai-companion",
+            landscape = landscape,
+            title = t("AI 陪伴"),
+            onBack = { aiCompanionVisible.targetState = false },
+        ) {
+            AiCompanionSettingsPage(
+                models = aiModels,
+                enabled = aiCompanion,
+                client = aiChatClient,
+                onEnabledChange = { next ->
+                    if (next == aiCompanion) return@AiCompanionSettingsPage
+                    aiCompanionStore.setEnabled(next)
+                    if (next) {
+                        aiCompanionNotice = true
+                    } else {
+                        context.showIslandNotice(t("已关闭 AI 陪伴"))
+                    }
+                },
+                onRevoke = { aiCompanionStore.setEnabled(false) },
+                onNotice = { context.showIslandNotice(it) },
+                contentBottomInset = contentBottomInset,
+                modifier = Modifier.fillMaxSize(),
+            )
+        }
         SettingsDrillHost(
             visibleState = uapiProVisible,
             pageKey = "uapipro",
@@ -1777,6 +1848,72 @@ fun SettingsScreen(
         )
         }
     }
+    if (editQishui) {
+        PluginSurfaceSlot(id = "dialog/settings.qishui-server") {
+        GlassAlertDialog(
+            title = t("汽水音乐服务器"),
+            message = t("汽水登录、歌单和播放都走这里，与网易云音乐服务器分开。测试通过后才会保存。"),
+            confirmLabel = t("保存"),
+            confirmEnabled = !qishuiVm.busy,
+            onConfirm = {
+                qishuiVm.saveAndConnect {
+                    qishuiLabel = qishuiEndpointLabel(qishuiStore.current())
+                    editQishui = false
+                    context.showIslandNotice(t("服务器已更新"))
+                }
+            },
+            onDismiss = { if (!qishuiVm.busy) editQishui = false },
+            extraContent = {
+                GlassPromptField(
+                    value = qishuiVm.host,
+                    onValueChange = qishuiVm::onHostChange,
+                    placeholder = t("URL / 域名 / IP"),
+                    maxLength = 2048,
+                    keyboardOptions = KeyboardOptions(
+                        keyboardType = KeyboardType.Uri,
+                        imeAction = ImeAction.Next,
+                    ),
+                )
+                Spacer(Modifier.height(8.dp))
+                GlassPromptField(
+                    value = qishuiVm.portText,
+                    onValueChange = qishuiVm::onPortChange,
+                    placeholder = t("端口"),
+                    maxLength = 5,
+                    keyboardOptions = KeyboardOptions(
+                        keyboardType = KeyboardType.Number,
+                        imeAction = ImeAction.Done,
+                    ),
+                )
+                qishuiVm.bannerError?.let { err ->
+                    Spacer(Modifier.height(8.dp))
+                    Text(
+                        text = err,
+                        style = TextStyle(
+                            color = MainPalette.Accent,
+                            fontSize = 13.sp,
+                            lineHeight = 18.sp,
+                            textAlign = TextAlign.Center,
+                        ),
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
+                qishuiVm.statusHint?.let { hint ->
+                    Spacer(Modifier.height(8.dp))
+                    Text(
+                        text = hint,
+                        style = TextStyle(
+                            color = MainPalette.Secondary,
+                            fontSize = 13.sp,
+                            textAlign = TextAlign.Center,
+                        ),
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
+            },
+        )
+        }
+    }
     if (editCommunity) {
         PluginSurfaceSlot(id = "dialog/settings.community-server") {
         GlassAlertDialog(
@@ -1856,6 +1993,18 @@ fun SettingsScreen(
                 MusicPlatformStore.restart(context)
             },
             onDismiss = { pendingPlatform = null },
+        )
+        }
+    }
+    if (aiCompanionNotice) {
+        PluginSurfaceSlot(id = "dialog/settings.ai-companion") {
+        GlassAlertDialog(
+            title = t("AI 陪伴已开启"),
+            message = t("开启后会占用一起听。需要一起听时，请关闭 AI 陪伴。"),
+            confirmLabel = t("知道了"),
+            cancelLabel = null,
+            onConfirm = { aiCompanionNotice = false },
+            onDismiss = { aiCompanionNotice = false },
         )
         }
     }
@@ -2687,6 +2836,9 @@ private fun SettingsRow(
 
 private fun maskEndpoint(endpoint: ServerConfigRepository.Endpoint): String =
     ServerConfigRepository.maskEndpoint(endpoint)
+
+private fun qishuiEndpointLabel(endpoint: ServerConfigRepository.Endpoint): String =
+    if (endpoint.host.isBlank()) t("未配置") else maskEndpoint(endpoint)
 
 private fun betterNcmRowSubtitle(baseUrl: String): String {
     val host = runCatching { Uri.parse(baseUrl).host }.getOrNull()?.trim().orEmpty()

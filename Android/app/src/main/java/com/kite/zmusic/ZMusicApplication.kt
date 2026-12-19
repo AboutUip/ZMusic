@@ -52,6 +52,8 @@ class ZMusicApplication : Application() {
     lateinit var container: AppContainer
         private set
 
+    val containerReady: Boolean get() = ::container.isInitialized
+
     val ncmUserClient: NcmUserClient get() = container.ncmUserClient
     val ncmAuthClient get() = container.ncmAuthClient
     val sessionRepository: SessionRepository get() = container.sessionRepository
@@ -59,11 +61,15 @@ class ZMusicApplication : Application() {
     val qishuiCatalog get() = container.qishuiCatalog
     val openMusicCatalog get() = container.openMusicCatalog
     val qishuiSessionStore get() = container.qishuiSessionStore
+    val qishuiServerStore get() = container.qishuiServerStore
     val customPlaySourceStore get() = container.customPlaySourceStore
     val customPlaySourceClient get() = container.customPlaySourceClient
     val communityServerStore get() = container.communityServerStore
     val uapiProStore get() = container.uapiProStore
     val aiModelStore get() = container.aiModelStore
+    val aiCompanionStore get() = container.aiCompanionStore
+    val aiCompanionPersona get() = container.aiCompanionPersona
+    val aiCompanion get() = container.aiCompanion
     val aiChatClient get() = container.aiChatClient
     val aiChatMemory get() = container.aiChatMemory
     val aiMcpRegistry get() = container.aiMcpRegistry
@@ -146,6 +152,11 @@ class ZMusicApplication : Application() {
     private fun installCrashLog() {
         val previous = Thread.getDefaultUncaughtExceptionHandler()
         Thread.setDefaultUncaughtExceptionHandler { thread, error ->
+            try {
+                com.kite.zmusic.debug.CrashWatchGate.onJavaCrash(this)
+            } catch (nested: Throwable) {
+                Log.e("ZMusic", "crash mark", nested)
+            }
             Log.e("ZMusic", "FATAL ${thread.name}", error)
             previous?.uncaughtException(thread, error)
         }
@@ -161,8 +172,11 @@ class ZMusicApplication : Application() {
         super.onCreate()
         if (isLogCollectProcess()) return
         installCrashLog()
-        LogCollectController.recover(this)
+        com.kite.zmusic.debug.CrashWatchGate.bootSafely(this)
         container = AppContainer(this)
+        if (LogCollectController.recording.value) {
+            islandNoticeCenter.setSticky(com.kite.zmusic.i18n.t("日志记录中"))
+        }
         I18n.install(this, languageStore.current())
         I18n.applyToApp(languageStore.current())
         container.networkMode.start()
@@ -216,6 +230,7 @@ class ZMusicApplication : Application() {
             }
         }
         container.listenTogether.start()
+        container.aiCompanion.attach(appScope)
         registerActivityLifecycleCallbacks(PluginForegroundCallbacks())
         appScope.launch {
             container.networkMode.state

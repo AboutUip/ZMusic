@@ -8,6 +8,10 @@
 # 运行期用户仍可在 App「服务器配置」覆盖；此处是编译期默认，给正式用户包用。
 ncm.api.base.url=http://127.0.0.1:3000
 
+# —— 汽水车机服务基址，无末尾斜杠。仓库留空，克隆后自己填。 ——
+# 运行期可在设置「汽水音乐服务器」覆盖。
+qishui.api.base.url=
+
 # —— 社区服务器（明文 HTTP 主机与端口）——
 community.server.host=127.0.0.1
 community.server.port=80

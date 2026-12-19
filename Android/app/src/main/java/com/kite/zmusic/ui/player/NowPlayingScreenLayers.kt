@@ -805,7 +805,7 @@ internal fun NowPlayingScreenLayers(
                 onPick = { target ->
                     closePortraitShare()
                     if (target == NcmShareTarget.CopyLink) {
-                        when (NcmShare.send(context, track, target)) {
+                        when (NcmShare.send(context, track, target, app.musicPlatformStore.current == com.kite.zmusic.data.platform.MusicPlatform.QISHUI)) {
                             NcmShareResult.Copied -> context.showIslandNotice(t("已复制链接"))
                             NcmShareResult.NoLink -> context.showIslandNotice(t("当前歌曲无法分享"))
                             else -> context.showIslandNotice(t("复制失败"))

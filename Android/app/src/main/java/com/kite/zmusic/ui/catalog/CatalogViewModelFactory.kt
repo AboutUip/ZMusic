@@ -10,6 +10,7 @@ import com.kite.zmusic.data.CatalogRepository
 import com.kite.zmusic.data.PlaylistCollectionRepository
 import com.kite.zmusic.data.PlaylistTracksCache
 import com.kite.zmusic.data.SessionRepository
+import com.kite.zmusic.data.platform.MusicPlatformStore
 import com.kite.zmusic.ui.main.MainOverlay
 import com.kite.zmusic.ui.notice.IslandNoticeCenter
 
@@ -24,6 +25,7 @@ class CatalogViewModelFactory(
     private val albumCollection: AlbumCollectionRepository,
     private val islandNotices: IslandNoticeCenter,
     private val catalog: CatalogRepository,
+    private val platformStore: MusicPlatformStore,
 ) : ViewModelProvider.Factory {
     @Suppress("UNCHECKED_CAST")
     override fun <T : ViewModel> create(modelClass: Class<T>): T {
@@ -38,6 +40,7 @@ class CatalogViewModelFactory(
                 albumCollection,
                 islandNotices,
                 catalog,
+                platformStore,
             )
             is MainOverlay.Playlist, is MainOverlay.ArtistSongs -> PlaylistDetailViewModel(
                 sessionRepository,
@@ -49,6 +52,7 @@ class CatalogViewModelFactory(
                 albumCollection,
                 islandNotices,
                 catalog,
+                platformStore,
             )
             is MainOverlay.Album -> AlbumDetailViewModel(
                 sessionRepository,
@@ -60,6 +64,7 @@ class CatalogViewModelFactory(
                 albumCollection,
                 islandNotices,
                 catalog,
+                platformStore,
             )
             MainOverlay.Charts -> ChartsCatalogViewModel(
                 sessionRepository,
@@ -71,6 +76,7 @@ class CatalogViewModelFactory(
                 albumCollection,
                 islandNotices,
                 catalog,
+                platformStore,
             )
             else -> CatalogViewModel(
                 sessionRepository,
@@ -82,6 +88,7 @@ class CatalogViewModelFactory(
                 albumCollection,
                 islandNotices,
                 catalog,
+                platformStore,
             )
         }
         if (!modelClass.isAssignableFrom(vm.javaClass)) {

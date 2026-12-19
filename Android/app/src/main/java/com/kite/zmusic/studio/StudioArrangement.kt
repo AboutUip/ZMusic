@@ -60,6 +60,37 @@ class StudioArrangement(
         return (ms / frameStepMs).toInt()
     }
 
+    /**
+     * 能量最高的一段，给陪伴用来认高潮。没有明显起伏时返回 null。
+     * 返回值是音频时间轴上的起止毫秒。
+     */
+    fun climaxWindow(spanMs: Int = 15_000): Pair<Int, Int>? {
+        if (mix.isEmpty() || frameStepMs <= 0f || durationMs <= 0) return null
+        val span = spanMs.coerceIn(8_000, 30_000)
+        val frames = (span / frameStepMs).toInt().coerceAtLeast(1)
+        if (mix.size <= frames) {
+            val peak = mix.maxOrNull() ?: return null
+            if (peak <= 1e-4f) return null
+            return 0 to durationMs
+        }
+        var sum = 0.0
+        var bestSum = Double.NEGATIVE_INFINITY
+        var best = 0
+        for (index in mix.indices) {
+            sum += mix[index]
+            if (index >= frames) sum -= mix[index - frames]
+            if (index >= frames - 1 && sum > bestSum) {
+                bestSum = sum
+                best = index - frames + 1
+            }
+        }
+        if (bestSum <= 1e-3) return null
+        val start = (best * frameStepMs).toInt().coerceIn(0, durationMs)
+        val end = (start + span).coerceAtMost(durationMs)
+        if (end <= start) return null
+        return start to end
+    }
+
     /** 粗算这份表还占着多少字节，用来在缓存撑大时丢掉最旧的。 */
     fun retainedBytes(): Int {
         var bytes = 96

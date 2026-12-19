@@ -42,6 +42,7 @@ import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -118,6 +119,7 @@ import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.LineHeightStyle
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.lerp
 import androidx.compose.ui.unit.sp
@@ -538,6 +540,7 @@ internal fun PortraitListenChatSheet(
                         ChatRow(
                             msg = msg,
                             self = msg.id < 0L || listenChatUidEquals(msg.uid, ui.selfUid),
+                            pendingSend = msg.id < 0L && !ui.companionLocal,
                             read = receipt.complete,
                             readCount = receipt.count,
                             readTotal = receipt.total,
@@ -647,6 +650,7 @@ internal fun PortraitListenChatSheet(
 internal fun ChatRow(
     msg: ListenChatMsg,
     self: Boolean,
+    pendingSend: Boolean = false,
     read: Boolean,
     readCount: Int = 0,
     readTotal: Int = 0,
@@ -702,7 +706,7 @@ internal fun ChatRow(
                 }
                 if (self && showRead) {
                     Spacer(Modifier.width(3.dp))
-                    TelegramReadMark(sending = msg.id < 0L, read = read)
+                    TelegramReadMark(sending = pendingSend, read = read)
                     if (readTotal > 1) {
                         Spacer(Modifier.width(2.dp))
                         Text(
@@ -776,6 +780,7 @@ internal fun ChatRow(
                                 )
                                 Spacer(Modifier.height(6.dp))
                             }
+                            val graphic = msg.svg
                             if (pack != null) {
                                 ChatPackFace(
                                     pack = pack,
@@ -784,12 +789,41 @@ internal fun ChatRow(
                                         !spunPacks.contains(listenChatPackClaim(msg, body)),
                                     onSpinStart = { onPackSpun(listenChatPackClaim(msg, body)) },
                                 )
-                            } else {
-                                Text(
-                                    text = body,
-                                    color = MainPalette.Ink,
-                                    fontSize = 14.sp,
+                            } else if (!self && !graphic.isNullOrBlank()) {
+                                AndroidView(
+                                    modifier = Modifier
+                                        .width(220.dp)
+                                        .aspectRatio(com.kite.zmusic.data.ai.companionSvgAspect(graphic)),
+                                    factory = { context ->
+                                        android.webkit.WebView(context).apply {
+                                            setBackgroundColor(android.graphics.Color.TRANSPARENT)
+                                            settings.javaScriptEnabled = false
+                                            settings.allowFileAccess = false
+                                            settings.allowContentAccess = false
+                                            isVerticalScrollBarEnabled = false
+                                            isHorizontalScrollBarEnabled = false
+                                            loadDataWithBaseURL(
+                                                "https://zmusic.local/",
+                                                com.kite.zmusic.data.ai.companionSvgPage(graphic),
+                                                "text/html",
+                                                "utf-8",
+                                                null,
+                                            )
+                                        }
+                                    },
+                                    onRelease = { it.destroy() },
                                 )
+                            }
+                            if (body.isNotBlank()) {
+                                if (self) {
+                                    Text(
+                                        text = body,
+                                        color = MainPalette.Ink,
+                                        fontSize = 14.sp,
+                                    )
+                                } else {
+                                    com.kite.zmusic.ui.ai.AiMarkdown(body)
+                                }
                             }
                         }
                     }
@@ -1221,11 +1255,10 @@ private fun ChatAvatar(
         contentAlignment = Alignment.Center,
     ) {
         if (msg.avatarUrl.isNotBlank()) {
-            UrlImage(
+            ListenAvatarImage(
                 url = msg.avatarUrl,
-                contentDescription = msg.nickname,
+                name = msg.nickname,
                 modifier = Modifier.fillMaxSize(),
-                contentScale = ContentScale.Crop,
             )
         } else {
             Text(

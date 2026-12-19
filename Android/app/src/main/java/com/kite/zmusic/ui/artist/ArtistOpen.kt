@@ -24,8 +24,10 @@ internal suspend fun resolveTrackArtists(
     track: TrackRow,
     cookie: String,
     songs: SongRepository,
+    allowNeteaseLookup: Boolean = true,
 ): List<TrackArtist> {
     val local = track.namedArtists().filter { it.id > 0L }
     if (local.isNotEmpty()) return local
+    if (!allowNeteaseLookup) return emptyList()
     return songs.resolveTrackArtists(track, cookie)
 }

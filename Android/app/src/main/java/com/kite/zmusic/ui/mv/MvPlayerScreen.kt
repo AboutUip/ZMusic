@@ -889,7 +889,7 @@ private fun MvLandBottom(
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
+@kotlin.OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun LandArtistCapsules(
     artists: List<MvArtist>,

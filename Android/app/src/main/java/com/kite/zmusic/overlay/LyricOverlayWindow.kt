@@ -17,6 +17,9 @@ import android.view.Gravity
 import android.view.MotionEvent
 import android.view.ViewConfiguration
 import android.view.WindowManager
+import androidx.activity.OnBackPressedDispatcher
+import androidx.activity.OnBackPressedDispatcherOwner
+import androidx.activity.setViewTreeOnBackPressedDispatcherOwner
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -94,6 +97,7 @@ internal class LyricOverlayWindow(
             setViewTreeLifecycleOwner(host)
             setViewTreeViewModelStoreOwner(host)
             setViewTreeSavedStateRegistryOwner(host)
+            setViewTreeOnBackPressedDispatcherOwner(host)
             setOnTouchListener { _, event ->
                 onOverlayTouch(event)
             }
@@ -545,8 +549,13 @@ private fun overlayDisplay(app: Application, windowManager: WindowManager): Disp
     return runCatching { windowManager.defaultDisplay }.getOrNull()
 }
 
-private class OverlayComposeHost : LifecycleOwner, ViewModelStoreOwner, SavedStateRegistryOwner {
+private class OverlayComposeHost :
+    LifecycleOwner,
+    ViewModelStoreOwner,
+    SavedStateRegistryOwner,
+    OnBackPressedDispatcherOwner {
     private val lifecycleRegistry = LifecycleRegistry(this)
+    override val onBackPressedDispatcher = OnBackPressedDispatcher()
     private val store = ViewModelStore()
     private val savedStateController = SavedStateRegistryController.create(this)
 

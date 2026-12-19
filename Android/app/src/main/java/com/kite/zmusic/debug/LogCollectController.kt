@@ -18,34 +18,48 @@ import java.io.File
 internal object LogCollectController {
     private val _recording = MutableStateFlow(false)
     val recording: StateFlow<Boolean> = _recording.asStateFlow()
-    private var armedAt = 0L
 
     fun recover(context: Context) {
         LogFiles(context).recoverIfAbandoned()
     }
 
-    fun start(context: Context) {
-        if (_recording.value) return
+    fun start(context: Context) = start(context, asUser = true, announce = true)
+
+    fun start(context: Context, asUser: Boolean, announce: Boolean) {
         val app = context.applicationContext
-        val files = LogFiles(app)
-        files.markActive(Process.myPid())
-        armedAt = System.currentTimeMillis()
+        val logs = LogFiles(app)
+        val marks = CrashFiles(logs.root)
+        if (asUser) CrashWatch.userStart(marks) else marks.setRecord(RecordOwner.MODULE)
+        if (_recording.value) return
+        logs.markActive(Process.myPid())
         Log.i(TAG, "log collect started pid=${Process.myPid()}")
         app.startService(
             Intent(app, LogCollectService::class.java).putExtra(LogCollectService.EXTRA_PID, Process.myPid()),
         )
         _recording.value = true
-        (app as? ZMusicApplication)?.islandNoticeCenter?.setSticky(t("日志记录中"))
+        if (announce) sticky(app, on = true)
     }
 
     fun stop(context: Context) {
-        if (!_recording.value) return
         val app = context.applicationContext
+        CrashWatch.userStop(CrashFiles(LogFiles(app).root))
+        if (!_recording.value) return
         Log.i(TAG, "log collect stopping")
         LogFiles(app).requestStop()
         app.startService(Intent(app, LogCollectService::class.java).setAction(LogCollectService.ACTION_STOP))
         _recording.value = false
-        (app as? ZMusicApplication)?.islandNoticeCenter?.clearSticky()
+        sticky(app, on = false)
+    }
+
+    /** 发送或释放之后停掉采集。标记已经由状态机清掉，这里不再当作用户停止。 */
+    fun cease(context: Context) {
+        val app = context.applicationContext
+        if (_recording.value) {
+            LogFiles(app).requestStop()
+            app.startService(Intent(app, LogCollectService::class.java).setAction(LogCollectService.ACTION_STOP))
+        }
+        _recording.value = false
+        sticky(app, on = false)
     }
 
     fun awaitSettled(context: Context, timeoutMs: Long = 2_000L): File? {
@@ -60,12 +74,9 @@ internal object LogCollectController {
         return files.last.takeIf { it.isFile && it.length() > 0L }
     }
 
-    fun lastFile(context: Context): File? {
-        val file = LogFiles(context).last
-        if (!file.isFile || file.length() <= 0L) return null
-        if (_recording.value && file.lastModified() < armedAt) return null
-        return file
-    }
+    fun lastFile(context: Context): File? = settledFile(context)
+
+    fun settledFile(context: Context): File? = CrashWatch.settled(CrashFiles(LogFiles(context).root))
 
     fun readTail(file: File, maxBytes: Int = 1_500_000): List<String> {
         val length = file.length()
@@ -102,6 +113,11 @@ internal object LogCollectController {
 
     fun shareUri(context: Context, file: File): Uri =
         FileProvider.getUriForFile(context, BuildConfig.APPLICATION_ID + ".fileprovider", file)
+
+    private fun sticky(app: Context, on: Boolean) {
+        val center = (app as? ZMusicApplication)?.takeIf { it.containerReady }?.islandNoticeCenter ?: return
+        if (on) center.setSticky(t("日志记录中")) else center.clearSticky()
+    }
 
     private const val TAG = "ZMusicLog"
 }

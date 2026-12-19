@@ -50,6 +50,8 @@ class PlaybackViewModel(
         sourcePlaylistTitle: String? = null,
         fmSession: Boolean = false,
         intelligenceSession: Boolean = false,
+        sceneSession: Boolean = false,
+        sceneId: String? = null,
     ) {
         bridge.playQueue(
             tracks,
@@ -58,6 +60,8 @@ class PlaybackViewModel(
             sourcePlaylistTitle,
             fmSession,
             intelligenceSession,
+            sceneSession,
+            sceneId,
         )
     }
 

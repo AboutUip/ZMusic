@@ -42,6 +42,9 @@ fun MainSectionContent(
     sessionRepository: SessionRepository,
     modifier: Modifier = Modifier,
     onPlayTracks: (List<TrackRow>, Int, Long?, String?) -> Unit = { _, _, _, _ -> },
+    onPlayScene: (List<TrackRow>, String, String) -> Unit = { tracks, _, title ->
+        onPlayTracks(tracks, 0, null, title)
+    },
     onOpenOverlay: (MainOverlay) -> Unit = {},
     onStartFm: () -> Unit = {},
     onStartIntelligence: () -> Unit = {},
@@ -74,6 +77,7 @@ fun MainSectionContent(
                 contentBottomInset = contentBottomInset,
                 onOpenOverlay = onOpenOverlay,
                 onPlayTracks = onPlayTracks,
+                onPlayScene = onPlayScene,
                 onPlaySong = onPlaySong,
                 onHint = onHint,
                 // 竖屏舞台要铺到状态栏后面，横屏仍把内容让开状态栏。

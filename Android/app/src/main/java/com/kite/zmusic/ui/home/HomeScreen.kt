@@ -36,6 +36,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -78,6 +79,7 @@ import com.kite.zmusic.plugin.PluginSurfaces
 import com.kite.zmusic.plugin.PluginUiTarget
 import com.kite.zmusic.ui.plugin.PluginRowSlots
 import com.kite.zmusic.ui.plugin.PluginSurfaceSlot
+import kotlinx.coroutines.launch
 import com.kite.zmusic.ui.plugin.withPluginHomeFeed
 import com.kite.zmusic.ui.plugin.pluginSurface
 import kotlinx.coroutines.delay
@@ -89,6 +91,9 @@ fun HomeScreen(
     contentBottomInset: Dp,
     onOpenOverlay: (MainOverlay) -> Unit,
     onPlayTracks: (List<TrackRow>, Int, Long?, String?) -> Unit,
+    onPlayScene: (List<TrackRow>, String, String) -> Unit = { tracks, _, title ->
+        onPlayTracks(tracks, 0, null, title)
+    },
     onPlaySong: (Long) -> Unit,
     onHint: (String) -> Unit,
     modifier: Modifier = Modifier,
@@ -109,6 +114,30 @@ fun HomeScreen(
         else -> 3
     }
     val communityQr = rememberCommunityLoginOpener(onPlaySong = onPlaySong)
+    val scope = rememberCoroutineScope()
+    val sceneOpenJob = remember { arrayOfNulls<kotlinx.coroutines.Job>(1) }
+    val openRecommend: (RecommendPlaylistCard) -> Unit = { card ->
+        val scene = card.sceneId
+        if (scene.isNullOrBlank()) {
+            onOpenOverlay(MainOverlay.Playlist(card.id, card.name, card.coverUrl))
+        } else {
+            sceneOpenJob[0]?.cancel()
+            sceneOpenJob[0] = scope.launch {
+                val tracks = try {
+                    app.qishuiCatalog.sceneTracks(scene)
+                } catch (e: kotlinx.coroutines.CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    onHint(e.message ?: t("暂时无法打开"))
+                    return@launch
+                }
+                if (tracks.isEmpty()) onHint(t("暂时没有内容，点这里重试"))
+                else onPlayScene(tracks, scene, card.name)
+            }
+        }
+    }
+    val playlistSectionTitle =
+        if (ui.playlists.any { !it.sceneId.isNullOrBlank() }) t("场景") else t("推荐歌单")
     val refreshBridge = LocalHomeRefreshBridge.current
     SideEffect {
         refreshBridge?.refreshing = source.refreshing
@@ -153,6 +182,8 @@ fun HomeScreen(
             onRefresh = { vm.refresh() },
             onOpenOverlay = onOpenOverlay,
             onPlayTracks = onPlayTracks,
+            playlistSectionTitle = playlistSectionTitle,
+            onOpenRecommend = openRecommend,
             onBanner = onBanner,
             onScanCommunity = communityQr.openScanner,
             modifier = Modifier.fillMaxSize(),
@@ -319,12 +350,12 @@ fun HomeScreen(
                             modifier = Modifier.fillMaxWidth(),
                         ) {
                             Column(Modifier.fillMaxWidth()) {
-                                SectionTitle(t("推荐歌单"))
+                                SectionTitle(playlistSectionTitle)
                                 Spacer(Modifier.height(12.dp))
                                 HomePlaylistRows(
                                     playlists = ui.playlists,
                                     columns = playlistCols,
-                                    onOpen = { onOpenOverlay(MainOverlay.Playlist(it.id, it.name, it.coverUrl)) },
+                                    onOpen = openRecommend,
                                 )
                             }
                         }
@@ -1009,6 +1040,8 @@ private fun HomeLandscapeBody(
     onRefresh: () -> Unit,
     onOpenOverlay: (MainOverlay) -> Unit,
     onPlayTracks: (List<TrackRow>, Int, Long?, String?) -> Unit,
+    playlistSectionTitle: String,
+    onOpenRecommend: (RecommendPlaylistCard) -> Unit,
     onBanner: (HomeBanner) -> Unit,
     onScanCommunity: () -> Unit,
     modifier: Modifier = Modifier,
@@ -1137,12 +1170,12 @@ private fun HomeLandscapeBody(
                         modifier = Modifier.fillMaxWidth(),
                     ) {
                         Column(Modifier.fillMaxWidth()) {
-                            SectionTitle(t("推荐歌单"))
+                            SectionTitle(playlistSectionTitle)
                             Spacer(Modifier.height(14.dp))
                             HomePlaylistRows(
                                 playlists = ui.playlists,
                                 columns = 5,
-                                onOpen = { onOpenOverlay(MainOverlay.Playlist(it.id, it.name, it.coverUrl)) },
+                                onOpen = onOpenRecommend,
                             )
                         }
                     }

@@ -4,6 +4,7 @@ import android.content.res.Configuration
 import android.view.ViewGroup
 import android.webkit.WebView
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.LocalOnBackPressedDispatcherOwner
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Box
@@ -40,6 +41,20 @@ fun PluginRowSlots(
     }
 }
 
+/**
+ * 没有返回键宿主时返回 null，调用方不得安装 [BackHandler]。
+ * 有宿主时，只有拦截为 consume 才真正吃掉返回。
+ */
+internal fun pluginSurfaceBackHandlerEnabled(
+    hasDispatcherOwner: Boolean,
+    surfaceEnabled: Boolean,
+    intercept: String?,
+): Boolean? {
+    if (!hasDispatcherOwner) return null
+    val eat = !surfaceEnabled || intercept == "consume"
+    return eat && intercept == "consume"
+}
+
 /** 这块表面当前被插件注入的值。没有注入时是 null。 */
 val LocalPluginSurfaceInject = compositionLocalOf<Any?> { null }
 
@@ -61,8 +76,16 @@ fun PluginSurfaceSlot(
     if (!resolved.visible) return
     val eat = !resolved.enabled || resolved.intercept == "consume"
     val watch = resolved.intercept == "observe" || resolved.intercept == "consume"
-    BackHandler(enabled = eat && resolved.intercept == "consume") {
-        PluginHostRuntime.noteSurfaceEvent(id, "back")
+    // 悬浮窗没有 Activity。BackHandler 在缺少宿主时会直接抛，打开歌词浮窗即闪退。
+    val backEnabled = pluginSurfaceBackHandlerEnabled(
+        hasDispatcherOwner = LocalOnBackPressedDispatcherOwner.current != null,
+        surfaceEnabled = resolved.enabled,
+        intercept = resolved.intercept,
+    )
+    if (backEnabled != null) {
+        BackHandler(enabled = backEnabled) {
+            PluginHostRuntime.noteSurfaceEvent(id, "back")
+        }
     }
     val parentInject = LocalPluginSurfaceInject.current
     CompositionLocalProvider(LocalPluginSurfaceInject provides (resolved.inject ?: parentInject)) {

@@ -40,6 +40,8 @@ data class ListenChatMsg(
     val peers: List<String>? = null,
     /** 列表身份。乐观消息被服务端确认后保持不变，避免整行拆掉重画。 */
     val rowKey: Long = id,
+    /** 陪伴画在气泡里的 svg。社区消息没有。 */
+    val svg: String? = null,
 )
 
 data class ListenChatPage(
@@ -107,6 +109,8 @@ data class ListenTogetherUi(
     val incomingInvite: ListenInvite? = null,
     val rejectedInvite: ListenInvite? = null,
     val outgoingPending: Boolean = false,
+    /** 本机陪伴房间：界面按在房间里画，不轮询、不发社区。 */
+    val companionLocal: Boolean = false,
 ) {
     val inRoom: Boolean get() = room != null && !room.closed
     val hosting: Boolean get() = inRoom && room?.hostUid == selfUid

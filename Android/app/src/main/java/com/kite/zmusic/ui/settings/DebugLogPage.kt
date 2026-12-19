@@ -58,7 +58,7 @@ internal fun DebugLogPage(
     val context = LocalContext.current
     val recording by LogCollectController.recording.collectAsStateWithLifecycle()
     val scope = rememberCoroutineScope()
-    var last by remember { mutableStateOf(LogCollectController.lastFile(context)) }
+    var last by remember { mutableStateOf(LogCollectController.settledFile(context)) }
     if (viewing && last != null) {
         PluginSurfaceSlot(id = "route/debug-log", modifier = modifier.fillMaxSize()) {
         LogViewer(
@@ -95,7 +95,10 @@ internal fun DebugLogPage(
                 if (recording) {
                     scope.launch {
                         LogCollectController.stop(context)
-                        last = withContext(Dispatchers.IO) { LogCollectController.awaitSettled(context) }
+                        last = withContext(Dispatchers.IO) {
+                            LogCollectController.awaitSettled(context)
+                            LogCollectController.settledFile(context)
+                        }
                     }
                 } else {
                     LogCollectController.start(context)
@@ -106,14 +109,14 @@ internal fun DebugLogPage(
         ActionRow(
             title = t("查看上一次日志"),
             subtitle = if (last == null) t("还没有记录") else t("只读"),
-            enabled = !recording && last != null,
+            enabled = last != null,
             onClick = { onViewingChange(true) },
         )
         Spacer(Modifier.height(12.dp))
         ActionRow(
             title = t("下载"),
             subtitle = t("保存到下载目录"),
-            enabled = !recording && last != null,
+            enabled = last != null,
             onClick = {
                 val file = last ?: return@ActionRow
                 val ok = LogCollectController.saveToDownloads(context, file)
@@ -121,11 +124,25 @@ internal fun DebugLogPage(
             },
         )
         Spacer(Modifier.height(12.dp))
+        ActionRow(
+            title = t("提交到社区"),
+            subtitle = t("把已收尾的日志交给社区"),
+            enabled = last != null,
+            onClick = {
+                scope.launch {
+                    val ok = withContext(Dispatchers.IO) {
+                        com.kite.zmusic.debug.CrashWatchGate.submitSettled(context.applicationContext)
+                    }
+                    context.showIslandNotice(if (ok) t("已提交") else t("提交失败，日志还在这里"))
+                }
+            },
+        )
+        Spacer(Modifier.height(12.dp))
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             ActionRow(
                 title = t("微信"),
                 subtitle = t("分享日志"),
-                enabled = !recording && last != null,
+                enabled = last != null,
                 modifier = Modifier.weight(1f),
                 onClick = {
                     val file = last ?: return@ActionRow
@@ -137,7 +154,7 @@ internal fun DebugLogPage(
             ActionRow(
                 title = t("QQ"),
                 subtitle = t("分享日志"),
-                enabled = !recording && last != null,
+                enabled = last != null,
                 modifier = Modifier.weight(1f),
                 onClick = {
                     val file = last ?: return@ActionRow

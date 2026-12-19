@@ -82,6 +82,7 @@ internal fun CatalogCollectionPage(
             app.albumCollectionRepository,
             app.islandNoticeCenter,
             app.catalogRepository,
+            app.musicPlatformStore,
         ),
     )
     when (overlay) {

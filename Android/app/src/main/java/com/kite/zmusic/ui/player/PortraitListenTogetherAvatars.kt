@@ -12,6 +12,7 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -70,6 +71,9 @@ import com.kite.zmusic.listen.ncmUserId
 import com.kite.zmusic.ui.common.UrlImage
 import com.kite.zmusic.ui.notice.showIslandNotice
 import kotlinx.coroutines.delay
+import androidx.compose.ui.res.painterResource
+import com.kite.zmusic.R
+import com.kite.zmusic.data.ai.AI_COMPANION_AVATAR
 import com.kite.zmusic.i18n.t
 
 private val ClusterRing = Color(0x66F2EDE6)
@@ -400,12 +404,11 @@ private fun MemberDot(
             .border(if (host) 2.4.dp else 1.8.dp, ring, CircleShape)
             .background(ClusterFill),
     ) {
-        if (member.avatarUrl.isNotBlank()) {
-            UrlImage(
+        if (member.avatarUrl.isNotBlank() || member.avatarUrl == AI_COMPANION_AVATAR) {
+            ListenAvatarImage(
                 url = member.avatarUrl,
-                contentDescription = member.nickname,
+                name = member.nickname,
                 modifier = Modifier.fillMaxSize(),
-                contentScale = ContentScale.Crop,
             )
         } else {
             Text(
@@ -459,6 +462,34 @@ private fun OverflowDot(
             text = "+${extra.coerceAtMost(9)}",
             color = LyricCurrent,
             fontSize = 13.2.sp,
+            fontWeight = FontWeight.SemiBold,
+        )
+    }
+}
+
+@Composable
+internal fun ListenAvatarImage(
+    url: String,
+    name: String,
+    modifier: Modifier = Modifier,
+) {
+    when {
+        url == AI_COMPANION_AVATAR -> Image(
+            painter = painterResource(R.drawable.ic_logo_vinyl_z),
+            contentDescription = name,
+            modifier = modifier,
+            contentScale = ContentScale.Crop,
+        )
+        url.isNotBlank() -> UrlImage(
+            url = url,
+            contentDescription = name,
+            modifier = modifier,
+            contentScale = ContentScale.Crop,
+        )
+        else -> Text(
+            text = name.trim().take(1).ifBlank { "?" },
+            color = LyricCurrent,
+            fontSize = 15.6.sp,
             fontWeight = FontWeight.SemiBold,
         )
     }

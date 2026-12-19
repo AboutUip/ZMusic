@@ -167,6 +167,7 @@ internal object PluginSurfaceCatalog {
         "dialog/library.uncollect",
         "dialog/settings.folia-beats",
         "dialog/settings.folia-node",
+        "dialog/settings.ai-companion",
     )
 
     val settings: Set<String> = buildSet {
@@ -178,7 +179,7 @@ internal object PluginSurfaceCatalog {
         ).forEach { add("settings/group/$it") }
         listOf(
             "platform", "music-server", "community-server", "uapipro", "betterncm",
-            "ai-models", "quality", "persistent", "word-lyric", "long-lyric",
+            "ai-models", "ai-companion", "quality", "persistent", "word-lyric", "long-lyric",
             "lyric-motion", "quick-skip", "folia", "download-accel", "realtime-cache",
             "language", "appearance", "font-scale", "glass", "wallpaper",
             "permissions", "privacy", "predictive-back", "splash", "landscape",

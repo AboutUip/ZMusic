@@ -50,6 +50,9 @@ data class PlaybackUiState(
     val fmActive: Boolean = false,
     /** 心动模式：以歌单+种子曲拉智能列表，顺序连播并补歌，不灌回原歌单。 */
     val intelligenceActive: Boolean = false,
+    /** 汽水场景电台：顺序连播、禁止随机，并向后实时补歌。 */
+    val sceneActive: Boolean = false,
+    val sceneId: String? = null,
     /** 手势/预览用：与真实 skipNext/Prev 目标一致（随机模式：下一首预选随机，上一首为播放历史） */
     val peekNextTrack: TrackRow? = null,
     val peekPrevTrack: TrackRow? = null,
@@ -62,7 +65,7 @@ data class PlaybackUiState(
         get() = queue.getOrNull(index)
 
     val radioActive: Boolean
-        get() = fmActive || intelligenceActive
+        get() = fmActive || intelligenceActive || sceneActive
 
     fun lyricClockMs(): Long = LyricPlaybackAlign.lyricClockMs(
         positionMs = positionMs,

@@ -545,6 +545,7 @@ private fun SideToggle(landscape: Boolean, onChange: (Boolean) -> Unit) {
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun SceneChips(
     selected: ChromeWallpaperSurface?,

@@ -77,6 +77,9 @@ class CommentsRepository(
         before: Long?,
         includeHotFirst: Boolean,
     ): SongCommentPage {
+        if (platformStore.current != MusicPlatform.NETEASE) {
+            return SongCommentPage(comments = emptyList(), total = 0, hasMore = false, cursor = null)
+        }
         val json = userClient.commentMusic(
             songId = songId,
             cookie = cookie,

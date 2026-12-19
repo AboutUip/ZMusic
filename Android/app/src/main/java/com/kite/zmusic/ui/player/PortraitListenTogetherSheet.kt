@@ -265,6 +265,10 @@ internal fun PortraitListenTogetherSheet(
                             enabled = !ui.busy && !sharing,
                         ) {
                             val snap = ui.room ?: return@ListenPrimaryButton
+                            if (ui.companionLocal) {
+                                context.showIslandNotice(t("AI 陪伴占用了一起听。需要一起听时，请关闭 AI 陪伴。"))
+                                return@ListenPrimaryButton
+                            }
                             sharing = true
                             scope.launch {
                                 context.showIslandNotice(t("正在生成邀请卡"))
@@ -388,11 +392,10 @@ private fun ListenMemberRow(member: ListenMember) {
                 .background(MainPalette.Hint.copy(alpha = 0.35f)),
         ) {
             if (member.avatarUrl.isNotBlank()) {
-                UrlImage(
+                ListenAvatarImage(
                     url = member.avatarUrl,
-                    contentDescription = null,
+                    name = member.nickname,
                     modifier = Modifier.fillMaxSize(),
-                    contentScale = ContentScale.Crop,
                 )
             }
         }

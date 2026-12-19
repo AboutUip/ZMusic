@@ -17,6 +17,8 @@ data class RecommendPlaylistCard(
     val name: String,
     val coverUrl: String?,
     val playCount: Long,
+    /** 汽水首页场景电台。有值时点开播放这一路推荐，而不是打开歌单。 */
+    val sceneId: String? = null,
 )
 
 data class RecommendMvCard(

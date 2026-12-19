@@ -20,6 +20,8 @@ import com.kite.zmusic.data.PlaylistTracksCache
 import com.kite.zmusic.data.SessionRepository
 import com.kite.zmusic.data.TrackRow
 import com.kite.zmusic.data.isDefaultPlaylistCover
+import com.kite.zmusic.data.platform.MusicPlatform
+import com.kite.zmusic.data.platform.MusicPlatformStore
 import com.kite.zmusic.ui.notice.IslandNoticeCenter
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -84,6 +86,7 @@ open class CatalogViewModel(
     private val albumCollection: AlbumCollectionRepository,
     private val islandNotices: IslandNoticeCenter,
     private val catalog: CatalogRepository,
+    private val platformStore: MusicPlatformStore,
 ) : ViewModel() {
 
     private val _list = MutableStateFlow(CatalogListState())
@@ -108,6 +111,7 @@ open class CatalogViewModel(
         }
         viewModelScope.launch {
             likedPlaylistRepository.snapshot.collect { snap ->
+                if (!neteaseLikedCatalog()) return@collect
                 if (snap == null || snap.tracks.isEmpty()) return@collect
                 val viewingHeart = _list.value.isHeartPlaylist ||
                     (openPlaylistId > 0L && snap.playlistId == openPlaylistId)
@@ -172,6 +176,10 @@ open class CatalogViewModel(
     }
 
     fun loadFm() {
+        if (!neteaseLikedCatalog()) {
+            _list.update { CatalogListState(title = t("私人漫游"), error = t("未支持")) }
+            return
+        }
         closePlaylist()
         loadJob?.cancel()
         loadJob = viewModelScope.launch {
@@ -223,11 +231,13 @@ open class CatalogViewModel(
             } else {
                 applySeedSubscribe(id, seedOwned, seedHeart, seedSubscribed)
             }
-            val likedPeek = likedPlaylistRepository.peek()
-            val isHeart = seedHeart ||
-                _list.value.isHeartPlaylist ||
-                (likedPeek != null && likedPeek.playlistId > 0L && likedPeek.playlistId == id) ||
-                playlistCollection.find(id)?.isHeartPlaylist == true
+            val likedPeek = if (neteaseLikedCatalog()) likedPlaylistRepository.peek() else null
+            val isHeart = neteaseLikedCatalog() && (
+                seedHeart ||
+                    _list.value.isHeartPlaylist ||
+                    (likedPeek != null && likedPeek.playlistId > 0L && likedPeek.playlistId == id) ||
+                    playlistCollection.find(id)?.isHeartPlaylist == true
+                )
             if (isHeart) {
                 val liked = likedPlaylistRepository.peek()
                 if (liked != null && liked.tracks.isNotEmpty() &&
@@ -316,7 +326,7 @@ open class CatalogViewModel(
                     }
                 }
             }
-            val cookie = cookieOrNull() ?: return@launch
+            val cookie = playlistCookieOrNull() ?: return@launch
             try {
                 val keepCount = _list.value.tracks.size
                 var entry = if (force) {
@@ -369,7 +379,7 @@ open class CatalogViewModel(
         if (state.complete || state.loading || state.refreshing) return
         if (moreJob?.isActive == true) return
         moreJob = viewModelScope.launch {
-            val liked = likedPlaylistRepository.peek()
+            val liked = if (neteaseLikedCatalog()) likedPlaylistRepository.peek() else null
             if (liked != null && liked.playlistId == id) {
                 if (liked.tracks.size > state.tracks.size) {
                     applyLikedSnapshot(liked, state.title)
@@ -385,7 +395,7 @@ open class CatalogViewModel(
                 applyPlaylistEntry(cached, state.title, state.coverUrl)
                 if (cached.complete) return@launch
             }
-            val cookie = cookieOrNull() ?: return@launch
+            val cookie = playlistCookieOrNull() ?: return@launch
             val title = state.title
             runCatching {
                 playlistTracksCache.ensureLoadedThrough(
@@ -403,7 +413,12 @@ open class CatalogViewModel(
         val id = state.playlistId
         if (id <= 0L) return
         viewModelScope.launch {
-            val cookie = cookieOrNull() ?: return@launch
+            val cookie = when {
+                state.isHeartPlaylist && !neteaseLikedCatalog() ->
+                    likedPlaylistRepository.likeCredential().ifBlank { null }
+                !neteaseLikedCatalog() -> ""
+                else -> cookieOrNull()
+            } ?: return@launch
             try {
                 if (state.isHeartPlaylist) {
                     likedPlaylistRepository.applyLocalLike(track, liked = false)
@@ -417,6 +432,23 @@ open class CatalogViewModel(
                 }
                 if (!state.isOwnedPlaylist) {
                     islandNotices.show(t("只能从自己创建的歌单移除歌曲"), track.coverUrl)
+                    return@launch
+                }
+                if (!neteaseLikedCatalog()) {
+                    if (platformStore.current != MusicPlatform.QISHUI ||
+                        !playlistTracksCache.editQishuiTracks(id, listOf(track.id), add = false)
+                    ) {
+                        islandNotices.show(t("未支持"), track.coverUrl)
+                        return@launch
+                    }
+                    playlistTracksCache.removeTrack(id, track.id)
+                    _list.update {
+                        if (it.playlistId != id) it else it.copy(
+                            tracks = it.tracks.filterNot { row -> row.id == track.id },
+                            expectedCount = (it.expectedCount - 1).coerceAtLeast(0),
+                        )
+                    }
+                    islandNotices.show(t("已从歌单移除"), track.coverUrl)
                     return@launch
                 }
                 val ack = catalog.deletePlaylistTracks(id, listOf(track.id), cookie)
@@ -449,7 +481,12 @@ open class CatalogViewModel(
             return
         }
         viewModelScope.launch {
-            val cookie = cookieOrNull()
+            val cookie = when {
+                state.isHeartPlaylist && !neteaseLikedCatalog() ->
+                    likedPlaylistRepository.likeCredential().ifBlank { null }
+                !neteaseLikedCatalog() -> ""
+                else -> cookieOrNull()
+            }
             if (cookie == null) {
                 onFinished(false)
                 return@launch
@@ -483,6 +520,25 @@ open class CatalogViewModel(
                     return@launch
                 }
                 val ids = unique.map { it.id }
+                if (!neteaseLikedCatalog()) {
+                    if (platformStore.current != MusicPlatform.QISHUI ||
+                        !playlistTracksCache.editQishuiTracks(id, ids, add = false)
+                    ) {
+                        islandNotices.show(t("未支持"), cover)
+                        onFinished(false)
+                        return@launch
+                    }
+                    playlistTracksCache.removeTracks(id, ids)
+                    _list.update {
+                        if (it.playlistId != id) it else it.copy(
+                            tracks = it.tracks.filterNot { row -> row.id in ids.toHashSet() },
+                            expectedCount = (it.expectedCount - ids.size).coerceAtLeast(0),
+                        )
+                    }
+                    islandNotices.show(t("已从歌单移除"), cover)
+                    onFinished(true)
+                    return@launch
+                }
                 for (chunk in ids.chunked(50)) {
                     val ack = catalog.deletePlaylistTracks(id, chunk, cookie)
                     if (!ack.ok) {
@@ -543,6 +599,10 @@ open class CatalogViewModel(
     private fun applySubscribeChange(state: CatalogListState, next: Boolean) {
         val id = state.playlistId
         viewModelScope.launch {
+            if (!neteaseLikedCatalog()) {
+                islandNotices.show(t("未支持"), state.coverUrl)
+                return@launch
+            }
             val cookie = cookieOrNull() ?: return@launch
             subscribeMetaJob?.cancel()
             pinnedSubscribe = SubscribePin(album = false, id = id, on = next)
@@ -672,6 +732,10 @@ open class CatalogViewModel(
     )
 
     fun loadAlbum(id: Long, title: String, force: Boolean = false) {
+        if (platformStore.current == MusicPlatform.QISHUI) {
+            _list.update { CatalogListState(title = title, error = t("未支持")) }
+            return
+        }
         closePlaylist()
         loadJob?.cancel()
         loadJob = viewModelScope.launch {
@@ -866,9 +930,12 @@ open class CatalogViewModel(
                         tracks = openSongs,
                         loading = false,
                         refreshing = false,
+                        complete = true,
+                        expectedCount = openSongs.size,
                         error = if (openSongs.isEmpty()) t("没有歌曲") else null,
                     )
                 }
+                if (openSongs.isNotEmpty()) likedPlaylistRepository.prefetchLikeStatuses(openSongs)
                 return@launch
             }
             val cookie = sessionRepository.session.value?.cookie.orEmpty()
@@ -931,6 +998,10 @@ open class CatalogViewModel(
         if (state.complete || state.loading || state.refreshing) return
         if (moreJob?.isActive == true) return
         moreJob = viewModelScope.launch {
+            if (platformStore.current != MusicPlatform.NETEASE) {
+                _list.update { it.copy(complete = true) }
+                return@launch
+            }
             val cookie = sessionRepository.session.value?.cookie.orEmpty()
             try {
                 val (page, songsErr) = catalog.artistSongs(
@@ -968,6 +1039,10 @@ open class CatalogViewModel(
     }
 
     fun loadCharts() {
+        if (!neteaseLikedCatalog()) {
+            _charts.update { ChartsUiState(error = t("未支持")) }
+            return
+        }
         closePlaylist()
         viewModelScope.launch {
             _charts.update { it.copy(loading = true, error = null) }
@@ -1036,7 +1111,7 @@ open class CatalogViewModel(
         val id = openPlaylistId
         if (id <= 0L) return
         val cur = _list.value
-        if (cur.isHeartPlaylist) {
+        if (cur.isHeartPlaylist && neteaseLikedCatalog()) {
             val snap = likedPlaylistRepository.peek() ?: return
             if (snap.tracks.isEmpty()) return
             if (snap.playlistId != id && snap.playlistId != 0L) return
@@ -1182,8 +1257,8 @@ open class CatalogViewModel(
         seedHeart: Boolean,
         seedSubscribed: Boolean?,
     ): CatalogListState {
-        val liked = likedPlaylistRepository.peek()
-        if (seedHeart || (liked != null && liked.playlistId == id)) {
+        val liked = if (neteaseLikedCatalog()) likedPlaylistRepository.peek() else null
+        if (neteaseLikedCatalog() && (seedHeart || (liked != null && liked.playlistId == id))) {
             return CatalogListState(
                 title = title,
                 coverUrl = coverUrl ?: liked?.coverUrl,
@@ -1238,8 +1313,8 @@ open class CatalogViewModel(
         seedHeart: Boolean,
         seedSubscribed: Boolean?,
     ) {
-        val liked = likedPlaylistRepository.peek()
-        if (seedHeart || (liked != null && liked.playlistId == id)) {
+        val liked = if (neteaseLikedCatalog()) likedPlaylistRepository.peek() else null
+        if (neteaseLikedCatalog() && (seedHeart || (liked != null && liked.playlistId == id))) {
             _list.update {
                 it.copy(
                     playlistId = id,
@@ -1358,6 +1433,10 @@ open class CatalogViewModel(
         if (_list.value.isHeartPlaylist) return
         subscribeMetaJob?.cancel()
         subscribeMetaJob = viewModelScope.launch {
+            if (!neteaseLikedCatalog()) {
+                playlistCollection.find(playlistId)?.let { applyKnownPlaylistFlags(it) }
+                return@launch
+            }
             val liked = likedPlaylistRepository.peek()
             if (liked != null && liked.playlistId == playlistId) {
                 _list.update {
@@ -1461,6 +1540,16 @@ open class CatalogViewModel(
             )
         }
         likedPlaylistRepository.prefetchLikeStatuses(tracks)
+    }
+
+    /** 网易云「我喜欢的音乐」走独立喜欢列表。其它平台按歌单 id 拉曲目。 */
+    private fun neteaseLikedCatalog(): Boolean =
+        platformStore.current == MusicPlatform.NETEASE
+
+    /** 汽水等平台的歌单不走网易云 cookie。 */
+    private fun playlistCookieOrNull(): String? {
+        if (!neteaseLikedCatalog()) return ""
+        return cookieOrNull()
     }
 
     private fun cookieOrNull(): String? {

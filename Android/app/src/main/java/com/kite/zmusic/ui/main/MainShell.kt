@@ -681,7 +681,14 @@ fun MainShell(
         val intelCtx = pendingIntelligenceFromContext
         pendingIntelligenceFromContext = false
         if (pending != null) {
-            playback.playQueue(pending.tracks, pending.startIndex, pending.playlistId, pending.playlistTitle)
+            playback.playQueue(
+                pending.tracks,
+                pending.startIndex,
+                pending.playlistId,
+                pending.playlistTitle,
+                sceneSession = !pending.sceneId.isNullOrBlank(),
+                sceneId = pending.sceneId,
+            )
             openFullPlayer()
             if (!granted) {
                 context.showIslandNotice(t("未开启通知时，系统可能在息屏后限制后台播放"))
@@ -710,6 +717,7 @@ fun MainShell(
         idx: Int,
         plId: Long?,
         plTitle: String?,
+        sceneId: String? = null,
     ) {
         if (Build.VERSION.SDK_INT >= 33) {
             val granted = ContextCompat.checkSelfPermission(
@@ -717,13 +725,28 @@ fun MainShell(
                 Manifest.permission.POST_NOTIFICATIONS,
             ) == PackageManager.PERMISSION_GRANTED
             if (!granted) {
-                pendingPlay = PendingPlayRequest(list, idx, plId, plTitle)
+                pendingPlay = PendingPlayRequest(list, idx, plId, plTitle, sceneId)
                 notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
                 return
             }
         }
-        playback.playQueue(list, idx, plId, plTitle)
+        playback.playQueue(
+            list,
+            idx,
+            plId,
+            plTitle,
+            sceneSession = !sceneId.isNullOrBlank(),
+            sceneId = sceneId,
+        )
         openFullPlayer()
+    }
+
+    fun playSceneWithNotificationPermission(
+        list: List<TrackRow>,
+        sceneId: String,
+        title: String,
+    ) {
+        playTracksWithNotificationPermission(list, 0, null, title, sceneId)
     }
 
     fun playInsertAfterCurrentWithNotificationPermission(track: TrackRow) {
@@ -1156,6 +1179,9 @@ fun MainShell(
             sessionRepository = sessionRepository,
             onPlayTracks = { list, idx, plId, plTitle ->
                 playTracksWithNotificationPermission(list, idx, plId, plTitle)
+            },
+            onPlayScene = { list, sceneId, title ->
+                playSceneWithNotificationPermission(list, sceneId, title)
             },
             onOpenOverlay = { pushOverlay(it) },
             onStartFm = { startFmWithPermission() },
@@ -1794,6 +1820,7 @@ private data class PendingPlayRequest(
     val startIndex: Int,
     val playlistId: Long?,
     val playlistTitle: String?,
+    val sceneId: String? = null,
 )
 
 private data class MiniMusicChrome(
@@ -2005,7 +2032,12 @@ private fun openPlayerArtist(
     }
     scope.launch {
         val cookie = app.sessionRepository.session.value?.cookie.orEmpty()
-        val found = resolveTrackArtists(current, cookie, app.songRepository)
+        val found = resolveTrackArtists(
+            current,
+            cookie,
+            app.songRepository,
+            allowNeteaseLookup = app.musicPlatformStore.current == com.kite.zmusic.data.platform.MusicPlatform.NETEASE,
+        )
         val match = found.firstOrNull { it.name.equals(preferred.name, ignoreCase = true) }
             ?: found.singleOrNull()
         if (match == null || match.id <= 0L) {
@@ -2101,15 +2133,14 @@ private fun FullPlayerSlot(
             },
             onToggleLike = {
                 val track = playback.ui.value.currentTrack ?: return@FoliaLandscapePlayer
-                val session = app.sessionRepository.session.value
-                if (session == null || session.isGuest || session.cookie.isBlank()) {
+                val repo = app.likedPlaylistRepository
+                if (!repo.canSubmitLike()) {
                     app.islandNoticeCenter.show(t("请先登录"), track.coverUrl)
                     return@FoliaLandscapePlayer
                 }
-                val repo = app.likedPlaylistRepository
                 val next = !(repo.isLiked(track.id) ?: false)
                 repo.applyLocalLike(track, liked = next)
-                repo.submitLike(track, next, session.cookie)
+                repo.submitLike(track, next, repo.likeCredential())
             },
             onSeek = playback::seekTo,
             onPlayIndex = playback::playIndex,
@@ -2144,7 +2175,12 @@ private fun FullPlayerSlot(
             val track = st.currentTrack ?: return@NowPlayingScreen
             scope.launch {
                 val cookie = app.sessionRepository.session.value?.cookie.orEmpty()
-                val found = resolveTrackArtists(track, cookie, app.songRepository)
+                val found = resolveTrackArtists(
+                    track,
+                    cookie,
+                    app.songRepository,
+                    allowNeteaseLookup = app.musicPlatformStore.current == com.kite.zmusic.data.platform.MusicPlatform.NETEASE,
+                )
                 val a = found.firstOrNull()
                 if (a == null) {
                     app.islandNoticeCenter.show(t("暂时无法打开这位歌手"), track.coverUrl)

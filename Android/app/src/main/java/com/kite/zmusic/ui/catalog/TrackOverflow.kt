@@ -241,7 +241,12 @@ internal fun TrackOverflowMenu(
                             GlassSheetAction(t("查看歌手")) {
                                 scope.launch {
                                     val cookie = app.sessionRepository.session.value?.cookie.orEmpty()
-                                    val found = resolveTrackArtists(current, cookie, app.songRepository)
+                                    val found = resolveTrackArtists(
+                                        current,
+                                        cookie,
+                                        app.songRepository,
+                                        allowNeteaseLookup = app.musicPlatformStore.current == com.kite.zmusic.data.platform.MusicPlatform.NETEASE,
+                                    )
                                     when {
                                         found.isEmpty() -> {
                                             context.showIslandNotice(t("暂时无法打开这位歌手"), current.coverUrl)
@@ -299,7 +304,7 @@ internal fun shareTrackLikePlayer(
     target: NcmShareTarget,
 ) {
     if (target == NcmShareTarget.CopyLink) {
-        when (NcmShare.send(context, track, target)) {
+        when (NcmShare.send(context, track, target, app.musicPlatformStore.current == com.kite.zmusic.data.platform.MusicPlatform.QISHUI)) {
             NcmShareResult.Copied -> context.showIslandNotice(t("已复制链接"))
             NcmShareResult.NoLink -> context.showIslandNotice(t("当前歌曲无法分享"))
             else -> context.showIslandNotice(t("复制失败"))

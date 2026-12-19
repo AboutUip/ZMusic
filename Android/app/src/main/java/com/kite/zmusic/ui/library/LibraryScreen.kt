@@ -1765,7 +1765,7 @@ private fun LibraryPlaylistBody(
     val albumCanMore = albumCount > previewLimit || (albumsHasMore && albums.size >= previewLimit)
     val hideLiked = t("我喜欢的音乐") in unavailable
     val hideCreated = t("创建的歌单") in unavailable
-    val hideCollection = t("收藏") in unavailable || t("收藏的专辑") in unavailable
+    val hideCollection = t("收藏") in unavailable
     val scope = rememberCoroutineScope()
     val pager = remember(scope) { CollectionPagerState(scope, collectionKind.ordinal.toFloat()) }
     val showingAlbums = pager.offset >= 0.5f

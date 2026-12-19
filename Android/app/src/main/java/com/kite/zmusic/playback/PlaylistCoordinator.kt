@@ -185,10 +185,12 @@ class PlaylistCoordinator(
     private var playbackMode: PlaybackMode = PlaybackMode.ORDER
     private var fmActive: Boolean = false
     private var intelligenceActive: Boolean = false
+    private var sceneActive: Boolean = false
+    private var sceneId: String? = null
     private var fmHydrateJob: Job? = null
     private var pendingFmAdvance: Boolean = false
     private var fmKickExtra: Boolean = false
-    private val radioActive: Boolean get() = fmActive || intelligenceActive
+    private val radioActive: Boolean get() = fmActive || intelligenceActive || sceneActive
 
     private var loadJob: Job? = null
     private var lyricJob: Job? = null
@@ -365,6 +367,8 @@ class PlaylistCoordinator(
             playbackMode = snap.playbackMode
             fmActive = snap.fmActive
             intelligenceActive = snap.intelligenceActive
+            sceneActive = snap.sceneActive
+            sceneId = snap.sceneId
             fmKickExtra = radioActive
             if (radioActive && playbackMode == PlaybackMode.SHUFFLE) {
                 playbackMode = PlaybackMode.ORDER
@@ -382,12 +386,16 @@ class PlaylistCoordinator(
                     playbackMode = playbackMode,
                     fmActive = fmActive,
                     intelligenceActive = intelligenceActive,
+                    sceneActive = sceneActive,
+                    sceneId = sceneId,
                 )
             } else {
                 snap.copy(
                     playbackMode = playbackMode,
                     fmActive = fmActive,
                     intelligenceActive = intelligenceActive,
+                    sceneActive = sceneActive,
+                    sceneId = sceneId,
                 )
             }
             if (radioActive) ensureRadioLookahead()
@@ -459,13 +467,16 @@ class PlaylistCoordinator(
         sourcePlaylistTitle: String? = null,
         fmSession: Boolean = false,
         intelligenceSession: Boolean = false,
+        sceneSession: Boolean = false,
+        sceneId: String? = null,
     ) {
         if (sleepTimer?.onLeavingTrack() == true) return
         if (tracks.isEmpty()) return
         val idx = startIndex.coerceIn(0, tracks.lastIndex)
         if (refuseCloudDiskSwitch(_ui.value.currentTrack, tracks[idx])) return
         val fm = fmSession || I18n.sourceOf(sourcePlaylistTitle.orEmpty()) == "私人漫游"
-        val radio = fm || intelligenceSession
+        val scene = sceneSession && !sceneId.isNullOrBlank()
+        val radio = fm || intelligenceSession || scene
         if (!radio) {
             fmHydrateJob?.cancel()
             fmHydrateJob = null
@@ -473,6 +484,8 @@ class PlaylistCoordinator(
         }
         fmActive = fm
         intelligenceActive = intelligenceSession
+        sceneActive = scene
+        this.sceneId = if (scene) sceneId else null
         fmKickExtra = radio
         if (radio && playbackMode == PlaybackMode.SHUFFLE) {
             playbackMode = PlaybackMode.ORDER
@@ -499,6 +512,8 @@ class PlaylistCoordinator(
                 playbackMode = playbackMode,
                 fmActive = fm,
                 intelligenceActive = intelligenceSession,
+                sceneActive = sceneActive,
+                sceneId = this.sceneId,
             )
         }
         persistSnapshot()
@@ -846,7 +861,7 @@ class PlaylistCoordinator(
      * 按当前曲 id 重定位索引，不打断正在播的媒体。
      */
     fun expandQueueFromSourcePlaylist(playlistId: Long, tracks: List<TrackRow>) {
-        if (intelligenceActive || playlistId <= 0L || tracks.isEmpty()) return
+        if (intelligenceActive || sceneActive || playlistId <= 0L || tracks.isEmpty()) return
         val ui = _ui.value
         if (!ui.hasQueue || ui.sourcePlaylistId != playlistId) return
         if (tracks.size <= ui.queue.size) {
@@ -890,6 +905,8 @@ class PlaylistCoordinator(
         pendingFmAdvance = false
         fmActive = false
         intelligenceActive = false
+        sceneActive = false
+        sceneId = null
         exoPlayer.stop()
         exoPlayer.clearMediaItems()
         playbackMode = _ui.value.playbackMode
@@ -937,6 +954,8 @@ class PlaylistCoordinator(
         playbackMode = state.playbackMode
         fmActive = state.fmActive
         intelligenceActive = state.intelligenceActive
+        sceneActive = state.sceneActive
+        sceneId = state.sceneId
         fmKickExtra = radioActive
         if (radioActive && playbackMode == PlaybackMode.SHUFFLE) {
             playbackMode = PlaybackMode.ORDER
@@ -949,6 +968,8 @@ class PlaylistCoordinator(
             playbackMode = playbackMode,
             fmActive = fmActive,
             intelligenceActive = intelligenceActive,
+            sceneActive = sceneActive,
+            sceneId = sceneId,
             hasQueue = true,
             error = null,
             loadPending = true,
@@ -2228,8 +2249,17 @@ class PlaylistCoordinator(
         return true
     }
 
-    private suspend fun fetchRadioBatch(): List<TrackRow> =
-        if (intelligenceActive) fetchIntelligenceBatch() else fetchPersonalFmBatch()
+    private suspend fun fetchRadioBatch(): List<TrackRow> = when {
+        sceneActive -> fetchSceneBatch()
+        intelligenceActive -> fetchIntelligenceBatch()
+        else -> fetchPersonalFmBatch()
+    }
+
+    private suspend fun fetchSceneBatch(): List<TrackRow> {
+        val id = sceneId?.trim().orEmpty()
+        if (id.isEmpty() || platformStore.current != MusicPlatform.QISHUI) return emptyList()
+        return runCatching { qishui.sceneTracks(id, first = false) }.getOrDefault(emptyList())
+    }
 
     private suspend fun fetchIntelligenceBatch(
         songId: Long = _ui.value.currentTrack?.id ?: 0L,

@@ -903,7 +903,7 @@ private fun applyPiece(memory: AiChatMemory, id: Long, piece: AiStreamPiece) {
                 ),
             )
         }
-        AiStreamPiece.Done, is AiStreamPiece.Failure -> Unit
+        AiStreamPiece.Done, AiStreamPiece.Stop, is AiStreamPiece.Failure, is AiStreamPiece.Signature -> Unit
     }
 }
 

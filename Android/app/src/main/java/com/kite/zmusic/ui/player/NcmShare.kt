@@ -22,8 +22,9 @@ internal object NcmShare {
     private const val PKG_WECHAT = "com.tencent.mm"
     private const val PKG_QQ = "com.tencent.mobileqq"
 
-    fun songPageUrl(songId: Long): String? {
+    fun songPageUrl(songId: Long, qishui: Boolean = false): String? {
         if (songId <= 0L) return null
+        if (qishui) return null
         return "https://music.163.com/song?id=$songId"
     }
 
@@ -37,14 +38,19 @@ internal object NcmShare {
         return copyUrl(context, url)
     }
 
-    fun copyLink(context: Context, track: TrackRow): Boolean {
+    fun copyLink(context: Context, track: TrackRow, qishui: Boolean = false): Boolean {
+        if (qishui) {
+            val text = listOf(track.name, track.artists).filter { it.isNotBlank() }.joinToString(" - ")
+            if (text.isBlank()) return false
+            return copyUrl(context, text)
+        }
         val url = songPageUrl(track.id) ?: return false
         return copyUrl(context, url)
     }
 
-    fun send(context: Context, track: TrackRow, target: NcmShareTarget): NcmShareResult {
+    fun send(context: Context, track: TrackRow, target: NcmShareTarget, qishui: Boolean = false): NcmShareResult {
         if (target != NcmShareTarget.CopyLink) return NcmShareResult.Failed
-        return if (copyLink(context, track)) {
+        return if (copyLink(context, track, qishui)) {
             NcmShareResult.Copied
         } else {
             NcmShareResult.NoLink

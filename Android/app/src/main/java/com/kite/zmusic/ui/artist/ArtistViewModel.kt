@@ -40,6 +40,7 @@ data class ArtistUiState(
     val fansCount: Long = 0L,
     val followed: Boolean = false,
     val followBusy: Boolean = false,
+    val canFollow: Boolean = true,
     val songs: List<TrackRow> = emptyList(),
     val albums: List<ArtistAlbumCard> = emptyList(),
     val albumsMore: Boolean = false,
@@ -61,6 +62,8 @@ class ArtistViewModel(
     private val sessionRepository: SessionRepository,
     private val islandNotices: IslandNoticeCenter,
     private val artists: ArtistRepository,
+    private val platformStore: com.kite.zmusic.data.platform.MusicPlatformStore,
+    private val qishui: com.kite.zmusic.data.platform.QishuiCatalog,
 ) : ViewModel() {
 
     private val _ui = MutableStateFlow(
@@ -68,6 +71,7 @@ class ArtistViewModel(
             id = artistId,
             name = seedName.ifBlank { t("歌手") },
             coverUrl = seedCover,
+            canFollow = platformStore.current == com.kite.zmusic.data.platform.MusicPlatform.NETEASE,
         ),
     )
     val ui: StateFlow<ArtistUiState> = _ui.asStateFlow()
@@ -90,6 +94,7 @@ class ArtistViewModel(
     }
 
     fun loadMoreAlbums() {
+        if (platformStore.current != com.kite.zmusic.data.platform.MusicPlatform.NETEASE) return
         val state = _ui.value
         if (!state.albumsMore || state.albumsLoading || albumJob?.isActive == true) return
         albumJob = viewModelScope.launch {
@@ -123,6 +128,7 @@ class ArtistViewModel(
     }
 
     fun loadMoreMvs() {
+        if (platformStore.current != com.kite.zmusic.data.platform.MusicPlatform.NETEASE) return
         val state = _ui.value
         if (!state.mvsMore || state.mvsLoading || mvJob?.isActive == true) return
         mvJob = viewModelScope.launch {
@@ -157,6 +163,10 @@ class ArtistViewModel(
 
     fun toggleFollow() {
         val state = _ui.value
+        if (!state.canFollow) {
+            islandNotices.show(t("未支持"))
+            return
+        }
         if (state.followBusy || state.id <= 0L) return
         val session = sessionRepository.session.value
         val cookie = session?.cookie.orEmpty()
@@ -211,6 +221,16 @@ class ArtistViewModel(
                 refreshing = refresh,
                 error = if (refresh) it.error else null,
             )
+        }
+        if (platformStore.current == com.kite.zmusic.data.platform.MusicPlatform.QISHUI) {
+            fetchQishui()
+            return
+        }
+        if (platformStore.current != com.kite.zmusic.data.platform.MusicPlatform.NETEASE) {
+            _ui.update {
+                it.copy(loading = false, refreshing = false, error = t("未支持"))
+            }
+            return
         }
         val cookie = cookie()
         try {
@@ -329,6 +349,59 @@ class ArtistViewModel(
                     refreshing = false,
                     error = if (it.songs.isEmpty() && it.albums.isEmpty()) {
                         NcmJson.userFacingThrowable(e, "暂时无法打开这位歌手")
+                    } else {
+                        it.error
+                    },
+                )
+            }
+        }
+    }
+
+    private suspend fun fetchQishui() {
+        try {
+            val detail = qishui.artistDetail(artistId)
+            val songs = qishui.artistSongs(artistId)
+            if (detail == null && songs.isEmpty()) {
+                _ui.update {
+                    it.copy(loading = false, refreshing = false, error = t("暂时无法打开这位歌手"))
+                }
+                return
+            }
+            _ui.update { cur ->
+                cur.copy(
+                    name = detail?.name?.takeIf { it.isNotBlank() } ?: cur.name,
+                    coverUrl = detail?.coverUrl ?: cur.coverUrl,
+                    aliasLine = listOfNotNull(detail?.alias, detail?.translation)
+                        .filter { it.isNotBlank() }
+                        .distinct()
+                        .joinToString(" / ")
+                        .takeIf { it.isNotBlank() },
+                    musicSize = detail?.trackCount?.takeIf { it > 0 } ?: songs.size,
+                    albumSize = 0,
+                    mvSize = 0,
+                    songs = songs,
+                    albums = emptyList(),
+                    albumsMore = false,
+                    mvs = emptyList(),
+                    mvsMore = false,
+                    similar = emptyList(),
+                    bio = detail?.intro?.let { ArtistBio(it, emptyList()) },
+                    canFollow = false,
+                    followed = false,
+                    loading = false,
+                    refreshing = false,
+                    error = null,
+                )
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            _ui.update {
+                it.copy(
+                    loading = false,
+                    refreshing = false,
+                    error = if (it.songs.isEmpty()) {
+                        e.message ?: t("暂时无法打开这位歌手")
                     } else {
                         it.error
                     },

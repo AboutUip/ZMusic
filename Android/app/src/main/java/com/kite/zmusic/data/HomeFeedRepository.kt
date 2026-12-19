@@ -383,7 +383,7 @@ class HomeFeedRepository(
         try {
             val playlists = qishui.recommendPlaylists()
             _feed.value = HomeFeed(
-                playlists = playlists.take(9),
+                playlists = playlists,
                 unavailable = QishuiCatalog.homeUnavailable,
                 loading = false,
                 refreshing = false,

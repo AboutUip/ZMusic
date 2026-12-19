@@ -488,7 +488,7 @@ private fun ArtistHeader(
                 }
                 }
                 val followed = ui.followed
-                PluginSurfaceSlot(id = "component/artist.follow") {
+                if (ui.canFollow) PluginSurfaceSlot(id = "component/artist.follow") {
                 Row(
                     Modifier
                         .clip(RoundedCornerShape(20.dp))

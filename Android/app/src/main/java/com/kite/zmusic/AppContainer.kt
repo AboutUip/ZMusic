@@ -60,6 +60,7 @@ import com.kite.zmusic.data.CommunityLoginRepository
 import com.kite.zmusic.data.UApiProStore
 import com.kite.zmusic.data.uapipro.UApiProClient
 import com.kite.zmusic.data.CommunityServerStore
+import com.kite.zmusic.data.QishuiServerStore
 import com.kite.zmusic.data.ChangelogRepository
 import com.kite.zmusic.data.CommunityXaiopClient
 import com.kite.zmusic.data.AppUpdateCatalog
@@ -105,7 +106,8 @@ class AppContainer(app: Application) {
     val qishuiSessionStore = QishuiSessionStore(app)
     val customPlaySourceStore = CustomPlaySourceStore(app)
     val customPlaySourceClient = CustomPlaySourceClient(httpClient, customPlaySourceStore)
-    val qishuiCatalog = QishuiCatalog(httpClient, qishuiSessionStore, app)
+    val qishuiServerStore = QishuiServerStore(app)
+    val qishuiCatalog = QishuiCatalog(httpClient, qishuiSessionStore)
     val openMusicCatalog = OpenMusicCatalog(httpClient)
     val ncmAuthClient = NcmAuthClient(httpClient, NcmDeviceProfileStore(app))
     val xaiop = OkHttpXaiop(httpClient)
@@ -114,6 +116,8 @@ class AppContainer(app: Application) {
     val communityServerStore = CommunityServerStore(app)
     val uapiProStore = UApiProStore(app)
     val aiModelStore = com.kite.zmusic.data.ai.AiModelStore(app)
+    val aiCompanionStore = com.kite.zmusic.data.ai.AiCompanionStore(app)
+    val aiCompanionPersona = com.kite.zmusic.data.ai.AiCompanionPersonaStore(app)
     val aiChatClient = com.kite.zmusic.data.ai.AiChatClient()
     val aiChatMemory = com.kite.zmusic.data.ai.AiChatMemory()
     val aiMcpRegistry = com.kite.zmusic.data.ai.AiMcpRegistry().also { registry ->
@@ -176,6 +180,9 @@ class AppContainer(app: Application) {
         sessionRepository,
         ncmAuthClient,
         ncmUserClient,
+        musicPlatformStore,
+        qishuiCatalog,
+        qishuiSessionStore,
     )
     val homeFeedRepository = HomeFeedRepository(
         sessionRepository,
@@ -266,6 +273,8 @@ class AppContainer(app: Application) {
         playlistTracksCache,
         likedPlaylistRepository,
         libraryHomeRepository,
+        musicPlatformStore,
+        qishuiSessionStore,
     )
     val recentPlayStore = RecentPlayStore(app)
     val mvPlayback = MvPlayback(
@@ -403,6 +412,8 @@ class AppContainer(app: Application) {
             session = sessionRepository,
             playback = playbackBridge,
             community = communityLoginRepository,
+            liked = likedPlaylistRepository,
+            platformStore = musicPlatformStore,
         ),
         local = pluginLocal,
         navBus = pluginNav,
@@ -477,5 +488,26 @@ class AppContainer(app: Application) {
         session = sessionRepository,
         notices = islandNoticeCenter,
         uapiPro = uapiProClient,
+        companionOccupied = { aiCompanionStore.current() },
+    )
+    val aiCompanion = com.kite.zmusic.data.ai.AiCompanionEngine(
+        app = app,
+        enabled = aiCompanionStore,
+        persona = aiCompanionPersona,
+        models = aiModelStore,
+        client = aiChatClient,
+        playback = playbackBridge,
+        session = sessionRepository,
+        users = ncmUserClient,
+        auth = ncmAuthClient,
+        platforms = musicPlatformStore,
+        openCatalog = openMusicCatalog,
+        catalog = catalogRepository,
+        playlists = playlistCollectionRepository,
+        editor = playlistEditor,
+        liked = likedPlaylistRepository,
+        studio = studioStore,
+        listen = listenTogether,
+        library = libraryHomeRepository,
     )
 }

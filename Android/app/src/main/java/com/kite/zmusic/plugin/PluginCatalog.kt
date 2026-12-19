@@ -1,7 +1,11 @@
 package com.kite.zmusic.plugin
 
 import com.kite.zmusic.data.CommunityLoginRepository
+import com.kite.zmusic.data.LikedPlaylistRepository
 import com.kite.zmusic.data.LyricRepository
+import com.kite.zmusic.data.TrackRow
+import com.kite.zmusic.data.platform.MusicPlatform
+import com.kite.zmusic.data.platform.MusicPlatformStore
 import com.kite.zmusic.data.NcmAuthClient
 import com.kite.zmusic.data.NcmJson
 import com.kite.zmusic.data.NcmLibraryParse
@@ -133,6 +137,8 @@ internal class PluginAndroidCatalog(
     private val session: SessionRepository,
     private val playback: PlaybackBridge,
     private val community: CommunityLoginRepository? = null,
+    private val liked: LikedPlaylistRepository,
+    private val platformStore: MusicPlatformStore,
 ) : PluginCatalog {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val handlers: Map<String, suspend (PluginCallArgs) -> Map<String, Any?>>
@@ -147,21 +153,35 @@ internal class PluginAndroidCatalog(
             needLogin() ?: idJson(a) { user.ugcSongGet(it, cookie()) }
         }
         map.reg("song.like") { a ->
-            needLogin() ?: run {
+            needLikeLogin() ?: run {
                 val id = a.id() ?: return@run fail("bad_args")
-                val liked = a.bool("liked") ?: return@run fail("bad_args")
-                json { user.likeSong(id, liked, cookie()) }
+                val on = a.bool("liked") ?: return@run fail("bad_args")
+                if (platformStore.current == MusicPlatform.QISHUI) {
+                    val track = TrackRow(id = id, name = "", artists = "", album = null, durationMs = 0L)
+                    liked.applyLocalLike(track, on)
+                    val okLike = liked.pushLike(track, on, liked.likeCredential())
+                    if (!okLike) liked.applyLocalLike(track, !on, scheduleSync = false)
+                    return@run ok(mapOf("liked" to on, "ok" to okLike))
+                }
+                json { user.likeSong(id, on, cookie()) }
             }
         }
         map.reg("song.likedIds") { a ->
-            needLogin() ?: run {
+            needLikeLogin() ?: run {
+                if (platformStore.current == MusicPlatform.QISHUI) {
+                    return@run ok(mapOf("ids" to liked.qishuiLikedIds()))
+                }
                 val uid = a.id("uid") ?: return@run fail("bad_args")
                 json { user.likeList(uid, cookie()) }
             }
         }
         map.reg("song.likedCheck") { a ->
-            needLogin() ?: run {
+            needLikeLogin() ?: run {
                 val ids = a.longs("ids", 50) ?: return@run fail("bad_args")
+                if (platformStore.current == MusicPlatform.QISHUI) {
+                    val likedIds = liked.qishuiLikedIds().toSet()
+                    return@run ok(mapOf("ids" to ids.filter { it in likedIds }))
+                }
                 json { user.songLikeCheck(ids, cookie()) }
             }
         }
@@ -516,6 +536,13 @@ internal class PluginAndroidCatalog(
         val stored = session.session.value ?: return fail("need_login")
         if (stored.isGuest || stored.cookie.isBlank()) return fail("need_login")
         return null
+    }
+
+    private fun needLikeLogin(): Map<String, Any?>? {
+        if (platformStore.current == MusicPlatform.QISHUI) {
+            return if (liked.canSubmitLike()) null else fail("need_login")
+        }
+        return needLogin()
     }
 
     private suspend fun idJson(args: PluginCallArgs, block: suspend (Long) -> JSONObject): Map<String, Any?> {

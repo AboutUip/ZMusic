@@ -60,6 +60,7 @@ class LogCollectService : Service() {
             process?.destroy()
             out.close()
             files.finishRecording()
+            CrashWatch.onLogClosed(CrashFiles(files.root), sessionLog = true)
             stopSelf()
         }
     }
@@ -77,6 +78,9 @@ class LogCollectService : Service() {
             if (dead && deadAt == 0L) deadAt = System.currentTimeMillis()
             val crashedLongEnough = deadAt > 0L && System.currentTimeMillis() - deadAt > 4_000L
             if (files.stop.exists() || crashedLongEnough) {
+                if (crashedLongEnough && !files.stop.exists()) {
+                    CrashWatch.noteArmedDeath(CrashFiles(files.root))
+                }
                 stop = true
                 process.destroy()
                 return

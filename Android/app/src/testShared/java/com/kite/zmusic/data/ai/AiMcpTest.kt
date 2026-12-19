@@ -3,6 +3,7 @@ package com.kite.zmusic.data.ai
 import com.kite.zmusic.plugin.PluginPlaybackSnapshot
 import com.kite.zmusic.plugin.PluginPlayerController
 import com.kite.zmusic.plugin.runUserCommand
+import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -35,14 +36,16 @@ class AiMcpTest {
         val registry = AiMcpRegistry()
         installMetaMcp(registry)
         installKnowledgeMcp(registry) { docs }
-        val listed = registry.call("mcp_list", """{"pattern":"kb_"}""")
+        val listed = runBlocking { registry.call("mcp_list", """{"pattern":"kb_"}""") }
         assertTrue(listed.contains("kb_search"))
-        val found = registry.call("mcp_search", """{"query":"正则"}""")
+        val found = runBlocking { registry.call("mcp_search", """{"query":"正则"}""") }
         assertTrue(found.contains("kb_grep"))
-        val read = registry.call(
-            "mcp_call",
-            """{"name":"kb_read","arguments":{"path":"controls/play-next.md","start":2,"end":2}}""",
-        )
+        val read = runBlocking {
+            registry.call(
+                "mcp_call",
+                """{"name":"kb_read","arguments":{"path":"controls/play-next.md","start":2,"end":2}}""",
+            )
+        }
         assertTrue(read.contains("添加到下一首播放"))
     }
 
@@ -63,17 +66,70 @@ class AiMcpTest {
                 "已执行 $name"
             },
         )
-        val read = registry.call("app_get", """{"path":"settings.landscape"}""")
+        val read = runBlocking { registry.call("app_get", """{"path":"settings.landscape"}""") }
         assertEquals("值:settings.landscape", read)
-        val write = registry.call("app_set", """{"path":"settings.landscape","value":true}""")
+        val write = runBlocking { registry.call("app_set", """{"path":"settings.landscape","value":true}""") }
         assertEquals("已写入 settings.landscape", write)
         assertEquals("settings.landscape=true", written)
-        val done = registry.call(
-            "app_do",
-            """{"name":"playback.seek","arguments":{"ms":1200}}""",
-        )
+        val done = runBlocking {
+            registry.call(
+                "app_do",
+                """{"name":"playback.seek","arguments":{"ms":1200}}""",
+            )
+        }
         assertEquals("已执行 playback.seek", done)
         assertEquals("playback.seek:1200", acted)
+    }
+
+    @Test
+    fun docReturnsOneMarkdownCallSheet() {
+        val registry = AiMcpRegistry()
+        installMetaMcp(registry)
+        registry.register(
+            AiMcpTool(
+                "song.search",
+                "搜索歌曲",
+                "按关键词搜索歌曲。",
+                org.json.JSONObject()
+                    .put("type", "object")
+                    .put(
+                        "properties",
+                        org.json.JSONObject().put(
+                            "query",
+                            org.json.JSONObject().put("type", "string").put("description", "关键词").put("example", "晴天"),
+                        ),
+                    ),
+            ) { args -> args.optString("query") },
+        )
+        val doc = runBlocking { registry.call("mcp_doc", """{"name":"song.search"}""") }
+        assertTrue(doc.startsWith("# song.search"))
+        assertTrue(doc.contains("搜索歌曲"))
+        assertTrue(doc.contains("| query | string | 关键词 | 晴天 |"))
+        assertTrue(doc.contains("```json"))
+        assertTrue(doc.contains("\"name\": \"song.search\""))
+        assertTrue(doc.contains("\"query\": \"晴天\""))
+        val called = runBlocking {
+            registry.call(
+                "mcp_call",
+                """{"name":"song.search","arguments":{"query":"晴天"}}""",
+            )
+        }
+        assertEquals("晴天", called)
+        val encoded = runBlocking {
+            registry.call(
+                "mcp_call",
+                """{"name":"song.search","arguments":"{\"query\":\"七里香\"}"}""",
+            )
+        }
+        assertEquals("七里香", encoded)
+        val guessed = runBlocking { registry.call("mcp_call", """{"name":"song.search","query":"夜曲"}""") }
+        assertEquals("", guessed)
+        assertEquals("没有这个 MCP", runBlocking { registry.call("mcp_call", """{"name":"no.such"}""") })
+        assertEquals(
+            "不能通过 mcp_call 再调用 mcp_call",
+            runBlocking { registry.call("mcp_call", """{"name":"mcp_call","arguments":{}}""") },
+        )
+        assertEquals("参数不是 JSON 对象", runBlocking { registry.call("song.search", "不是对象") })
     }
 
     @Test

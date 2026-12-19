@@ -73,6 +73,8 @@ internal fun rememberArtistViewModel(
             sessionRepository = sessionRepository,
             islandNotices = app.islandNoticeCenter,
             artists = app.artistRepository,
+            platformStore = app.musicPlatformStore,
+            qishui = app.qishuiCatalog,
         ),
     )
 }

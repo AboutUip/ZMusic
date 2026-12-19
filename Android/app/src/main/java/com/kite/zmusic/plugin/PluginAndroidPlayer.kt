@@ -176,13 +176,10 @@ internal class PluginAndroidPlayer(
     }
 
     override fun setLiked(liked: Boolean): Boolean {
-        val sess = session.session.value ?: return false
-        if (sess.isGuest) return false
-        val cookie = sess.cookie
-        if (cookie.isBlank()) return false
+        if (!likedRepo.canSubmitLike()) return false
         val track = playback.ui.value.currentTrack ?: return false
         likedRepo.applyLocalLike(track, liked = liked)
-        likedRepo.submitLike(track, liked, cookie)
+        likedRepo.submitLike(track, liked, likedRepo.likeCredential())
         return true
     }
 

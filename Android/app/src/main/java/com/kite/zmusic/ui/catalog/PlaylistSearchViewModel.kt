@@ -170,7 +170,7 @@ class PlaylistSearchViewModel(
             return
         }
         val cookie = sessionRepository.session.value?.cookie.orEmpty()
-        if (cookie.isBlank()) {
+        if (cookie.isBlank() && playlistTracksCache.usesNeteaseCookie()) {
             _ui.update { it.copy(error = t("请先登录")) }
             return
         }

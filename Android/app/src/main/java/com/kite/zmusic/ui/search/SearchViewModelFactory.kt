@@ -16,6 +16,7 @@ class SearchViewModelFactory(
     private val likedPlaylistRepository: LikedPlaylistRepository,
     private val platformStore: MusicPlatformStore,
     private val openCatalog: OpenMusicCatalog,
+    private val qishui: com.kite.zmusic.data.platform.QishuiCatalog,
 ) : ViewModelProvider.Factory {
     @Suppress("UNCHECKED_CAST")
     override fun <T : ViewModel> create(modelClass: Class<T>): T {
@@ -27,6 +28,7 @@ class SearchViewModelFactory(
                 likedPlaylistRepository,
                 platformStore,
                 openCatalog,
+                qishui,
             ) as T
         }
         error("Unknown ViewModel $modelClass")

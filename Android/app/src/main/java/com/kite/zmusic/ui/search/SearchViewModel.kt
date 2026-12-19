@@ -168,6 +168,7 @@ class SearchViewModel(
     private val likedPlaylistRepository: LikedPlaylistRepository,
     private val platformStore: MusicPlatformStore,
     private val openCatalog: OpenMusicCatalog,
+    private val qishui: com.kite.zmusic.data.platform.QishuiCatalog,
 ) : ViewModel() {
 
     private val _ui = MutableStateFlow(SearchUiState(history = searchHistory.items.value))
@@ -287,7 +288,7 @@ class SearchViewModel(
                 MjEasterEgg.consider(q)
                 runFullSearch(q, kindForQuery(q))
             }
-            MusicPlatform.KUWO, MusicPlatform.KUGOU, MusicPlatform.QQ -> runOpenSearch(q)
+            MusicPlatform.KUWO, MusicPlatform.KUGOU, MusicPlatform.QQ, MusicPlatform.QISHUI -> runOpenSearch(q)
             else -> _ui.update {
                 it.copy(phase = SearchPhase.Results, searchError = t("未支持"), suggesting = false)
             }
@@ -327,9 +328,10 @@ class SearchViewModel(
         val platform = platformStore.current
         return when (kind) {
             SearchKind.Song, SearchKind.Playlist ->
-                platform == MusicPlatform.KUWO || platform == MusicPlatform.KUGOU || platform == MusicPlatform.QQ
+                platform == MusicPlatform.KUWO || platform == MusicPlatform.KUGOU || platform == MusicPlatform.QQ ||
+                    platform == MusicPlatform.QISHUI
             SearchKind.Album -> platform == MusicPlatform.KUWO || platform == MusicPlatform.KUGOU
-            SearchKind.Artist -> platform == MusicPlatform.KUGOU
+            SearchKind.Artist -> platform == MusicPlatform.KUGOU || platform == MusicPlatform.QISHUI
             else -> false
         }
     }
@@ -339,11 +341,19 @@ class SearchViewModel(
         return runCatching {
             when (kind) {
                 SearchKind.Song -> {
-                    val tracks = openCatalog.searchSongs(platform, keywords, page)
+                    val tracks = if (platform == MusicPlatform.QISHUI) {
+                        qishui.searchSongs(keywords, (page - 1) * SearchPageSize)
+                    } else {
+                        openCatalog.searchSongs(platform, keywords, page)
+                    }
                     SearchKindPage(tracks = tracks, hasMore = tracks.size >= SearchPageSize, nextOffset = page + 1)
                 }
                 SearchKind.Playlist -> {
-                    val playlists = openCatalog.searchPlaylists(platform, keywords, page)
+                    val playlists = if (platform == MusicPlatform.QISHUI) {
+                        qishui.searchPlaylists(keywords, (page - 1) * SearchPageSize)
+                    } else {
+                        openCatalog.searchPlaylists(platform, keywords, page)
+                    }
                     SearchKindPage(playlists = playlists, hasMore = playlists.size >= SearchPageSize, nextOffset = page + 1)
                 }
                 SearchKind.Album -> {
@@ -351,7 +361,11 @@ class SearchViewModel(
                     SearchKindPage(albums = albums, hasMore = albums.size >= SearchPageSize, nextOffset = page + 1)
                 }
                 SearchKind.Artist -> {
-                    val artists = openCatalog.searchArtists(platform, keywords, page)
+                    val artists = if (platform == MusicPlatform.QISHUI) {
+                        qishui.searchArtists(keywords, (page - 1) * SearchPageSize)
+                    } else {
+                        openCatalog.searchArtists(platform, keywords, page)
+                    }
                     SearchKindPage(artists = artists, hasMore = artists.size >= SearchPageSize, nextOffset = page + 1)
                 }
                 else -> SearchKindPage()

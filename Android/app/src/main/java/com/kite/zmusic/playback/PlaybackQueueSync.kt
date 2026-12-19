@@ -57,14 +57,14 @@ class PlaybackQueueSync(
         scope.launch {
             likedPlaylistRepository.snapshot.collectLatest { snap ->
                 if (snap == null || snap.playlistId <= 0L || snap.tracks.isEmpty()) return@collectLatest
-                if (playbackBridge.ui.value.intelligenceActive) return@collectLatest
+                if (playbackBridge.ui.value.intelligenceActive || playbackBridge.ui.value.sceneActive) return@collectLatest
                 playbackBridge.expandQueueFromSourcePlaylist(snap.playlistId, snap.tracks)
             }
         }
         scope.launch {
             playlistTracksCache.updates.collect { entry ->
                 if (entry.tracks.isEmpty()) return@collect
-                if (playbackBridge.ui.value.intelligenceActive) return@collect
+                if (playbackBridge.ui.value.intelligenceActive || playbackBridge.ui.value.sceneActive) return@collect
                 playbackBridge.expandQueueFromSourcePlaylist(entry.playlistId, entry.tracks)
             }
         }
@@ -77,7 +77,7 @@ class PlaybackQueueSync(
                 .distinctUntilChanged()
                 .collect { (pid, size) ->
                     if (pid == null || pid <= 0L || size <= 1) return@collect
-                    if (playbackBridge.ui.value.intelligenceActive) return@collect
+                    if (playbackBridge.ui.value.intelligenceActive || playbackBridge.ui.value.sceneActive) return@collect
                     val queue = playbackBridge.ui.value.queue
                     if (queue.size < size) return@collect
                     val liked = likedPlaylistRepository.peek()

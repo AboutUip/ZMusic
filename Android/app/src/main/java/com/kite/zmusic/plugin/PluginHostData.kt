@@ -482,6 +482,7 @@ internal object PluginHostData {
                     "enter" to app.container.lyricRenderStore.enterMotion.value.name,
                     "exit" to app.container.lyricRenderStore.exitMotion.value.name,
                 ),
+                "ai-companion" to app.aiCompanionStore.current(),
                 "ai-models" to app.container.aiModelStore.current().map { model ->
                     mapOf(
                         "localId" to model.localId,
@@ -929,10 +930,9 @@ internal object PluginHostData {
             "playback.liked" -> {
                 val liked = bool(value) ?: return true
                 val track = bridge.ui.value.currentTrack ?: return true
-                val sess = app.sessionRepository.session.value ?: return true
-                if (sess.isGuest || sess.cookie.isBlank()) return true
+                if (!app.likedPlaylistRepository.canSubmitLike()) return true
                 app.likedPlaylistRepository.applyLocalLike(track, liked)
-                app.likedPlaylistRepository.submitLike(track, liked, sess.cookie)
+                app.likedPlaylistRepository.submitLike(track, liked, app.likedPlaylistRepository.likeCredential())
             }
             "playback.volume" -> {
                 val level = (value as? Number)?.toFloat() ?: return true
